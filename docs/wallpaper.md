@@ -15,7 +15,8 @@ Back to front:
 3. **ASCII fragments:** 10 faint cyan strings drifting **sideways** in the sky, clipped above the
    horizon and drawn *behind* the EQ:
    - about 3 in 10 are **easter eggs**: Cyberpunk 2077 references disguised as code, never full words
-     (`0x1A:4r4s4k4`, `w4k3.up//s4m`, `[03]n3tw4tch`, `bl4ckw4ll::00`, `r3l1c_v1.2`), Breach Protocol codes `1C 55 BD` / `E9 7A FF`), famous
+     with one swapped character and a bit of code syntax each
+     (`ara$aka.01`, `wake_up//s4murai`, `net:watch_03`, `black_w4ll::`, `rel1c_v1.2`), Breach Protocol codes `1C 55 BD` / `E9 7A FF`), famous
      constants (`0xDEADBEEF`, `0x5F3759DF`, the Quake fast inverse square root), the Konami code, `e^iπ+1=0`,
      `ζ(2)=π²/6`, `c=299792458`, and more;
    - every 6–20 s a fragment **freezes** for 0.25–0.7 s while its characters scramble and it flickers
