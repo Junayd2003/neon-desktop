@@ -120,3 +120,21 @@ blank wallpaper. The file now builds both from character codes (`BS`, `NL`). Bef
 ```powershell
 node --check (extract the <script> block)   # or open index.html in a browser and check the console
 ```
+
+## Walkman character (`walkman.js`)
+
+A 16-bit chibi version of the channel host who shows up while music plays.
+
+- He glitches in after about 5 s of music, leaning on the EQ's left edge with his feet on the horizon line. He glitches out after 4 s of silence.
+- Only his head nods to the beat (bass onsets, with a steady fallback pulse). Music notes rise from his head.
+- On every full-screen glitch, or when you click him, he glitches and teleports to another pose:
+  - lean on the EQ
+  - stand holding a headphone
+  - sip a soda
+  - gaming on a neon couch in front of a small glowing TV
+  - lying on his back throwing a ball up and catching it
+- Away from the EQ he stays between the horizon and halfway down the floor. Seated and lying poses face the EQ.
+- The sprites are hand-authored pixel grids (`HEAD`, `TORSO`, `LEGS_STAND`, `SEAT`, `LAY`). Arms, the couch and the TV are drawn in code. The head is traced from an Ichigo pixel sprite, with the hair recoloured black.
+- Scale is `max(2, round(H / 450))` art pixels per pixel.
+- Clicking needs mouse input enabled for the wallpaper in Wallpaper Engine.
+- To test without audio, open `index.html?demo&at=N&pose=lean|stand|soda|couch|lay`. `at` fast-forwards N seconds, because headless screenshots only render a few frames. Add `&glitch` to force the glitch look.

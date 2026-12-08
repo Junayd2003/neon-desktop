@@ -8,6 +8,7 @@ body::after{content:"";position:fixed;inset:0;pointer-events:none;
  background:repeating-linear-gradient(0deg,rgba(0,0,0,.18) 0 1px,transparent 1px 3px),
  radial-gradient(ellipse at 50% 45%,transparent 55%,rgba(0,0,0,.6) 100%)}
 </style></head><body><canvas id="c"></canvas>
+<script src="walkman.js"></script>
 <script>
 const c=document.getElementById('c'),x=c.getContext('2d');
 const CYAN='#00F0FF',RED='#FF2E4D',BLUE='#1E4FD8';
@@ -103,6 +104,8 @@ function frame(now){
   if(clip){x.fillStyle=Math.random()<.6?'#EAFBFF':RED;x.fillRect(bx,cy-1,bw-2,3);x.fillStyle='rgba(255,46,77,.35)';x.fillRect(bx,cy-5,bw-2,1);}  // cap: thicker flash + echo line
   else{x.fillStyle=RED;x.fillRect(bx,cy,bw-2,2);}
  }
+
+ if(window.walkman)walkman(now,hz);   // pixel host who glitches in after ~5 s of music (walkman.js)
 
  // dust drifting up; ~15% of it shoots up on bass hits; a few red flecks
  for(const d of dust){if(d.react){d.b=d.b||0;d.b+=(kick-d.b)*(kick>d.b?.35:.05);}  // momentum: fast attack, ~0.5 s glide back

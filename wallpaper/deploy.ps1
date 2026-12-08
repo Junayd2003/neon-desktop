@@ -3,7 +3,7 @@
 $we   = 'C:\Program Files (x86)\Steam\steamapps\common\wallpaper_engine'
 $proj = Join-Path $we 'projects\myprojects\neon_glitch'
 New-Item $proj -ItemType Directory -Force | Out-Null
-Copy-Item (Join-Path $PSScriptRoot 'index.html'), (Join-Path $PSScriptRoot 'project.json') $proj -Force
+Copy-Item (Join-Path $PSScriptRoot 'index.html'), (Join-Path $PSScriptRoot 'walkman.js'), (Join-Path $PSScriptRoot 'project.json') $proj -Force
 # Wallpaper Engine wants a preview image in the project folder; reuse the rendered still if there is one
 $still = Join-Path $PSScriptRoot 'lockscreen.png'
 if ((Test-Path $still) -and -not (Test-Path "$proj\preview.jpg")) {
