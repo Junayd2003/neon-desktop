@@ -6,7 +6,8 @@ and sounds.
 
 ![Wallpaper still](docs/preview.png)
 
-This repo holds the scripts, configs and notes I wrote for my own PC. Third-party tools (Windhawk and
+Everything in this repo (scripts, configs, sprites and notes) was written by Claude Code, Anthropic's AI coding
+assistant. I directed and designed it, for my own enjoyment on my own PC. Third-party tools (Windhawk and
 its mods, Wallpaper Engine, Rainmeter, TranslucentTB) are **not included**. Install those from their
 official sources; the guides say which ones and what settings to use.
 
@@ -63,3 +64,8 @@ Plus [lessons learned](docs/gotchas.md): the things that broke and why.
 - Every guide ends with an **Undo** section.
 - Avoid system-file patchers (SecureUxTheme, UltraUXThemePatcher and the like). Everything here
   works without patching Windows files.
+
+## Credits
+
+Built entirely by [Claude Code](https://claude.com/claude-code). Directed and designed by me (Junayd2003) for my own
+enjoyment. The wallpaper character's head is traced from an Ichigo Kurosaki pixel sprite found online, with the hair recoloured.

@@ -134,7 +134,7 @@ A 16-bit chibi version of the channel host who shows up while music plays.
   - gaming on a neon couch in front of a small glowing TV
   - lying on his back throwing a ball up and catching it
 - Away from the EQ he stays between the horizon and halfway down the floor. Seated and lying poses face the EQ.
-- The sprites are hand-authored pixel grids (`HEAD`, `TORSO`, `LEGS_STAND`, `SEAT`, `LAY`). Arms, the couch and the TV are drawn in code. The head is traced from an Ichigo pixel sprite, with the hair recoloured black.
+- The sprites are pixel grids written out as text in the code (`HEAD`, `TORSO`, `LEGS_STAND`, `SEAT`, `LAY`). Arms, the couch and the TV are drawn in code. The head is traced from an Ichigo pixel sprite, with the hair recoloured black.
 - Scale is `max(2, round(H / 450))` art pixels per pixel.
 - Clicking needs mouse input enabled for the wallpaper in Wallpaper Engine.
 - To test without audio, open `index.html?demo&at=N&pose=lean|stand|soda|couch|lay`. `at` fast-forwards N seconds, because headless screenshots only render a few frames. Add `&glitch` to force the glitch look.
