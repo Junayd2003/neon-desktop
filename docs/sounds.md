@@ -14,7 +14,7 @@ sounds\apply-scheme.ps1 -RegisterOnly   # just add it to Control Panel > Sound >
 
 | Event | Sound |
 |---|---|
-| Default beep (also the **volume slider**) | short warm pluck with a soft reverb tail, hand-tuned (see below) |
+| Default beep (also the **volume slider**) | deep soft-glitch tone, synthesised by `glitch_beep.py` (see below) |
 | Asterisk, Exclamation | soft pluck, three-pulse warning |
 | Critical Stop | two low notes falling: a muted "no" |
 | Notification / Reminder | two-note chime / gentle rising chime |
@@ -51,11 +51,26 @@ Any source works: put WAVs named like the ones in `wav/` into `raw/` and run the
 
 ### The volume slider sound
 
-Windows plays **Default Beep** every time you move the volume slider, so it repeats rapidly and
-needs to be short and soft. `default_beep.wav` is a soft pluck trimmed to 0.32 s, with an extra-warm
-filter (low-pass 3.5 kHz, +3 dB low shelf at 250 Hz, 4 ms fade-in), then an 8-tap echo as a cheap
-room reverb (29-293 ms taps, low-passed at 3.2 kHz so the tail stays warm), 0.85 s long, at **-23 LUFS**, a little under the Windows
-level. Running `mix.py` again would overwrite it with the generic treatment, so keep a copy.
+Windows plays **Default Beep** every time you move the volume slider, so it repeats a lot and must
+never be harsh. `sounds/glitch_beep.py` synthesises it from scratch with numpy:
+
+- **Tone:** a deep FM bell at G3 (196 Hz) with a sub octave; the bright "ping" part fades within about 50 ms.
+- **Glitch:** two tiny 45 ms re-triggers at 55 and 85 ms, bit-crushed (6-bit, sample-hold x6) and
+  then low-passed at 2.2 kHz, so they flutter rather than buzz. This is the same idea as cyberpunk
+  game interface sounds: the digital texture is there, but filtered warm.
+- **Space:** a synthetic dark reverb (1.3 s noise tail low-passed at 1.8 kHz, 12 ms pre-delay, 38% wet).
+
+Its spectral centroid is about 300 Hz, against about 690 Hz for the earlier pluck. Lower means
+warmer, which is why it doesn't tire the ear. Change the pitch, stutter timing or reverb in the
+`build(...)` calls at the bottom.
+
+```powershell
+python sounds\glitch_beep.py   # writes vol_testol_g1.wav / vol_g2.wav; level them to -23 LUFS
+```
+
+If Windows keeps playing the old sound: the old WAV is locked by a process that has it loaded, so
+rename it aside instead of overwriting it, and restart `ShellHost.exe` (the quick settings panel), which
+holds the sound in memory.
 
 ## Requirements for Windows sound files
 
