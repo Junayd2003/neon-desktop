@@ -49,6 +49,27 @@ music-only.
 function musicLike(a){ ... return tot>.05 && (side/tot > .06 || bass/tot > .12); }
 ```
 
+### Auto-gain
+
+Without it a quiet source (Spotify's loudness normalisation, a low app volume) draws short bars while a
+loud one fills the EQ. `env` follows the loudest bin, rising in about 1 s and falling over about 10 s, and every
+bar is scaled by `.75/env`, clamped to 0.6–4×. Every source then peaks near the same height, so the clip
+glitch (`.995`) and the dust's bass kick (`.55`) trigger the same way for Spotify, YouTube or a game. The 4×
+cap keeps silence and hiss from being blown up.
+
+### Switching output devices
+
+Wallpaper Engine keeps listening to whatever output was the Windows default when it started, so the EQ
+goes flat after you switch to another device. `watch-audio-device.ps1` checks the default output every
+2 s and restarts Wallpaper Engine when it changes. Run it hidden from the Startup folder:
+
+```
+conhost.exe --headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File <path>\watch-audio-device.ps1
+```
+
+If one app still doesn't move the EQ, check Settings > System > Sound > Volume mixer: an app pinned
+to a specific device (instead of "Default") plays somewhere Wallpaper Engine isn't listening.
+
 Wallpaper Engine sends 128 values, 0–63 left and 64–127 right. `wallpaperRegisterAudioListener` is
 its API; `livelyAudioListener` is kept for Lively Wallpaper too.
 

@@ -37,10 +37,14 @@ function livelyAudioListener(a){audio=a;lastAudio=performance.now();} // called 
 function musicLike(a){let tot=0,side=0,bass=0;
  for(let i=0;i<64;i++){tot+=a[i]+a[i+64];side+=Math.abs(a[i]-a[i+64]);if(i<4)bass+=a[i]+a[i+64];}
  return tot>.05&&(side/tot>.06||bass/tot>.12);}
-let gate=0;
+let gate=0,env=.4;
 if(window.wallpaperRegisterAudioListener)wallpaperRegisterAudioListener(a=>{
  gate=musicLike(a)?Math.min(1,gate+.25):Math.max(0,gate-.04);   // ~30 callbacks/s: opens fast, closes over ~1s
- const m=[];for(let i=0;i<64;i++){const v=(a[i]+a[i+64])*.5*gate;m.push(v,v);}audio=m;lastAudio=performance.now();});
+ // auto-gain: track the loudest bin (rise ~1s, fall ~10s) so every source fills the same height,
+ // and the clip (.995) and bass-kick (.55) thresholds mean the same thing for Spotify, YouTube, games
+ let pk=0;for(let i=0;i<64;i++)pk=Math.max(pk,(a[i]+a[i+64])*.5);
+ env+=(pk-env)*(pk>env?.05:.003);const gain=Math.min(4,Math.max(.6,.75/Math.max(env,.05)));
+ const m=[];for(let i=0;i<64;i++){const v=(a[i]+a[i+64])*.5*gain*gate;m.push(v,v);}audio=m;lastAudio=performance.now();});
 let t=0,glitchUntil=0,nextGlitch=performance.now()+4000;
 function frame(now){
  t=now/1000;

@@ -12,7 +12,7 @@ Everything uses one tint, **`#A606122E`**: terminal navy at 65% opacity, written
 |---|---|---|
 | Windows 11 Start Menu Styler | Start menu + search | theme `TranslucentStartMenu`, style constant below |
 | Windows 11 Notification Center Styler | Quick settings, calendar, notifications, volume/network panels | theme `TranslucentShell`, style constant below |
-| Windows 11 Taskbar Styler | Taskbar + its menus | theme `TranslucentTaskbar`, style constant below, plus one control style (see "Taskbar") |
+| Windows 11 Taskbar Styler | Taskbar + its menus | theme `TranslucentTaskbar`, style constant below, plus control styles (see "Taskbar") |
 | Translucent Windows | Every normal app window + right-click menus | Effect `acrylicblur`, blend colour `A606122E`; delete the sample Notepad rule |
 | Windows 11 File Explorer Styler | Explorer | theme `Translucent Explorer11`, *Translucent background effect* = `default` |
 | Windows 11 Settings Styler | Settings app | theme `Translucent_Settings11` |
@@ -45,6 +45,25 @@ To make the bar fully clear while its menus keep the navy glass, add a control s
 - target: `Taskbar.TaskbarFrame > Grid#RootGrid > Taskbar.TaskbarBackground > Grid > Rectangle#BackgroundFill`
 - style: `Fill=Transparent`
 
+#### Neon hover box
+
+Instead of the Taskbar Dock Animation mod (it enlarges icons, turned off), every shell button gets a 1px
+cyan `#00F0FF` outline and a faint `#2200F0FF` wash on hover: app icons, Start/Search/Widgets, the
+Wi-Fi/volume and clock buttons, the ^ arrow, and Start menu items. Icons in the ^ pop-up keep a
+permanent red `#FF2E4D` outline. `apply-taskbar.ps1` writes all of it (function `Set-Hover`).
+
+What it took to find the right targets:
+
+- Copy target and state names from the built-in themes in
+  `C:\ProgramData\Windhawk\ModsSource\*.wh.cpp`. Guesses fail silently. Taskbar buttons use the
+  `InactivePointerOver` / `ActivePointerOver` states; tray buttons use `PointerOver` / `CheckedPointerOver`.
+- Tray buttons animate their inner `Border#BackgroundBorder` on hover, and an animation beats a styler
+  value. Style the grid that owns the states (`SystemTray.OmniButton > Grid@CommonStates`) instead.
+- To check if a target matches at all, give it a permanent coloured outline (no `@state`) and look.
+- `[]` in a registry value name is a wildcard to `Remove-ItemProperty`; use `reg delete` instead.
+- Not solved: tray app icons next to the ^ arrow. They match `SystemTray.IconView`, but no hover
+  state reached them. Inspect them with UWPSpy before trying again.
+
 ### Exclusions
 
 Translucent Windows, Invisible Borders and Windows Animations inject into **every** process. Add
@@ -71,7 +90,7 @@ After installing the mods in Windhawk, run (as admin):
 
 ```powershell
 windhawk\apply-neon.ps1      # Start, notifications, Explorer, Settings, Translucent Windows, exclusions
-windhawk\apply-taskbar.ps1   # Taskbar Styler: clear bar, navy menus
+windhawk\apply-taskbar.ps1   # Taskbar + Start Styler: clear bar, navy menus, neon hover boxes
 ```
 
 The JSON files in `windhawk/` hold the same settings, for pasting into a mod's **Advanced** tab instead.
