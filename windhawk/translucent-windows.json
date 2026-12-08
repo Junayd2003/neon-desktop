@@ -1,0 +1,5 @@
+{
+  "RenderingMod": { "ThemeBackground": 1, "SysColors": 0, "AccentColorControls": 1 },
+  "BackgroundEffects": { "type": "acrylicblur", "AccentBlurBehind": "A606122E" },
+  "FlyoutsEffects": 1
+}

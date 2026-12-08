@@ -1,0 +1,50 @@
+{
+  "_how": "Merge these three parts into Windows Terminal's settings.json (Settings > Open JSON file). Keep your own profiles.",
+
+  "profiles": {
+    "defaults": {
+      "colorScheme": "Neon Blue",
+      "opacity": 65,
+      "useAcrylic": true,
+      "font": { "face": "Cascadia Code", "size": 11 },
+      "cursorShape": "bar",
+      "padding": "10"
+    }
+  },
+
+  "schemes": [
+    {
+      "name": "Neon Blue",
+      "background": "#06122E",
+      "foreground": "#CFE3FF",
+      "cursorColor": "#00F0FF",
+      "selectionBackground": "#1E4FD8",
+      "black": "#0A1430",
+      "red": "#FF4F7A",
+      "green": "#3DF5A8",
+      "yellow": "#FFD35C",
+      "blue": "#3D8BFF",
+      "purple": "#9B7BFF",
+      "cyan": "#00E5FF",
+      "white": "#CFE3FF",
+      "brightBlack": "#4A5F8A",
+      "brightRed": "#FF7A9C",
+      "brightGreen": "#7CFFC4",
+      "brightYellow": "#FFE38F",
+      "brightBlue": "#7AB0FF",
+      "brightPurple": "#C0A8FF",
+      "brightCyan": "#6FF5FF",
+      "brightWhite": "#FFFFFF"
+    }
+  ],
+
+  "theme": "Neon Blue",
+  "themes": [
+    {
+      "name": "Neon Blue",
+      "window": { "applicationTheme": "dark", "useMica": false },
+      "tabRow": { "background": "#06122ECC", "unfocusedBackground": "#06122E99" },
+      "tab": { "background": "#1E4FD8CC", "unfocusedBackground": "#00000000", "showCloseButton": "hover" }
+    }
+  ]
+}

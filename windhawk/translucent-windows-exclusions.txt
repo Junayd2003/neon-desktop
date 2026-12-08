@@ -1,0 +1,8 @@
+zen.exe
+FL64.exe
+FL.exe
+WindowsTerminal.exe
+RobloxPlayerBeta.exe
+RobloxStudioBeta.exe
+Tekken6.exe
+wallpaper64.exe

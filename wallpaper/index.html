@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Neon Glitch</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#020713}
+canvas{position:fixed;inset:0;width:100%;height:100%}
+/* CRT scanlines + vignette, drawn once by CSS so they cost nothing per frame */
+body::after{content:"";position:fixed;inset:0;pointer-events:none;
+ background:repeating-linear-gradient(0deg,rgba(0,0,0,.18) 0 1px,transparent 1px 3px),
+ radial-gradient(ellipse at 50% 45%,transparent 55%,rgba(0,0,0,.6) 100%)}
+</style></head><body><canvas id="c"></canvas>
+<script>
+const c=document.getElementById('c'),x=c.getContext('2d');
+const CYAN='#00F0FF',RED='#FF2E4D',BLUE='#1E4FD8';
+let W,H,dust=[],leds=[],bits=[];
+// floating ascii fragments: sky only (above the horizon), behind the EQ
+const BS=String.fromCharCode(92),NL=String.fromCharCode(10);   // built from char codes so no tool can eat them
+function ml(str,px,py){const L=str.split('\n');for(let k=0;k<L.length;k++)x.fillText(L[k],px,py+k*13);}   // multi-line text
+// easter eggs: Cyberpunk 2077 + famous codes/constants
+const EGG=['WAKE_UP_SAMURAI','ARASAKA','MILITECH','NETWATCH','BLACKWALL','AFTERLIFE','SANDEVISTAN','>RELIC_v1.2','NIGHT_CITY','PREEM','CHOOM',
+ '1C 55 BD','E9 7A FF','BD 1C 55','0xDEADBEEF','0xCAFEBABE','0x5F3759DF','1337','42','127.0.0.1','HTTP_418','2^31-1','NaN',
+ '↑↑↓↓←→←→BA','e^iπ+1=0','φ=1.618','ζ(2)=π²/6','e=2.71828','c=299792458'];
+const FR=['0x3F','//SYS','01101','>_','NET::','0b1','#A6','::LINK','7F','[OK]','010','<//>','SIG','0xFF','::'],GL='01#%/<>_:'+BS;
+function bit(b,anywhere){const dir=Math.random()<.5?1:-1;b.art=false;b.s=Math.random()<.3?EGG[Math.random()*EGG.length|0]:FR[Math.random()*FR.length|0];  // ~3 in 10 are easter eggs  // drift sideways only
+ b.x=anywhere?Math.random()*W:(dir>0?-160:W+20);b.y=12+Math.random()*(H*.62-(b.art?75:30));
+ b.vx=dir*(.15+Math.random()*.35);if(b.sig){const a=Math.random()*Math.PI*2;b.s='//quanmadethis';b.vx=Math.cos(a)*.55;b.vy=Math.sin(a)*.55;}/* signature: any direction, a bit faster than the rest */b.freeze=0;b.next=performance.now()+3000+Math.random()*15000;return b;}
+function size(){W=c.width=innerWidth;H=c.height=innerHeight;
+ dust=Array.from({length:50},()=>({x:Math.random()*W,y:Math.random()*H,v:.1+Math.random()*.35,r:Math.random()<.06,react:Math.random()<.15}));
+ leds=Array.from({length:5},()=>({x:Math.random()*W,y:Math.random()*H*.55,p:Math.random()*6}));
+ bits=Array.from({length:10},()=>bit({},true));bits.push(bit({sig:true},true));}  // + the //quanmadethis signature
+addEventListener('resize',size);size();
+
+let audio=[],lastAudio=-1e9;const lvl=new Array(64).fill(0),peak=new Array(64).fill(0),clipT=new Array(64).fill(0),clipCool=new Array(64).fill(0);
+function livelyAudioListener(a){audio=a;lastAudio=performance.now();} // called by Lively with system audio
+// Wallpaper Engine: 128 values, 0-63 left and 64-127 right; spread the mixed 64 over the 128 slots the EQ reads
+// Music gate: call voices are mono (L==R) with almost no bass; music is stereo and/or bassy. Not music -> EQ fades out.
+// shortcut: thresholds are guesses (width .06, bass .12), tune here if calls leak through or quiet music gets cut
+function musicLike(a){let tot=0,side=0,bass=0;
+ for(let i=0;i<64;i++){tot+=a[i]+a[i+64];side+=Math.abs(a[i]-a[i+64]);if(i<4)bass+=a[i]+a[i+64];}
+ return tot>.05&&(side/tot>.06||bass/tot>.12);}
+let gate=0;
+if(window.wallpaperRegisterAudioListener)wallpaperRegisterAudioListener(a=>{
+ gate=musicLike(a)?Math.min(1,gate+.25):Math.max(0,gate-.04);   // ~30 callbacks/s: opens fast, closes over ~1s
+ const m=[];for(let i=0;i<64;i++){const v=(a[i]+a[i+64])*.5*gate;m.push(v,v);}audio=m;lastAudio=performance.now();});
+let t=0,glitchUntil=0,nextGlitch=performance.now()+4000;
+function frame(now){
+ t=now/1000;
+ const g=x.createRadialGradient(W*.5,H*.38,0,W*.5,H*.5,Math.max(W,H)*.75);
+ g.addColorStop(0,'#0B1E4A');g.addColorStop(.55,'#06122E');g.addColorStop(1,'#020713');
+ x.fillStyle=g;x.fillRect(0,0,W,H);
+
+ // receding perspective grid on the lower third, scrolling toward the viewer
+ const hz=H*.62;x.lineWidth=1;
+ for(let i=0;i<18;i++){const f=((i+(t*.25)%1)/18)**2.2,y=hz+(H-hz)*f;
+  x.strokeStyle=`rgba(30,79,216,${.08+.35*f})`;x.beginPath();x.moveTo(0,y);x.lineTo(W,y);x.stroke();}
+ for(let i=-20;i<=20;i++){x.strokeStyle='rgba(30,79,216,.22)';x.beginPath();
+  x.moveTo(W/2+i*18,hz);x.lineTo(W/2+i*W*.09,H);x.stroke();}
+ const hg=x.createLinearGradient(0,hz-2,0,hz+2);hg.addColorStop(0,'transparent');hg.addColorStop(.5,'rgba(0,240,255,.55)');hg.addColorStop(1,'transparent');
+ x.fillStyle=hg;x.fillRect(0,hz-2,W,4);
+
+ // ascii bits: drift sideways; now and then freeze + glitch in red/blue/grey
+ const bass=(lvl[0]+lvl[1]+lvl[2]+lvl[3])/4, kick=Math.max(0,bass-.55)*6;   // last frame's bass; .55 = threshold
+ x.save();x.beginPath();x.rect(0,0,W,hz-3);x.clip();x.font='12px Consolas,monospace';
+ for(const b of bits){
+  if(now>b.next&&!b.freeze){b.freeze=now+250+Math.random()*450;b.next=now+6000+Math.random()*14000;}
+  if(b.freeze&&now>b.freeze)b.freeze=0;
+  if(b.freeze){
+   if(Math.random()<.5)b.g=Array.from(b.s,ch=>ch===NL||ch===' '?ch:!(b.sig||b.art)||Math.random()<.3?GL[Math.random()*GL.length|0]:ch).join('');
+   const s=b.g||b.s,j=(Math.random()-.5)*4;
+   x.fillStyle='rgba(255,46,77,.55)';ml(s,b.x+j-2,b.y);
+   x.fillStyle='rgba(30,79,216,.7)';ml(s,b.x+j+2,b.y);
+   x.fillStyle=['#FF2E4D','#3A6BFF','#8A93A6'][Math.random()*3|0];ml(s,b.x+j,b.y);
+  }else{
+   b.g=null;b.x+=b.vx;
+   if(b.sig){b.y+=b.vy;const w=x.measureText(b.s+'_').width;   // bounce off the screen sides/top and the horizon
+    if(b.x<4||b.x+w>W-4){b.vx=-b.vx;b.x=Math.min(Math.max(b.x,4),W-4-w);}
+    if(b.y<16||b.y>hz-10){b.vy=-b.vy;b.y=Math.min(Math.max(b.y,16),hz-10);}}
+   else if(b.y<-12||b.x<-160||b.x>W+20)bit(b,false);
+   x.fillStyle=b.sig?'rgba(0,240,255,.45)':'rgba(0,240,255,.32)';ml(b.sig&&(t*1.6|0)%2?b.s+'_':b.s,b.x,b.y);
+  }
+ }
+ x.restore();
+
+ // EQ on the horizon: cyan bars, red peak caps, faint reflection in the grid
+ const live=now-lastAudio<1500, N=64, bw=W*.6/N, x0=W*.2;
+ for(let i=0;i<N;i++){
+  // Lively sends 128 bins; average pairs. Browser preview: simulated bars
+  const v=live?Math.min(1,((audio[2*i]||0)+(audio[2*i+1]||0))*.6)
+   :Math.max(0,.35+.3*Math.sin(t*2.1+i*.35)*Math.sin(t*.7+i*.11)+.15*Math.sin(t*5+i)) * (1-i/N*.5);
+  lvl[i]=Math.max(v,lvl[i]*.9); peak[i]=Math.max(lvl[i],peak[i]-.006);
+  const h=lvl[i]*H*.22, bx=x0+i*bw;
+  if(v>=.995&&now>clipCool[i]){clipT[i]=now+150+Math.random()*150;clipCool[i]=now+700;}   // bar hit max: glitch just this bar
+  const clip=now<clipT[i];
+  if(clip){x.fillStyle='rgba(255,46,77,.45)';x.fillRect(bx-2,hz-h,bw-2,h);x.fillStyle='rgba(58,107,255,.45)';x.fillRect(bx+2,hz-h,bw-2,h);}
+  x.fillStyle=clip?(Math.random()<.5?'rgba(140,250,255,.9)':'rgba(0,240,255,.9)'):'rgba(0,240,255,.75)';x.fillRect(bx,hz-h,bw-2,h);   // clip: bar flickers brighter
+  if(clip)for(let k=0;k<2;k++){const sy=hz-h+Math.random()*h,sh=2+Math.random()*4;   // torn slices + a dark gap
+   x.drawImage(c,bx,sy,bw-2,sh,bx+(Math.random()-.5)*8,sy,bw-2,sh);x.fillStyle='rgba(2,7,19,.6)';x.fillRect(bx,sy+sh,bw-2,1);}
+  x.fillStyle='rgba(0,240,255,.12)';x.fillRect(bx,hz+2,bw-2,h*.5);
+  const cy=hz-peak[i]*H*.22-4;
+  if(clip){x.fillStyle=Math.random()<.6?'#EAFBFF':RED;x.fillRect(bx,cy-1,bw-2,3);x.fillStyle='rgba(255,46,77,.35)';x.fillRect(bx,cy-5,bw-2,1);}  // cap: thicker flash + echo line
+  else{x.fillStyle=RED;x.fillRect(bx,cy,bw-2,2);}
+ }
+
+ // dust drifting up; ~15% of it shoots up on bass hits; a few red flecks
+ for(const d of dust){if(d.react){d.b=d.b||0;d.b+=(kick-d.b)*(kick>d.b?.35:.05);}  // momentum: fast attack, ~0.5 s glide back
+  d.y-=d.v+(d.b||0);if(d.y<0){d.y=H;d.x=Math.random()*W;}
+  x.fillStyle=d.r?'rgba(255,46,77,.8)':'rgba(0,240,255,.45)';x.fillRect(d.x|0,d.y|0,2,2);}
+
+ // red status LEDs blinking slowly
+ for(const l of leds){const a=.5+.5*Math.sin(t*1.3+l.p);x.fillStyle=`rgba(255,46,77,${.15+.7*a*a})`;x.fillRect(l.x|0,l.y|0,3,3);}
+
+ // occasional glitch: shifted slices with a cyan/red split, plus static
+ if(now>nextGlitch){glitchUntil=now+120+Math.random()*160;nextGlitch=now+5000+Math.random()*7000;}
+ if(now<glitchUntil){
+  for(let i=0;i<5;i++){const y=Math.random()*H,h=4+Math.random()*30,dx=(Math.random()-.5)*60;
+   x.drawImage(c,0,y,W,h,dx,y,W,h);
+   x.fillStyle=i%2?'rgba(255,46,77,.18)':'rgba(0,240,255,.18)';x.fillRect(0,y,W,1.5);}
+  for(let i=0;i<500;i++){const v=Math.random()*200|0;x.fillStyle=`rgba(${v},${v},${v},.35)`;x.fillRect(Math.random()*W,Math.random()*H,2,1);}
+ }
+ requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script></body></html>

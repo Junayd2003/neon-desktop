@@ -1,0 +1,4 @@
+{
+  "theme": "TranslucentShell",
+  "styleConstants": ["CommonBgBrush=<WindhawkBlur BlurAmount=\"25\" TintColor=\"#A606122E\"/>"]
+}

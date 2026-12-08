@@ -1,0 +1,10 @@
+{
+  "file": "index.html",
+  "preview": "preview.jpg",
+  "title": "Neon Glitch",
+  "type": "web",
+  "general": {
+    "supportsaudioprocessing": true,
+    "properties": {}
+  }
+}
