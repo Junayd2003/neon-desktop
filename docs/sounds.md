@@ -14,7 +14,7 @@ sounds\apply-scheme.ps1 -RegisterOnly   # just add it to Control Panel > Sound >
 
 | Event | Sound |
 |---|---|
-| Default beep (also the **volume slider**) | short warm pluck, hand-tuned (see below) |
+| Default beep (also the **volume slider**) | short warm pluck with a soft reverb tail, hand-tuned (see below) |
 | Asterisk, Exclamation | soft pluck, three-pulse warning |
 | Critical Stop | two low notes falling: a muted "no" |
 | Notification / Reminder | two-note chime / gentle rising chime |
@@ -53,7 +53,8 @@ Any source works: put WAVs named like the ones in `wav/` into `raw/` and run the
 
 Windows plays **Default Beep** every time you move the volume slider, so it repeats rapidly and
 needs to be short and soft. `default_beep.wav` is a soft pluck trimmed to 0.32 s, with an extra-warm
-filter (low-pass 3.5 kHz, +3 dB low shelf at 250 Hz, 4 ms fade-in) at **-23 LUFS**, a little under the Windows
+filter (low-pass 3.5 kHz, +3 dB low shelf at 250 Hz, 4 ms fade-in), then an 8-tap echo as a cheap
+room reverb (29-293 ms taps, low-passed at 3.2 kHz so the tail stays warm), 0.85 s long, at **-23 LUFS**, a little under the Windows
 level. Running `mix.py` again would overwrite it with the generic treatment, so keep a copy.
 
 ## Requirements for Windows sound files
