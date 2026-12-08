@@ -14,7 +14,8 @@ sounds\apply-scheme.ps1 -RegisterOnly   # just add it to Control Panel > Sound >
 
 | Event | Sound |
 |---|---|
-| Default beep, Asterisk, Exclamation | short blip, soft pluck, three-pulse warning |
+| Default beep (also the **volume slider**) | short warm pluck, hand-tuned (see below) |
+| Asterisk, Exclamation | soft pluck, three-pulse warning |
 | Critical Stop | two low notes falling: a muted "no" |
 | Notification / Reminder | two-note chime / gentle rising chime |
 | Mail (and fax) | one clear ringing note |
@@ -47,6 +48,13 @@ python sounds\mix.py   # raw\*.wav -> wav\*.wav, prints LUFS vs target for each
 
 The raw sounds were generated with the earshot sound tool (`make_set`, theme `digital`).
 Any source works: put WAVs named like the ones in `wav/` into `raw/` and run the mix.
+
+### The volume slider sound
+
+Windows plays **Default Beep** every time you move the volume slider, so it repeats rapidly and
+needs to be short and soft. `default_beep.wav` is a soft pluck trimmed to 0.32 s, with an extra-warm
+filter (low-pass 3.5 kHz, +3 dB low shelf at 250 Hz, 4 ms fade-in) at **-23 LUFS**, a little under the Windows
+level. Running `mix.py` again would overwrite it with the generic treatment, so keep a copy.
 
 ## Requirements for Windows sound files
 
