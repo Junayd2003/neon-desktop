@@ -61,11 +61,14 @@ cap keeps silence and hiss from being blown up.
 
 Wallpaper Engine keeps listening to whatever output was the Windows default when it started, so the EQ
 goes flat after you switch to another device. `watch-audio-device.ps1` checks the default output every
-2 s and restarts Wallpaper Engine when it changes. Run it hidden from the Startup folder:
+2 s and restarts Wallpaper Engine when it changes. `install-audio-watch.ps1` adds it to the Startup folder
+(run hidden through `conhost --headless`) and starts it now:
 
 ```
-conhost.exe --headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File <path>\watch-audio-device.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File wallpaper\install-audio-watch.ps1
 ```
+
+Undo: delete `NeonAudioWatch.lnk` from the Startup folder.
 
 If one app still doesn't move the EQ, check Settings > System > Sound > Volume mixer: an app pinned
 to a specific device (instead of "Default") plays somewhere Wallpaper Engine isn't listening.
