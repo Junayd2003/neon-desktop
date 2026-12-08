@@ -65,7 +65,7 @@ warmer, which is why it doesn't tire the ear. Change the pitch, stutter timing o
 `build(...)` calls at the bottom.
 
 ```powershell
-python sounds\glitch_beep.py   # writes vol_testol_g1.wav / vol_g2.wav; level them to -23 LUFS
+python sounds\glitch_beep.py   # writes vol_test\vol_g1.wav / vol_g2.wav; level them to -23 LUFS
 ```
 
 If Windows keeps playing the old sound: the old WAV is locked by a process that has it loaded, so
