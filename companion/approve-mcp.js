@@ -16,6 +16,24 @@ function post(path, a) {
   });
 }
 const MODELS = ['haiku', 'sonnet', 'opus'];
+// web_search: only for local models (COMPANION_WEB=1), which can't use Claude's server-side WebSearch. Bing's HTML page, no key.
+// shortcut: scrapes Bing's result markup (DuckDuckGo answers bots with a 202 wall); if Bing changes it, results come back empty
+const UA = { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36', 'Accept-Language': 'en-GB,en;q=0.9' };
+const unhtml = s => s.replace(/<[^>]+>/g, ' ').replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16))).replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(+d))
+  .replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&nbsp;|&ensp;/g, ' ').replace(/\s+/g, ' ').trim();
+const realUrl = u => { u = u.replace(/&amp;/g, '&'); const m = u.match(/[?&]u=a1([^&]+)/);   // Bing's click-tracking link -> the real address
+  try { return m ? Buffer.from(m[1].replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString() : u; } catch { return u; } };
+async function webSearch(q) {
+  const h = await (await fetch('https://www.bing.com/search?q=' + encodeURIComponent(q) + '&setlang=en-GB', { headers: UA, signal: AbortSignal.timeout(15000) })).text();
+  const out = [];
+  for (const blk of h.split('<li class="b_algo"').slice(1)) {
+    const a = blk.match(/<h2[^>]*>\s*<a[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/); if (!a) continue;
+    const p = blk.match(/<p[^>]*>([\s\S]*?)<\/p>/) || blk.match(/class="b_caption"[^>]*>([\s\S]*?)<\/div>/);
+    out.push(`${out.length + 1}. ${unhtml(a[2])}\n   ${realUrl(a[1])}\n   ${p ? unhtml(p[1]).slice(0, 260) : ''}`);
+    if (out.length >= 6) break;
+  }
+  return out.length ? out.join('\n') + '\n\nUse WebFetch on a result to read it.' : 'No results.';
+}
 
 require('readline').createInterface({ input: process.stdin }).on('line', line => {
   let m; try { m = JSON.parse(line); } catch { return; }
@@ -27,11 +45,17 @@ require('readline').createInterface({ input: process.stdin }).on('line', line =>
     { name: 'set_model', description: 'Switch the companion to another Claude model when the user asks (e.g. "use opus", "go back to haiku"). Takes effect from the next message.',
       inputSchema: { type: 'object', properties: { model: { type: 'string', enum: MODELS } }, required: ['model'] } },
     { name: 'screenshot', description: "Take a screenshot of the user's screen (your own bubble is hidden for it) and see it. Use for \"what's on my screen\" and similar questions.",
-      inputSchema: { type: 'object', properties: {} } }] });
+      inputSchema: { type: 'object', properties: {} } },
+    ...(process.env.COMPANION_WEB ? [{ name: 'web_search', description: 'Search the web (Bing). Returns the top results: title, URL, snippet. Then use WebFetch on a URL to read the page. Use for news, weather, prices, facts you are unsure of, anything current.',
+      inputSchema: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] } }] : [])] });
   if (m.method === 'tools/call' && m.params.name === 'screenshot') {
     return post('/screenshot', {}).then(b64 => reply(m.id, b64
       ? { content: [{ type: 'image', data: b64, mimeType: 'image/jpeg' }] }
       : { content: [{ type: 'text', text: 'Could not capture the screen.' }], isError: true }));
+  }
+  if (m.method === 'tools/call' && m.params.name === 'web_search') {
+    return webSearch(String((m.params.arguments || {}).query || '')).then(t => reply(m.id, { content: [{ type: 'text', text: t }] }),
+      e => reply(m.id, { content: [{ type: 'text', text: 'Search failed: ' + e.message }], isError: true }));
   }
   if (m.method === 'tools/call' && m.params.name === 'set_model') {
     const model = (m.params.arguments || {}).model;
@@ -41,7 +65,8 @@ require('readline').createInterface({ input: process.stdin }).on('line', line =>
   }
   if (m.method === 'tools/call') {
     const a = m.params.arguments || {};
-    return post('/approve', a).then(b => b === 'allow').then(ok => reply(m.id, { content: [{ type: 'text', text: JSON.stringify(ok
+    // COMPANION_TAB (set by the companion when it starts claude): which chat tab is asking
+    return post('/approve', { ...a, tab: process.env.COMPANION_TAB }).then(b => b === 'allow').then(ok => reply(m.id, { content: [{ type: 'text', text: JSON.stringify(ok
       ? { behavior: 'allow', updatedInput: a.input } : { behavior: 'deny', message: 'The user denied this in the companion bubble.' }) }] }));
   }
   if (m.id !== undefined) reply(m.id, {});          // ping etc.; notifications (no id) need no answer

@@ -2,11 +2,14 @@
 // process runs Claude Code headless (`claude -p --output-format stream-json`) from the home folder, so every message
 // gets the user's current skills, plugins, MCPs, settings and memory, and forwards its events to a small bubble overlay.
 // Permissions work like the terminal: what settings allow just runs, anything else is asked in the bubble
-// (approve-mcp.js is the --permission-prompt-tool). One conversation via --resume; Esc kills the running request.
+// (approve-mcp.js is the --permission-prompt-tool). One conversation per tab via --resume; "stop" / Ctrl+Enter kill the running request.
 const { app, BrowserWindow, ipcMain, globalShortcut, screen, Menu, Tray, nativeImage, desktopCapturer, dialog, safeStorage, session: ses } = require('electron');
 if (!app.requestSingleInstanceLock()) app.exit(0);       // already running: a second copy would fight over the ports
 const { spawn, execFile } = require('child_process');
 const fs = require('fs'), os = require('os'), path = require('path'), http = require('http');
+// which chat tab a request belongs to: every event, session id and permission prompt of that run is routed to it,
+// so tabs run side by side like separate terminals (the context follows the spawned process and its callbacks)
+const als = new (require('async_hooks').AsyncLocalStorage)();
 
 const STATE = path.join(app.getPath('userData'), 'state.json');
 const MCP = JSON.stringify({ mcpServers: { companion: { command: 'node', args: [path.join(__dirname, 'approve-mcp.js')] } } });
@@ -48,26 +51,40 @@ TECH: code, commands, file paths, numbers and steps stay exact and plain; only t
 // + the look-ups behind questions like "what's on my screen?" / "anything in my inbox?": his screenshot tool, file
 // reading/searching, and the read-only Gmail / Outlook searches. Nothing that writes or sends.
 // + Spotify (user, 2026-12-12: integrate it): playback, queue, search, info run freely; playlist edits still ask (see approve)
-const AUTO_ALLOW = ['Bash', 'PowerShell', 'mcp__companion__set_model', 'mcp__companion__screenshot', 'Read', 'Glob', 'Grep',
+const AUTO_ALLOW = ['Bash', 'PowerShell', 'Agent', 'Task', 'TodoWrite', 'WebFetch', 'WebSearch', 'mcp__companion__web_search',   // web reads: public pages only
+  'mcp__companion__set_model', 'mcp__companion__screenshot', 'Read', 'Glob', 'Grep',
   'mcp__spotify__SpotifyPlayback', 'mcp__spotify__SpotifyQueue', 'mcp__spotify__SpotifySearch', 'mcp__spotify__SpotifyGetInfo',
   'mcp__claude_ai_Gmail__search_threads', 'mcp__claude_ai_Gmail__get_thread', 'mcp__claude_ai_Gmail__get_message',
   'mcp__claude_ai_Microsoft_365__outlook_email_search', 'mcp__claude_ai_Microsoft_365__read_resource'];
 
 const OW = 440, OH = 560;                                  // overlay size: bubble + room for him below it
-let win, tray = null, child = null, voiceProc = null, fgProc = null;
+let win, tray = null, voiceProc = null, fgProc = null;
+const runs = new Map();                                   // tab id -> its running request (a process, or { abort } for an API call)
+const tabs = new Map(); let tabNow = 1;                   // conversations of the tabs not in front (the front one lives in st / hist)
+const tabId = () => als.getStore() ?? tabNow;
+const isLocal = () => st.provider === 'local';
+// Claude and Local keep separate conversations (a local model's thinking blocks can't be resumed on Claude): Local's id lives in sessions.local
+const sessOf = (t, local = isLocal()) => { const o = t === tabNow ? st : tabs.get(t); return local ? o?.sessions?.local : o?.session; };
 let st = { session: null, speakAll: false, model: 'haiku', style: 'neutral', provider: 'claude', sessions: {}, pmodel: {} };
 try { Object.assign(st, JSON.parse(fs.readFileSync(STATE, 'utf8'))); } catch {}
 if (!['neutral', 'cyberpunk'].includes(st.style)) st.style = 'neutral';
 st.sessions ||= {}; st.pmodel ||= {}; st.keys ||= {}; st.useCli ??= false;   // old saved styles (business, wild) were removed
 const save = () => fs.writeFileSync(STATE, JSON.stringify(st));
-const saveSession = id => { st.session = id; save(); };
-const send = (ch, data) => win && !win.isDestroyed() && win.webContents.send(ch, data);
+const saveSession = (id, local = isLocal()) => {
+  const t = tabId(), o = t === tabNow ? st : tabs.get(t); if (!o) return;
+  if (local) (o.sessions ||= {}).local = id; else o.session = id;
+  if (t === tabNow) save();
+};
+const send = (ch, data) => win && !win.isDestroyed() && win.webContents.send(ch, data, als.getStore());   // + the tab it belongs to
 
 // ---- providers: Claude (Claude Code), ChatGPT (OpenAI Codex CLI), Gemini (Google Antigravity CLI), each on the user's own account
 const PROVIDERS = { claude: 'Claude', chatgpt: 'ChatGPT', gemini: 'Gemini', local: 'Local' };
 // ---- local models (Ollama, on this PC): his background writing + an offline chat option. VRAM is freed soon after use.
 const OLLAMA = 'http://127.0.0.1:11434', OLLAMA_EXE = path.join(process.env.LOCALAPPDATA, 'Programs', 'Ollama', 'ollama.exe');
 const LOCAL = { writer: 'qwen3.5:4b', chat: 'qwen3.5:9b', vision: 'gemma3:4b' };   // quips & song lines / local chat / screen glances
+// 24k context (32k spilled 19% onto the CPU): Claude Code's instructions + tools alone are ~10k tokens (Ollama's default 4k cut the question off).
+// Flash attention + 8-bit KV cache keep qwen3.5:9b + 32k fully on the 8 GB RTX 2060 Super.
+const OLLAMA_ENV = { OLLAMA_CONTEXT_LENGTH: '24576', OLLAMA_FLASH_ATTENTION: '1', OLLAMA_KV_CACHE_TYPE: 'q8_0' };
 const ollamaUp = () => fetch(OLLAMA + '/api/version').then(r => r.ok, () => false);
 async function localWrite(prompt) {                       // background writing on the small local model; '' if Ollama isn't there
   try {
@@ -113,50 +130,87 @@ const providerNote = () => 'Companion instructions (follow them for this whole c
   '\nIgnore any mention of mcp__companion__set_model: to change provider or model the user uses the menu or says "switch to ...".\n\nThe user says:\n';
 
 function ask(prompt, retried) {
-  if (child) return;
+  if (runs.has(tabId())) return;
   // "switch to gemini / chatgpt / claude": handled here, so it works whichever provider is answering
-  const sw = prompt.length < 80 && /\b(switch|change|use|go back|swap|move)\b/i.test(prompt) && prompt.match(/\b(claude|chat ?gpt|gpt|openai|codex|gemini|google|antigravity)\b/i);
+  const sw = prompt.length < 80 && /\b(switch|change|use|go back|swap|move)\b/i.test(prompt) && prompt.match(/\b(claude|chat ?gpt|gpt|openai|codex|gemini|google|antigravity|local|offline|ollama|qwen)\b/i);
   if (sw) {
-    const p = /claude/i.test(sw[1]) ? 'claude' : /gemini|google|antigravity/i.test(sw[1]) ? 'gemini' : 'chatgpt';
+    const p = /claude/i.test(sw[1]) ? 'claude' : /gemini|google|antigravity/i.test(sw[1]) ? 'gemini' : /local|offline|ollama|qwen/i.test(sw[1]) ? 'local' : 'chatgpt';
     setProvider(p);
     send('text', `Switched to ${PROVIDERS[p]}.` + (auth[p] && !auth[p].in ? ' You need to sign in first: ☰ menu, Sign in.' : ''));
     return send('done', { code: 0, err: '' });
   }
-  if (st.provider !== 'claude' && !st.useCli) return askApi(prompt);
+  if (st.provider !== 'claude' && !isLocal() && !st.useCli) return askApi(prompt);   // Local runs Claude Code itself, on Ollama (see localArgs)
   if (st.provider === 'chatgpt') return askCodex(prompt);
   if (st.provider === 'gemini') return askAgy(prompt);
   const mcp = mcpFor(prompt);
-  if (mcp.at(-1) === LIGHT) return askWarm(prompt);          // everyday turn: the warm process answers in ~1 s
-  const args = [...claudeArgs(mcp), ...(st.session ? ['--resume', st.session] : [])];
-  child = spawn('claude', args, { cwd: os.homedir(), windowsHide: true });
-  child.stdin.end(prompt);
+  if (mcp.at(-1) === LIGHT && !warm?.turn && tabId() === tabNow) return askWarm(prompt);   // everyday turn: the warm process answers in ~1 s (unless another tab is using it)
+  const sid = sessOf(tabNow), args = [...claudeArgs(mcp), ...(sid ? ['--resume', sid] : [])];
+  const tab = tabId(), child = spawn('claude', args, { cwd: os.homedir(), windowsHide: true, env: claudeEnv(tab) });
+  runs.set(tab, child); child.stdin.end(prompt);
   let buf = '', err = '';
   const onEv = streamer();
   child.stdout.on('data', d => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { const l = buf.slice(0, i).trim(); buf = buf.slice(i + 1); if (l) try { onEv(JSON.parse(l)); } catch {} } });
   child.stderr.on('data', d => err += d);
   child.on('close', code => {
-    child = null;
+    runs.delete(tab);
     if (code && !retried && /No conversation found/.test(err)) { saveSession(null); return ask(prompt, true); }   // lost session: start fresh
     send('done', { code, err: code ? err.slice(-400) : '' });
     prewarm();                                              // the warm process is now behind this conversation: catch it up
   });
-  child.on('error', e => { child = null; send('done', { code: -1, err: String(e) }); });
+  child.on('error', e => { runs.delete(tab); send('done', { code: -1, err: String(e) }); });
 }
 
 // shared by the fresh and warm Claude paths
-const claudeArgs = mcp => ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--model', st.model,
-  '--append-system-prompt', [PERSONA, STYLES[st.style], 'You are currently running on ' + MODELS[st.model] + '.'].join('\n'),
+// ---- Local = the real Claude Code, pointed at Ollama's Anthropic-compatible API: same shell, agents, MCPs, permission prompts.
+// Made to fit a 9B model on 8 GB: the companion persona replaces Claude Code's long coding prompt (~14k -> ~5k tokens,
+// 96 s -> 19 s for a one-tool answer), PC-control tools only, no hooks/skills, his own MCP (+ Spotify when the message is about music).
+// web_search (approve-mcp.js) stands in for Claude's WebSearch, which runs on Anthropic's servers.
+const LOCAL_TOOLS = 'PowerShell,Read,Glob,Grep,WebFetch,Agent,TodoWrite';
+const localModel = () => st.pmodel.local || LOCAL.chat;
+const localNote = () => `You are running on ${localModel()}, a small local model on the user's own PC (through Ollama), not on Claude's servers. Keep replies short.
+RULE: never state anything about this PC, the screen, the music or the web (numbers, names, times, files, status) unless a tool you called in this turn returned it. If a tool is needed, CALL IT FIRST, then answer from its output; the style examples are tone only, never data.
+Use your tools instead of guessing: PowerShell for anything on this PC (open apps/files/URLs with Start-Process, clipboard with Set-Clipboard/Get-Clipboard, processes, settings, volume, system info); mcp__companion__web_search to search the internet, then WebFetch to read a result; mcp__companion__screenshot to see the screen; the Spotify tools for music when you have them; Agent only for a long multi-step job.
+Known-good PowerShell one-liners (Windows PowerShell 5.1). Use them as they are and read the numbers straight from the output:
+- disk: Get-PSDrive C | Select-Object @{n='FreeGB';e={[math]::Round($_.Free/1GB,1)}},@{n='TotalGB';e={[math]::Round(($_.Used+$_.Free)/1GB,1)}}
+- memory: Get-CimInstance Win32_OperatingSystem | Select-Object @{n='FreeGB';e={[math]::Round($_.FreePhysicalMemory/1MB,1)}},@{n='TotalGB';e={[math]::Round($_.TotalVisibleMemorySize/1MB,1)}}
+- CPU load %: (Get-CimInstance Win32_Processor).LoadPercentage
+- biggest apps: Get-Process | Sort-Object WS -Descending | Select-Object -First 8 Name,@{n='MB';e={[int]($_.WS/1MB)}}
+- close an app: Stop-Process -Name <name>      - open: Start-Process <exe, file path, or https://url>
+- find an installed app: Get-StartApps | Where-Object Name -match '<name>'   then Start-Process "shell:AppsFolder\<AppID>"
+- clipboard: Set-Clipboard -Value '<text>'   /   Get-Clipboard
+- volume: (New-Object -ComObject WScript.Shell).SendKeys([char]175)  (174 = down, 173 = mute; each press is 2%)
+- find a file: Get-ChildItem $HOME -Recurse -Filter '*<name>*' -ErrorAction SilentlyContinue | Select-Object -First 10 FullName
+- uptime: (Get-Date) - (Get-CimInstance Win32_OperatingSystem).LastBootUpTime
+- network: Get-NetIPAddress -AddressFamily IPv4 | Where-Object InterfaceAlias -notmatch 'Loopback' | Select-Object InterfaceAlias,IPAddress ; Test-Connection 1.1.1.1 -Count 2
+- lock the PC: rundll32.exe user32.dll,LockWorkStation`;
+const claudeEnv = tab => ({ ...process.env, COMPANION_TAB: String(tab), ...(isLocal() ? {
+  ANTHROPIC_BASE_URL: OLLAMA, ANTHROPIC_AUTH_TOKEN: 'ollama', ANTHROPIC_API_KEY: '', COMPANION_WEB: '1',   // COMPANION_WEB: approve-mcp.js offers web_search
+  ANTHROPIC_DEFAULT_HAIKU_MODEL: localModel(), ANTHROPIC_DEFAULT_SONNET_MODEL: localModel(), ANTHROPIC_DEFAULT_OPUS_MODEL: localModel(), CLAUDE_CODE_SUBAGENT_MODEL: localModel(),
+} : {}) });
+// instructions go in a file, never on the command line: Defender flags a claude.exe command line holding the clipboard /
+// SendKeys / rundll32 one-liners as Trojan:Win32/ClickFix and kills it (2026-12-12)
+const promptFile = (name, text) => { const f = path.join(app.getPath('userData'), name + '.txt'); fs.writeFileSync(f, text); return f; };
+const localArgs = mcp => ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--model', localModel(),
+  '--system-prompt-file', promptFile(`prompt-local-${st.style}`, [PERSONA, STYLES[st.style], localNote()].join('\n')), '--settings', '{"disableAllHooks":true}', '--tools', LOCAL_TOOLS, '--disable-slash-commands',
+  '--permission-mode', 'default', ...(mcp.includes('--strict-mcp-config') ? mcp : ['--strict-mcp-config', '--mcp-config', LIGHT]),   // never all MCPs on a 9B
+  '--permission-prompt-tool', 'mcp__companion__approve', '--allowedTools', ...AUTO_ALLOW];
+const claudeArgs = mcp => isLocal() ? localArgs(mcp) : ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--model', st.model,
+  '--append-system-prompt-file', promptFile(`prompt-${st.model}-${st.style}`, [PERSONA, STYLES[st.style], 'You are currently running on ' + MODELS[st.model] + '.'].join('\n')),
   '--permission-mode', 'default', ...mcp, '--permission-prompt-tool', 'mcp__companion__approve', '--allowedTools', ...AUTO_ALLOW];
 function streamer() {                                       // stream-json events -> page: words as they arrive ('delta'), full blocks for voice ('said')
-  let streamed = false;
+  let streamed = false; const local = isLocal();   // the provider this run started on, for where its session id goes
   return ev => {
-    if (ev.type === 'stream_event' && ev.event?.type === 'content_block_delta' && ev.event.delta?.type === 'text_delta') { streamed = true; send('delta', ev.event.delta.text); }
+    if (ev.type === 'stream_event' && !ev.parent_tool_use_id && ev.event?.type === 'content_block_delta' && ev.event.delta?.type === 'text_delta') { streamed = true; send('delta', ev.event.delta.text); }
+    const sub = ev.parent_tool_use_id;                      // an agent's own steps: shown inside that agent's line, never as his answer
     if (ev.type === 'assistant') { for (const c of ev.message?.content || []) {
-        if (c.type === 'tool_use') send('tool', { name: c.name, input: c.input });
-        else if (c.type === 'text' && c.text.trim()) send(streamed ? 'said' : 'text', c.text);
-      } streamed = false; }
+        if (c.type === 'tool_use') send('tool', { id: c.id, name: c.name, input: c.input, parent: sub });
+        else if (c.type === 'thinking' && c.thinking?.trim()) send('think', { text: c.thinking, parent: sub });   // the ✻ thinking dropdown
+        else if (c.type === 'text' && c.text.trim()) sub ? send('toolres', { id: sub, text: c.text, add: true }) : send(streamed ? 'said' : 'text', c.text);
+      } if (!sub) streamed = false; }
+    if (ev.type === 'user') for (const c of ev.message?.content || []) if (c.type === 'tool_result')   // a tool's output, for its dropdown
+      send('toolres', { id: c.tool_use_id, err: !!c.is_error, text: typeof c.content === 'string' ? c.content : (c.content || []).map(x => x.type === 'text' ? x.text : '[' + x.type + ']').join('\n') });
     usage(ev);
-    if (ev.type === 'result' && ev.session_id && !ev.is_error) saveSession(ev.session_id);   // only once it has been saved to disk
+    if (ev.type === 'result' && ev.session_id && !ev.is_error) saveSession(ev.session_id, local);   // only once it has been saved to disk
     if (ev.type === 'result') send('result', { error: ev.is_error ? (ev.result || ev.subtype) : null, denied: (ev.permission_denials || []).map(p => p.tool_name) });
   };
 }
@@ -164,41 +218,41 @@ function streamer() {                                       // stream-json event
 // ---- warm Claude: one process kept running with this model, style and conversation, fed messages over stdin (stream-json).
 // Skips the ~5 s CLI start on every message. Rebuilt in the background whenever model/style/conversation changes.
 let warm = null, warmIdle = null;
-const warmKey = () => [st.model, st.style, st.session || ''].join('|');
-function stopWarm() { if (!warm) return; const p = warm.proc; warm = null; execFile('taskkill', ['/pid', String(p.pid), '/T', '/F'], () => {}); }
+const warmKey = (t = tabNow) => [isLocal() ? 'local:' + localModel() : st.model, st.style, t, sessOf(t) || ''].join('|');
+function stopWarm() { if (!warm) return; const p = warm.proc; warm = null; execFile('taskkill', ['/pid', String(p.pid), '/T', '/F'], { windowsHide: true }, () => {}); }
 function startWarm() {
   stopWarm();
   const proc = spawn('claude', [...claudeArgs(['--strict-mcp-config', '--mcp-config', LIGHT]), '--input-format', 'stream-json',
-    ...(st.session ? ['--resume', st.session] : [])], { cwd: os.homedir(), windowsHide: true });
-  const w = warm = { proc, key: warmKey(), turn: null, err: '' };
+    ...(sessOf(tabNow) ? ['--resume', sessOf(tabNow)] : [])], { cwd: os.homedir(), windowsHide: true, env: claudeEnv(tabNow) });
+  const w = warm = { proc, tab: tabNow, key: warmKey(), turn: null, err: '' };   // warmed for the tab in front
   let buf = '', onEv = streamer();
-  proc.stdout.on('data', d => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) {
+  proc.stdout.on('data', d => als.run(w.tab, () => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) {
     const l = buf.slice(0, i).trim(); buf = buf.slice(i + 1); if (!l || !w.turn) continue;
     let ev; try { ev = JSON.parse(l); } catch { continue; }
     onEv(ev);
-    if (ev.type === 'result') { w.turn = null; w.key = warmKey(); child = null; send('done', { code: 0, err: '' }); prewarm(); }   // prewarm: catches a set_model switch   // this process holds the conversation now
-  } });
+    if (ev.type === 'result') { w.turn = null; w.key = warmKey(w.tab); runs.delete(w.tab); send('done', { code: 0, err: '' }); prewarm(); }   // prewarm: catches a set_model switch; this process holds the conversation now
+  } }));
   proc.stderr.on('data', d => w.err = (w.err + d).slice(-2000));
-  proc.on('close', code => {
+  proc.on('close', code => als.run(w.tab, () => {
     if (warm === w) warm = null;
     if (!w.turn) return;
-    const t = w.turn; w.turn = null; child = null;
+    const t = w.turn; w.turn = null; runs.delete(w.tab);
     if (!t.retried && /No conversation found/.test(w.err)) { saveSession(null); return askWarm(t.prompt, true); }
     send('done', { code: code || 1, err: w.err.slice(-400) });
     prewarm();
-  });
+  }));
   proc.on('error', () => { if (warm === w) warm = null; });
 }
 function askWarm(prompt, retried) {
-  if (!warm || warm.key !== warmKey()) startWarm();
+  if (!warm || warm.key !== warmKey()) startWarm();   // asked from the tab in front, so warmKey() is this tab's
   clearTimeout(warmIdle); warmIdle = setTimeout(stopWarm, 20 * 60e3);   // free the memory after 20 idle minutes
-  warm.turn = { prompt, retried }; child = warm.proc;               // child: so Esc (cancel) and the busy guard work as before
+  warm.turn = { prompt, retried }; runs.set(warm.tab, warm.proc);   // so stopping (cancel) and the busy guard work as before
   warm.proc.stdin.write(JSON.stringify({ type: 'user', message: { role: 'user', content: prompt } }) + '\n');
 }
 let prewarmT = null;
 function prewarm() {                                         // get the next everyday reply ready (Claude only)
   clearTimeout(prewarmT);
-  prewarmT = setTimeout(() => { if (st.provider === 'claude' && !child && (!warm || warm.key !== warmKey())) startWarm(); }, 400);
+  prewarmT = setTimeout(() => { if ((st.provider === 'claude' || isLocal()) && !runs.has(tabNow) && !warm?.turn && (!warm || warm.key !== warmKey())) startWarm(); }, 400);
 }
 
 // ---- ChatGPT / Gemini by API key (default): plain chat over HTTPS, no installs. Gemini uses Google's OpenAI-compatible endpoint
@@ -223,45 +277,45 @@ async function setKey(p, key) {
   send('text', `${PROVIDERS[p]} key saved. Using ${st.pmodel[p]}.`); send('done', { code: 0, err: '' });
 }
 async function askApi(prompt) {
-  const p = st.provider, key = getKey(p), done = error => { child = null; send('result', { error, denied: [] }); send('done', { code: 0, err: '' }); };
+  const p = st.provider, key = getKey(p), tab = tabId(), h = hist, done = error => { runs.delete(tab); send('result', { error, denied: [] }); send('done', { code: 0, err: '' }); };
   if (!key) return done(`No ${PROVIDERS[p]} API key yet: ☰ menu, Add key.`);
-  const ctrl = new AbortController(); child = { abort: () => ctrl.abort() };
+  const ctrl = new AbortController(); runs.set(tab, { abort: () => ctrl.abort() });
   // screen questions: attach a fresh screenshot (or the one the user attached) so the model can see it
   let img = null; const shot = prompt.match(/screenshot of my screen at (.+?\.png)/);
   try { img = shot ? fs.readFileSync(shot[1]) : /\b(screen|see this|look at this|what am i looking at)\b/i.test(prompt) ? (await capture()).toJPEG(80) : null; } catch {}
   const user = img ? [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url: `data:image/${shot ? 'png' : 'jpeg'};base64,` + img.toString('base64') } }] : prompt;
   const sys = PERSONA + '\n' + STYLES[st.style] + `\nYou are running on ${PROVIDERS[p]} (${st.pmodel[p] || 'default model'}) through its API: you can talk and see screenshots, but you have no tools here (no shell, files, Spotify or email). If the user needs those, suggest switching to Claude.`;
-  hist[p] ||= [];
+  h[p] ||= [];
   if (p === 'local') {                                   // Ollama's own endpoint: thinking off (it can think for minutes), frees VRAM after 2 min
     try {
       const r = await fetch(OLLAMA + '/api/chat', { method: 'POST', signal: ctrl.signal, body: JSON.stringify({
         model: img ? LOCAL.vision : st.pmodel.local || LOCAL.chat, stream: false, think: img ? undefined : false, keep_alive: img ? '30s' : '10m',
-        messages: [{ role: 'system', content: sys }, ...hist[p], { role: 'user', content: prompt, ...(img ? { images: [img.toString('base64')] } : {}) }] }) });
+        messages: [{ role: 'system', content: sys }, ...h[p], { role: 'user', content: prompt, ...(img ? { images: [img.toString('base64')] } : {}) }] }) });
       const j = await r.json().catch(() => ({}));
       const text = (j.message?.content || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim();
       if (!r.ok || !text) return done(j.error || (r.ok ? 'The local model gave no answer.' : 'Ollama error ' + r.status + ' (is it running?)'));
-      hist[p].push({ role: 'user', content: prompt }, { role: 'assistant', content: text });
+      h[p].push({ role: 'user', content: prompt }, { role: 'assistant', content: text });
       send('text', text); return done(null);
     } catch (e) { return done(e.name === 'AbortError' ? null : 'Ollama is not running. It starts with the companion; try again in a moment.'); }
   }
   try {
     const r = await fetch(API[p] + '/chat/completions', { method: 'POST', signal: ctrl.signal,
       headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model: p === 'local' ? (img ? LOCAL.vision : st.pmodel.local || LOCAL.chat) : st.pmodel[p] || Object.keys(plist[p])[0], messages: [{ role: 'system', content: sys }, ...hist[p], { role: 'user', content: user }] }) });
+      body: JSON.stringify({ model: p === 'local' ? (img ? LOCAL.vision : st.pmodel.local || LOCAL.chat) : st.pmodel[p] || Object.keys(plist[p])[0], messages: [{ role: 'system', content: sys }, ...h[p], { role: 'user', content: user }] }) });
     const j = await r.json().catch(() => ({}));
     const text = j.choices?.[0]?.message?.content?.replace(/<think>[\s\S]*?<\/think>/g, '').trim();
     if (!r.ok || !text) return done(j.error?.message || j[0]?.error?.message || `${PROVIDERS[p]} error ${r.status}`);
-    hist[p].push({ role: 'user', content: prompt }, { role: 'assistant', content: text });   // history keeps text only (images are big)
+    h[p].push({ role: 'user', content: prompt }, { role: 'assistant', content: text });   // history keeps text only (images are big)
     send('text', text); done(null);
   } catch (e) { done(e.name === 'AbortError' ? null : String(e.message || e)); }
 }
 
 // ChatGPT via Codex: shell commands run in its workspace-write sandbox (home folder), nothing asks (codex exec can't prompt)
 function askCodex(prompt) {
-  const sid = st.sessions.chatgpt, m = st.pmodel.chatgpt;
+  const ss = st.sessions, sid = ss.chatgpt, m = st.pmodel.chatgpt;
   const args = [CODEX[1], 'exec', ...(sid ? ['resume', sid] : []), '--json', '--skip-git-repo-check', '--sandbox', 'workspace-write', ...(m ? ['-m', m] : []), '-'];
   runCli(CODEX[0], args, sid ? prompt : providerNote() + prompt, ev => {
-    if (ev.type === 'thread.started' && ev.thread_id) { st.sessions.chatgpt = ev.thread_id; save(); }
+    if (ev.type === 'thread.started' && ev.thread_id) { ss.chatgpt = ev.thread_id; save(); }
     const it = ev.item;
     if (ev.type === 'item.started' && it?.type === 'command_execution') send('tool', { name: 'Shell', input: { command: it.command } });
     if (ev.type === 'item.completed' && it?.type === 'agent_message' && it.text) send('text', it.text);
@@ -270,12 +324,12 @@ function askCodex(prompt) {
 }
 // Gemini via Antigravity CLI: allows its terminal commands without prompting; everything else is refused (no prompts in print mode)
 function askAgy(prompt) {
-  const sid = st.sessions.gemini, m = st.pmodel.gemini;
+  const ss = st.sessions, sid = ss.gemini, m = st.pmodel.gemini;
   const args = ['-p', sid ? prompt : providerNote() + prompt, '--output-format', 'stream-json', '--settings', JSON.stringify({ permissions: { allow: ['command(*)'] } }),
     ...(sid ? ['--conversation', sid] : []), ...(m ? ['--model', m] : [])];
   runCli(AGY, args, null, ev => {
     const id = ev.conversation_id || ev.conversationId || ev.session_id;
-    if (id && !st.sessions.gemini) { st.sessions.gemini = id; save(); }
+    if (id && !ss.gemini) { ss.gemini = id; save(); }
     if (ev.type === 'assistant') for (const c of ev.message?.content || []) {
       if (c.type === 'tool_use') send('tool', { name: c.name, input: c.input });
       else if (c.type === 'text' && c.text.trim()) send('text', c.text);
@@ -285,7 +339,7 @@ function askAgy(prompt) {
 }
 // shared runner for the two non-Claude CLIs: JSON lines in, the same page events out as Claude Code's
 function runCli(cmd, args, stdin, onEvent) {
-  child = spawn(cmd, args, { cwd: os.homedir(), windowsHide: true });
+  const tab = tabId(), child = spawn(cmd, args, { cwd: os.homedir(), windowsHide: true }); runs.set(tab, child);
   if (stdin !== null) child.stdin.end(stdin); else child.stdin.end();
   let buf = '', err = '', error = null;
   child.stdout.on('data', d => {
@@ -298,11 +352,11 @@ function runCli(cmd, args, stdin, onEvent) {
   });
   child.stderr.on('data', d => err += d);
   child.on('close', code => {
-    child = null;
+    runs.delete(tab);
     if (/not (logged|signed) in|sign in|login required|authentication required/i.test(err + (error || ''))) error = `Not signed in to ${PROVIDERS[st.provider]}: ☰ menu, Sign in.`;
     send('result', { error, denied: [] }); send('done', { code: error ? 0 : code, err: code && !error ? err.slice(-400) : '' });
   });
-  child.on('error', e => { child = null; send('done', { code: -1, err: String(e) }); });
+  child.on('error', e => { runs.delete(tab); send('done', { code: -1, err: String(e) }); });
 }
 
 // permission prompts from approve-mcp.js: held open until the user answers in the bubble
@@ -311,8 +365,8 @@ let nextId = 1;
 function approve(a, res) {
   if (always.has(a.tool_name)) return res.end('allow');
   if (a.tool_name === 'mcp__spotify__SpotifyPlaylist' && ['get', 'get_tracks'].includes(a.input?.action)) return res.end('allow');   // reading playlists
-  const id = nextId++; res.toolName = a.tool_name; pending.set(id, res);
-  send('approve', { id, tool: a.tool_name, input: a.input });
+  const id = nextId++; res.toolName = a.tool_name; res.tab = +a.tab || tabNow; pending.set(id, res);
+  als.run(res.tab, () => send('approve', { id, tool: a.tool_name, input: a.input }));
 }
 function answer(id, how) {
   const res = pending.get(id); if (!res) return;
@@ -321,12 +375,12 @@ function answer(id, how) {
   res.end(how === 'deny' ? 'deny' : 'allow');
 }
 
-function cancel() {
-  for (const res of pending.values()) res.end('deny');
-  pending.clear();
-  if (child?.abort) { child.abort(); child = null; return; }   // an API request
+function cancel(tab = tabNow) {                           // stops one tab's request; the other tabs keep running
+  for (const [id, res] of pending) if (res.tab === tab) { res.end('deny'); pending.delete(id); }
+  const child = runs.get(tab);
+  if (child?.abort) { child.abort(); runs.delete(tab); return; }   // an API request
   if (!child) return;
-  execFile('taskkill', ['/pid', String(child.pid), '/T', '/F'], () => {});   // tree kill: claude spawns shells/MCPs
+  execFile('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true }, () => {});   // tree kill: claude spawns shells/MCPs
 }
 
 // ---- Update everything: the AI tools he runs on, the local models and the Spotify MCP. Progress shows in his bubble.
@@ -411,17 +465,37 @@ app.whenReady().then(() => {
   win.webContents.on('console-message', (e, lvl, msg) => { const m = typeof e?.message === 'string' ? e.message : msg; if (/^\[(tab|page error)\]/.test(m || '')) fs.appendFile(path.join(app.getPath('userData'), 'page.log'), new Date().toISOString() + ' ' + m + '\n', () => {}); });   // diagnostics
   ses.defaultSession.setPermissionRequestHandler((_wc, perm, cb) => cb(perm === 'media'));   // microphone for push-to-talk
   startVoice(); startBridge(); watchForeground();
-  ollamaUp().then(up => up || !fs.existsSync(OLLAMA_EXE) || spawn(OLLAMA_EXE, ['serve'], { windowsHide: true, detached: true, stdio: 'ignore' }).unref());   // local models' server
+  ollamaUp().then(up => up || !fs.existsSync(OLLAMA_EXE) || spawn(OLLAMA_EXE, ['serve'], { windowsHide: true, stdio: 'ignore', env: { ...process.env, ...OLLAMA_ENV } }).unref());   // local models' server. NOT detached: a detached server has no console, so every llama-server it starts pops up a Terminal window and steals the keyboard
   refreshAuth().then(a => { if (st.useCli && a.gemini?.in) loadGeminiModels(); }); loadApiModels();
   setTimeout(prewarm, 3000);
   setTimeout(checkUpdates, 60e3); setInterval(checkUpdates, 6 * 3600e3);   // keeps the Update button honest
   setTimeout(refreshQuips, 20e3); setInterval(refreshQuips, 2 * 3600e3);   // fresh lines on boot, then every 2 h (time of day moves on)
-  win.webContents.on('did-finish-load', () => send('settings', st));
+  win.webContents.on('did-finish-load', () => { send('settings', st); if (st.app) setApp(true); });
 
 
-  ipcMain.on('mouse', (_, over) => win.setIgnoreMouseEvents(!over, { forward: true }));
-  ipcMain.on('ask', (_, p) => ask(p));
-  ipcMain.on('cancel', cancel);
+  ipcMain.on('mouse', (_, over) => st.app || win.setIgnoreMouseEvents(!over, { forward: true }));
+  ipcMain.on('app', (_, a) => a === 'min' ? win.minimize() : setApp(a === 'on', a === 'dock'));
+  let quitting = false; app.on('before-quit', () => quitting = true);   // Quit from the tray still quits
+  win.on('close', e => { if (st.app && !quitting) { e.preventDefault(); setApp(false); } });   // Alt+F4 / taskbar close: close the app window, not the companion
+  ipcMain.on('resize', (_, on) => {                          // app mode's corner grip: the window follows the cursor
+    clearInterval(dragT); dragT = null; if (!on || !st.app) return;
+    const b0 = win.getBounds(), c0 = screen.getCursorScreenPoint();
+    dragT = setInterval(() => { const c = screen.getCursorScreenPoint();
+      win.setBounds({ x: b0.x, y: b0.y, width: Math.max(380, b0.width + c.x - c0.x), height: Math.max(480, b0.height + c.y - c0.y) }); },
+      Math.max(4, Math.floor(1000 / (screen.getPrimaryDisplay().displayFrequency || 60))));
+  });
+  let boundsT = null;
+  const keepBounds = () => { if (!st.app || win.isMinimized()) return; clearTimeout(boundsT); boundsT = setTimeout(() => { st.appBounds = win.getBounds(); save(); }, 400); };
+  win.on('move', keepBounds); win.on('resize', keepBounds);
+  ipcMain.on('ask', (_, p, tab) => als.run(tab ?? tabNow, () => {
+    if (tab == null || tab === tabNow) return ask(p);
+    const t = tabs.get(tab); if (!t) return;             // a message queued in a tab that isn't in front: ask with that tab's conversation
+    const keep = [st.session, st.sessions, hist, st.model, st.style];
+    [st.session, st.sessions, hist, st.model, st.style] = [t.session, t.sessions, t.hist, t.model || st.model, t.style || st.style];
+    try { ask(p); } finally { [st.session, st.sessions, hist, st.model, st.style] = keep; }   // ask reads them synchronously
+  }));
+  ipcMain.on('cancel', (_, tab) => tab === 'all'   // the "stop" safeword: every tab's run and every pending permission prompt
+    ? new Set([...runs.keys(), ...[...pending.values()].map(r => r.tab)]).forEach(t => cancel(t)) : cancel(tab ?? tabNow));
   ipcMain.on('approve-answer', (_, a) => answer(a.id, a.how));
   ipcMain.on('state', (_, s) => { comp = s; push(); });
   ipcMain.on('warm', () => {                                 // chat opened: have the model ready before you've finished typing
@@ -432,20 +506,24 @@ app.whenReady().then(() => {
   ipcMain.on('unpin', () => { if (st.lock) return; pin = null; comp.copy = false; send('pin', pinInfo()); push({ teleport: 1 }); });
   // drag him while the chat is open (window follows the cursor, kept inside the work area); lock = stay there, on top, across restarts
   ipcMain.on('drag', (_, on) => {
+    if (st.app) return;
     clearInterval(dragT); dragT = null;
     if (!on) { if (pin) { pin.pos = win.getPosition(); if (st.lock) { st.pin = pin; save(); } } return send('pin', pinInfo()); }
     if (!lastBox) return;
     pin = pin || { pos: win.getPosition(), box: lastBox };
     const [wx, wy] = win.getPosition(), b0 = pin.box.slice(), c0 = screen.getCursorScreenPoint(), b = screen.getPrimaryDisplay().workArea;
     const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-    dragT = setInterval(() => {
+    let last = '';
+    dragT = setInterval(() => {                             // every frame of the monitor (not a fixed 60/s), and only when the cursor moved
       const c = screen.getCursorScreenPoint(), X = wx + c.x - c0.x, Y = wy + c.y - c0.y;
+      if (last === (last = X + ',' + Y)) return;
       const x = clamp(X, b.x, b.x + b.width - OW), y = clamp(Y, b.y, b.y + b.height - OH);
       // the window stops at the screen edge; past that he moves inside it, so he can reach every corner
       const dx = clamp(X - x, -b0[0], OW - b0[2]), dy = clamp(Y - y, -b0[1], OH - 24 - b0[3]);   // 24: keep his shadow inside the window
       pin.box = [b0[0] + dx, b0[1] + dy, b0[2] + dx, b0[3] + dy];
-      win.setPosition(x, y); send('wp-box', { box: pin.box });
-    }, 16);
+      const moved = dx !== pin.dx || dy !== pin.dy; pin.dx = dx; pin.dy = dy;
+      win.setBounds({ x, y, width: OW, height: OH }); if (moved) send('wp-box', { box: pin.box });   // page relayout only at the screen edge
+    }, Math.max(4, Math.floor(1000 / (screen.getPrimaryDisplay().displayFrequency || 60))));
   });
   ipcMain.on('lock', () => {
     st.lock = !st.lock;
@@ -457,13 +535,14 @@ app.whenReady().then(() => {
   // right-click on him: the styled menu drawn in the overlay page (the tray keeps the native menu)
   ipcMain.on('menu', () => { win.focus(); send('menu', { models: MODELS, providers: PROVIDERS, plist: st.useCli ? { chatgpt: { '': 'Default' }, gemini: { '': 'Default' } } : plist, styles: Object.keys(STYLES), st, auth, updates }); refreshAuth(); });
   // chat tabs: each tab keeps its own Claude session, other providers' sessions and API history
-  const tabs = new Map(); let tabNow = 1;
-  ipcMain.on('tab', (_, { act, id }) => {
-    if (child) return;                                   // never swap conversations under a running reply
-    if (act === 'new' || act === 'switch') tabs.set(tabNow, { session: st.session, sessions: st.sessions, hist });
+  ipcMain.on('tab', (_, { act, id }) => {               // a running reply keeps going in its own tab (see als)
+    // each tab keeps its own conversation AND its own model + talking style (picked when the tab opens)
+    if (act === 'new' || act === 'switch') tabs.set(tabNow, { session: st.session, sessions: st.sessions, hist, model: st.model, style: st.style });
     if (act === 'new') { st.session = null; st.sessions = {}; hist = {}; }
-    if (act === 'switch') { const t = tabs.get(id) || { session: null, sessions: {}, hist: {} }; st.session = t.session; st.sessions = t.sessions; hist = t.hist; }
-    if (act === 'close') { tabs.delete(id); return; }
+    if (act === 'switch') { const t = tabs.get(id) || { session: null, sessions: {}, hist: {} }; st.session = t.session; st.sessions = t.sessions; hist = t.hist;
+      const restyle = t.style && t.style !== st.style; if (t.model) st.model = t.model; if (t.style) st.style = t.style;
+      send('settings', st); if (restyle) push({ style: st.style }); }
+    if (act === 'close') { cancel(id); tabs.delete(id); return; }
     tabNow = id; save(); prewarm();
   });
   ipcMain.on('np', () => nowPlaying());
@@ -474,6 +553,7 @@ app.whenReady().then(() => {
     cli: () => { st.useCli = !st.useCli; save(); send('settings', st); refreshAuth(); },
     model: () => st.provider === 'claude' ? setSetting('model', a.v) : (st.pmodel[st.provider] = a.v, setSetting('pmodel', st.pmodel)), style: () => setSetting('style', a.v),
     update: updateAll,
+    fresh: () => { cancel(); saveSession(null); st.sessions = {}; hist = {}; save(); prewarm(); },   // last tab closed: next open is a new chat
     reset: () => { cancel(); saveSession(null); st.sessions = {}; hist = {}; save(); win.show(); win.focus(); send('reset'); prewarm(); }, speak: () => setSetting('speakAll', !st.speakAll), quit: confirmQuit,
   })[a.act]?.());
   ipcMain.on('icon', (_, url) => {
@@ -483,7 +563,7 @@ app.whenReady().then(() => {
   });
 
   // Windows blocks focus stealing; a brief always-on-top re-raise + focus gets the keyboard to the input box
-  const open = () => { win.show(); win.focus(); win.webContents.focus(); send('open'); };
+  const open = () => { if (win.isMinimized()) win.restore(); win.show(); win.focus(); win.webContents.focus(); send('open'); };
   const key = ['Control+Alt+Space', 'Control+Shift+Space', 'Alt+`', 'Control+Alt+Q'].find(k => globalShortcut.register(k, open));
   const shotKey = ['Control+Shift+Alt+S', 'Control+Alt+S', 'Control+Shift+X'].find(k => globalShortcut.register(k, lookAtScreen));
   // first words when he spawns (shown on the wallpaper after his greeting): the real hotkey he got, and what he can do
@@ -521,6 +601,7 @@ function loadGeminiModels() {
 const setSetting = (k, v) => { st[k] = v; save(); send('settings', st); prewarm(); if (k === 'style') { push({ style: v }); refreshQuips(); } };
 const menu = () => Menu.buildFromTemplate([
   { label: 'Chat', click: () => { win.focus(); send('open'); } },
+  { label: 'Pop out / dock the chat', click: () => setApp(!st.app) },
   { label: 'Look at my screen', click: lookAtScreen },
   { type: 'separator' },
   { label: 'Model', submenu: Object.entries(MODELS).map(([k, label]) => ({ label, type: 'radio', checked: st.model === k, click: () => setSetting('model', k) })) },
@@ -540,12 +621,33 @@ const menu = () => Menu.buildFromTemplate([
 let wallId = null, wallSeen = 0, lastBox = null, dragT = null;
 let pin = st.lock && st.pin && Array.isArray(st.pin.pos) ? st.pin : null;     // { pos: window [x, y], box: him inside the window }
 const pinInfo = () => ({ pinned: !!pin, locked: !!st.lock });
+// ---- app mode (☰ / the ⧉ button): the chat pops out as a normal desktop window (taskbar, not on top, takes the mouse)
+// with him standing inside it; the wallpaper hides its own him meanwhile. ⧉ / ✕ docks it back to the bubble.
+// shortcut: one window for both modes, so app mode is resized by our own grip (transparent windows can't use the frame's edges)
+function setApp(on, reopen) {                             // reopen: dock back into the bubble with the chat open; else close it
+  st.app = !!on; save(); clearInterval(dragT); dragT = null;
+  if (on) {
+    const wa = screen.getPrimaryDisplay().workArea, b = st.appBounds || { width: 520, height: 720, x: wa.x + Math.round((wa.width - 520) / 2), y: wa.y + Math.round((wa.height - 720) / 2) };
+    win.setAlwaysOnTop(false); win.setSkipTaskbar(false); win.setIgnoreMouseEvents(false); win.setBounds(b); win.show(); win.focus();
+    return send('app', true);
+  }
+  // closing: hidden while it turns back into the overlay, so nothing flashes; he goes home to the wallpaper (teleport in)
+  win.hide(); if (pin && !st.lock) pin = null;
+  win.setSkipTaskbar(true); win.setAlwaysOnTop(true, 'screen-saver'); win.setIgnoreMouseEvents(true, { forward: true });
+  win.setBounds({ ...win.getBounds(), width: OW, height: OH }); if (pin) win.setPosition(...pin.pos);
+  send('app', false); send('pin', pinInfo()); push({ teleport: 1 });
+  setTimeout(() => {
+    if (reopen) { win.show(); win.focus(); send('open'); } else win.showInactive();   // the overlay stays up (click-through) so clicks on him still work
+    if (lastBox) send('wp-box', { box: pin ? pin.box : lastBox });
+  }, 250);
+}
 function follow(d) {
   const b0 = screen.getPrimaryDisplay().bounds, now = Date.now();
   if (!(d.W >= b0.width * .9)) return;                    // a preview-sized page (allowing for display scaling quirks)
   if (!wallId || now - wallSeen > 5000) wallId = d.id;
   if (d.id !== wallId) return;
   wallSeen = now;
+  if (st.app) return send('wp-pose', { pose: d.pose, flip: d.flip });   // app mode: the window is yours to move, he lives inside it
   if (pin) return send('wp-box', { box: pin.box, pose: d.pose, flip: d.flip });   // dragged / locked: stay put, keep his live pose
   if (!d.box) return send('wp-box', { box: null });
   const b = screen.getPrimaryDisplay().bounds, k = b.width / (d.W || b.width), bx = d.box.map(v => v * k);
@@ -565,7 +667,7 @@ function startBridge() {
     // Host check stops DNS rebinding. shortcut: a sandboxed iframe also sends Origin "null"; add a token if that matters.
     const o = req.headers.origin, local = /^(127\.0\.0\.1|localhost):8766$/.test(req.headers.host || '');
     const wall = o === undefined || o === 'null' || /^file:/.test(o), tool = o === undefined;
-    if (!local || !wall || (!tool && !['/events', '/box', '/song'].includes(req.url))) {
+    if (!local || !wall || (!tool && !['/events', '/box', '/song', '/beat'].includes(req.url))) {
       console.log('[bridge] refused', req.method, req.url, o, req.headers.host); res.writeHead(403); return res.end();
     }
     if (o) res.setHeader('Access-Control-Allow-Origin', o);
@@ -592,6 +694,7 @@ function startBridge() {
       return capture().then(img => res.end((img.getSize().width > 1600 ? img.resize({ width: 1600 }) : img).toJPEG(80).toString('base64')))
         .catch(() => res.end(''));
     }
+    if (req.url === '/beat' && req.method === 'POST') { req.resume(); res.end(); if (st.app) send('beat'); return; }   // music beat from the wallpaper   // music beat from the wallpaper
     if (req.url === '/box' && req.method === 'POST') {
       let body = ''; req.on('data', d => { if (body.length < 4096) body += d; });
       return req.on('end', () => { try { follow(JSON.parse(body)); } catch {} res.end(); });
@@ -651,7 +754,7 @@ async function spControl(a) {
 // 5-hour usage window, as Claude Code reports it with every reply (rate_limit_event) -> gauge at the top of the bubble
 function usage(ev) {
   const w = ev.type === 'rate_limit_event' && ev.rate_limit_info?.unifiedWindows?.five_hour;
-  if (w && typeof w.utilization === 'number') setSetting('usage', { u: w.utilization, reset: w.resetsAt });
+  if (w && typeof w.utilization === 'number') { st.usage = { u: w.utilization, reset: w.resetsAt }; save(); send('settings', st); }   // no prewarm: the gauge isn't a setting change
 }
 // ---- quips for the wallpaper, written by Haiku in a throwaway session (no tools, no MCPs, not saved, not in the chat) ----
 function haiku(prompt) {
@@ -737,4 +840,4 @@ function startVoice() {
 }
 app.on('will-quit', () => { globalShortcut.unregisterAll(); cancel();
   if (fgProc) fgProc.kill();
-  if (voiceProc) execFile('taskkill', ['/pid', String(voiceProc.pid), '/T', '/F'], () => {}); });
+  if (voiceProc) execFile('taskkill', ['/pid', String(voiceProc.pid), '/T', '/F'], { windowsHide: true }, () => {}); });

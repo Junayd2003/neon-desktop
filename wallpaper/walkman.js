@@ -337,6 +337,7 @@ addEventListener('mousedown', e => { if (box && e.clientX >= box[0] && e.clientX
 
 // ---- state ----
 let st = 'off', cur = null, musicT = 0, quietT = 0, stT = 0, last = 0, bAvg = 0, lastBeat = 0, env = 0;
+let bqAvg = 0, bqLast = 0;
 let seenGlitch = 0, gEnd = 0, lastW = 0, lastH = 0, fKey = '', fLast = null;
 // character life: a wave when you open the chat, asleep after a long quiet spell (companion running)
 const SLEEP_AFTER = 6 * 60e3;
@@ -347,6 +348,9 @@ function step(now, hz, draw) {
   let mx = 0; for (let i = 0; i < 64; i++) mx = Math.max(mx, lvl[i]);
   const musicOn = DEMO || (live && gate > .6 && mx > .08), active = musicOn || (linked(now) && (comp.engaged || comp.copy));   // no music: he leaves, unless you're chatting with him or he's pinned on top
   musicT = active ? musicT + dt : Math.max(0, musicT - dt * 2);      // short gaps between songs don't reset it
+  // the companion's app window nods along: real beats only (bass is ~.03-.06 on real audio, so judge it against its own average) (runs before any early return, whatever he's doing here)
+  const bq = (lvl[0] + lvl[1] + lvl[2] + lvl[3]) / 4; bqAvg += (bq - bqAvg) * .05;
+  if (musicOn && IN_WALL && linked(now) && bq > bqAvg * 1.3 && bq > .015 && now - bqLast > 280) { bqLast = now; fetch('http://127.0.0.1:8766/beat', { method: 'POST' }).catch(() => {}); }
   quietT = active ? 0 : quietT + dt;
   if (cur && (W !== lastW || H !== lastH)) {                        // resized: keep him on the same spot of the floor
     if (cur.pose === 'lean') cur = leanSpot(S0, hz);
