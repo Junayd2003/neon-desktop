@@ -67,8 +67,3 @@ Plus [lessons learned](docs/gotchas.md): the things that broke and why.
 - Every guide ends with an **Undo** section.
 - Avoid system-file patchers (SecureUxTheme, UltraUXThemePatcher and the like). Everything here
   works without patching Windows files.
-
-## Credits
-
-Built entirely by [Claude Code](https://claude.com/claude-code). Directed and designed by me (Junayd2003) for my own
-enjoyment. The wallpaper character's head is traced from an Ichigo Kurosaki pixel sprite found online, with the hair recoloured.
