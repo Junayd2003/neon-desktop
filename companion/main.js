@@ -62,6 +62,9 @@ let win, tray = null, voiceProc = null, fgProc = null;
 const runs = new Map();                                   // tab id -> its running request (a process, or { abort } for an API call)
 const tabs = new Map(); let tabNow = 1;                   // conversations of the tabs not in front (the front one lives in st / hist)
 const tabId = () => als.getStore() ?? tabNow;
+// what each tab owns: its conversation AND its provider, model and talking style (st holds the front tab's)
+const grabTab = () => ({ session: st.session, sessions: st.sessions, hist, model: st.model, style: st.style, provider: st.provider, pmodel: st.pmodel });
+const loadTab = t => { ({ session: st.session, sessions: st.sessions, hist } = t); for (const k of ['model', 'style', 'provider', 'pmodel']) if (t[k]) st[k] = t[k]; };
 const isLocal = () => st.provider === 'local';
 // Claude and Local keep separate conversations (a local model's thinking blocks can't be resumed on Claude): Local's id lives in sessions.local
 const sessOf = (t, local = isLocal()) => { const o = t === tabNow ? st : tabs.get(t); return local ? o?.sessions?.local : o?.session; };
@@ -277,19 +280,19 @@ async function setKey(p, key) {
   send('text', `${PROVIDERS[p]} key saved. Using ${st.pmodel[p]}.`); send('done', { code: 0, err: '' });
 }
 async function askApi(prompt) {
-  const p = st.provider, key = getKey(p), tab = tabId(), h = hist, done = error => { runs.delete(tab); send('result', { error, denied: [] }); send('done', { code: 0, err: '' }); };
+  const p = st.provider, pm = st.pmodel, sty = st.style, key = getKey(p), tab = tabId(), h = hist, done = error => { runs.delete(tab); send('result', { error, denied: [] }); send('done', { code: 0, err: '' }); };
   if (!key) return done(`No ${PROVIDERS[p]} API key yet: ☰ menu, Add key.`);
   const ctrl = new AbortController(); runs.set(tab, { abort: () => ctrl.abort() });
   // screen questions: attach a fresh screenshot (or the one the user attached) so the model can see it
   let img = null; const shot = prompt.match(/screenshot of my screen at (.+?\.png)/);
   try { img = shot ? fs.readFileSync(shot[1]) : /\b(screen|see this|look at this|what am i looking at)\b/i.test(prompt) ? (await capture()).toJPEG(80) : null; } catch {}
   const user = img ? [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url: `data:image/${shot ? 'png' : 'jpeg'};base64,` + img.toString('base64') } }] : prompt;
-  const sys = PERSONA + '\n' + STYLES[st.style] + `\nYou are running on ${PROVIDERS[p]} (${st.pmodel[p] || 'default model'}) through its API: you can talk and see screenshots, but you have no tools here (no shell, files, Spotify or email). If the user needs those, suggest switching to Claude.`;
+  const sys = PERSONA + '\n' + STYLES[sty] + `\nYou are running on ${PROVIDERS[p]} (${pm[p] || 'default model'}) through its API: you can talk and see screenshots, but you have no tools here (no shell, files, Spotify or email). If the user needs those, suggest switching to Claude.`;
   h[p] ||= [];
   if (p === 'local') {                                   // Ollama's own endpoint: thinking off (it can think for minutes), frees VRAM after 2 min
     try {
       const r = await fetch(OLLAMA + '/api/chat', { method: 'POST', signal: ctrl.signal, body: JSON.stringify({
-        model: img ? LOCAL.vision : st.pmodel.local || LOCAL.chat, stream: false, think: img ? undefined : false, keep_alive: img ? '30s' : '10m',
+        model: img ? LOCAL.vision : pm.local || LOCAL.chat, stream: false, think: img ? undefined : false, keep_alive: img ? '30s' : '10m',
         messages: [{ role: 'system', content: sys }, ...h[p], { role: 'user', content: prompt, ...(img ? { images: [img.toString('base64')] } : {}) }] }) });
       const j = await r.json().catch(() => ({}));
       const text = (j.message?.content || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim();
@@ -301,7 +304,7 @@ async function askApi(prompt) {
   try {
     const r = await fetch(API[p] + '/chat/completions', { method: 'POST', signal: ctrl.signal,
       headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model: p === 'local' ? (img ? LOCAL.vision : st.pmodel.local || LOCAL.chat) : st.pmodel[p] || Object.keys(plist[p])[0], messages: [{ role: 'system', content: sys }, ...h[p], { role: 'user', content: user }] }) });
+      body: JSON.stringify({ model: p === 'local' ? (img ? LOCAL.vision : pm.local || LOCAL.chat) : pm[p] || Object.keys(plist[p])[0], messages: [{ role: 'system', content: sys }, ...h[p], { role: 'user', content: user }] }) });
     const j = await r.json().catch(() => ({}));
     const text = j.choices?.[0]?.message?.content?.replace(/<think>[\s\S]*?<\/think>/g, '').trim();
     if (!r.ok || !text) return done(j.error?.message || j[0]?.error?.message || `${PROVIDERS[p]} error ${r.status}`);
@@ -490,9 +493,8 @@ app.whenReady().then(() => {
   ipcMain.on('ask', (_, p, tab) => als.run(tab ?? tabNow, () => {
     if (tab == null || tab === tabNow) return ask(p);
     const t = tabs.get(tab); if (!t) return;             // a message queued in a tab that isn't in front: ask with that tab's conversation
-    const keep = [st.session, st.sessions, hist, st.model, st.style];
-    [st.session, st.sessions, hist, st.model, st.style] = [t.session, t.sessions, t.hist, t.model || st.model, t.style || st.style];
-    try { ask(p); } finally { [st.session, st.sessions, hist, st.model, st.style] = keep; }   // ask reads them synchronously
+    const keep = grabTab(); loadTab(t);
+    try { ask(p); } finally { Object.assign(t, grabTab()); loadTab(keep); }   // ask reads them synchronously
   }));
   ipcMain.on('cancel', (_, tab) => tab === 'all'   // the "stop" safeword: every tab's run and every pending permission prompt
     ? new Set([...runs.keys(), ...[...pending.values()].map(r => r.tab)]).forEach(t => cancel(t)) : cancel(tab ?? tabNow));
@@ -537,11 +539,10 @@ app.whenReady().then(() => {
   // chat tabs: each tab keeps its own Claude session, other providers' sessions and API history
   ipcMain.on('tab', (_, { act, id }) => {               // a running reply keeps going in its own tab (see als)
     // each tab keeps its own conversation AND its own model + talking style (picked when the tab opens)
-    if (act === 'new' || act === 'switch') tabs.set(tabNow, { session: st.session, sessions: st.sessions, hist, model: st.model, style: st.style });
-    if (act === 'new') { st.session = null; st.sessions = {}; hist = {}; }
-    if (act === 'switch') { const t = tabs.get(id) || { session: null, sessions: {}, hist: {} }; st.session = t.session; st.sessions = t.sessions; hist = t.hist;
-      const restyle = t.style && t.style !== st.style; if (t.model) st.model = t.model; if (t.style) st.style = t.style;
-      send('settings', st); if (restyle) push({ style: st.style }); }
+    if (act === 'new' || act === 'switch') tabs.set(tabNow, grabTab());
+    if (act === 'new') { st.session = null; st.sessions = {}; hist = {}; st.pmodel = { ...st.pmodel }; }   // own copy: its model picks never leak into the old tab
+    if (act === 'switch') { const t = tabs.get(id) || { session: null, sessions: {}, hist: {} }, restyle = t.style && t.style !== st.style;
+      loadTab(t); send('settings', st); if (restyle) push({ style: st.style }); }
     if (act === 'close') { cancel(id); tabs.delete(id); return; }
     tabNow = id; save(); prewarm();
   });
@@ -598,7 +599,7 @@ function loadGeminiModels() {
     for (const m of out.match(/\b[a-z][\w.-]*gemini[\w.-]*|\bgemini-[\w.-]+/gi) || []) plist.gemini[m] = m.replace(/^gemini-/, '');
   });
 }
-const setSetting = (k, v) => { st[k] = v; save(); send('settings', st); prewarm(); if (k === 'style') { push({ style: v }); refreshQuips(); } };
+const setSetting = (k, v) => { st[k] = v; if (tabId() !== tabNow) return; save(); send('settings', st); prewarm(); if (k === 'style') { push({ style: v }); refreshQuips(); } };
 const menu = () => Menu.buildFromTemplate([
   { label: 'Chat', click: () => { win.focus(); send('open'); } },
   { label: 'Pop out / dock the chat', click: () => setApp(!st.app) },
@@ -687,7 +688,7 @@ function startBridge() {
     }
     if (req.url === '/model' && req.method === 'POST') {          // set_model tool (approve-mcp.js): he switched model on request
       let body = ''; req.on('data', d => { if (body.length < 1000) body += d; });
-      return req.on('end', () => { try { const m = JSON.parse(body).model; if (!MODELS[m]) throw 0; setSetting('model', m); res.end('ok'); } catch { res.end('bad'); } });
+      return req.on('end', () => { try { const { model: m, tab } = JSON.parse(body), t = tabs.get(+tab); if (!MODELS[m]) throw 0; if (t && +tab !== tabNow) t.model = m; else setSetting('model', m); res.end('ok'); } catch { res.end('bad'); } });
     }
     if (req.url === '/screenshot' && req.method === 'POST') {     // screenshot tool (approve-mcp.js): JPEG, max 1600 px wide
       req.resume();

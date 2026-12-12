@@ -60,7 +60,7 @@ require('readline').createInterface({ input: process.stdin }).on('line', line =>
   if (m.method === 'tools/call' && m.params.name === 'set_model') {
     const model = (m.params.arguments || {}).model;
     if (!MODELS.includes(model)) return reply(m.id, { content: [{ type: 'text', text: 'Unknown model; use one of ' + MODELS.join(', ') }], isError: true });
-    return post('/model', { model }).then(b => reply(m.id, { content: [{ type: 'text', text: b === 'ok'
+    return post('/model', { model, tab: process.env.COMPANION_TAB }).then(b => reply(m.id, { content: [{ type: 'text', text: b === 'ok'
       ? `Switched to ${model}. It takes effect from the user's next message.` : 'Could not reach the companion.' }] }));
   }
   if (m.method === 'tools/call') {
