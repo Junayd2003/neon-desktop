@@ -6,8 +6,7 @@ and sounds.
 
 ![Wallpaper still](docs/preview.png)
 
-Everything in this repo (scripts, configs, sprites and notes) was written by Claude Code, Anthropic's AI coding
-assistant. I directed and designed it, for my own enjoyment on my own PC. Third-party tools (Windhawk and
+Designed and built by me with agentic workflows, for my own enjoyment on my own PC. Third-party tools (Windhawk and
 its mods, Wallpaper Engine, Rainmeter, TranslucentTB) are **not included**. Install those from their
 official sources; the guides say which ones and what settings to use.
 
@@ -40,7 +39,7 @@ An audio-reactive [Wallpaper Engine](https://store.steampowered.com/app/431960/)
 </p>
 
 ### The companion (xxtremegoku)
-That character, turned into a desktop assistant backed by [Claude Code](https://claude.com/claude-code):
+That character, turned into an AI desktop assistant:
 
 - **Chat box** that powers on like a hologram: hotkey or right-click him. Replies stream in word by word and a dim
   line shows the tool he's running. Tabs keep separate conversations (`Ctrl+T`, `Ctrl+W`, `Ctrl+←/→`).
@@ -49,8 +48,8 @@ That character, turned into a desktop assistant backed by [Claude Code](https://
 - **Spotify**: a now-playing strip with controls, and he queues songs for you. Ask for suggestions, say
   "queue them", and they're in your queue.
 - **Talking styles**: Neutral, or Cyberpunk (a laconic Night City merc who uses the slang correctly and sparingly).
-- **Fast**: a warm Claude process answers short messages in about a second. Background chatter runs on a small
-  local model, so it doesn't use your Claude limit. ChatGPT, Gemini (your API keys) and local Ollama models are
+- **Fast**: a warm model process answers short messages in about a second. Background chatter runs on a small
+  local model, so it doesn't use your usage limit. ChatGPT, Gemini (your API keys) and local Ollama models are
   optional providers.
 - **Yours to place**: drag him anywhere while chatting, or lock him and the chat on top of every window.
 
@@ -93,7 +92,7 @@ carries the information; red appears in shadows, edges and glitches.
 | Wallpaper | Wallpaper Engine web wallpaper: EQ that ignores call audio, drifting ASCII easter eggs, glitches | [wallpaper](docs/wallpaper.md) | `wallpaper/` |
 | HUD | Rainmeter clock + CPU/RAM/GPU/network panel | [rainmeter](docs/rainmeter.md) | `rainmeter/` |
 | Sounds | 19 system sounds as one family, level-matched to Windows 11 | [sounds](docs/sounds.md) | `sounds/` |
-| Companion | xxtremegoku: the wallpaper character as a Claude Code desktop assistant (chat box, tabs, Spotify, screen vision, local models) | [companion](docs/companion.md) | `companion/`, `wallpaper/walkman.js` |
+| Companion | xxtremegoku: the wallpaper character as an AI desktop assistant (chat box, tabs, Spotify, screen vision, local models) | [companion](docs/companion.md) | `companion/`, `wallpaper/walkman.js` |
 | Lock + startup | Lock/sign-in screen still; everything loads together at sign-in | [startup](docs/startup.md) | `startup/`, `wallpaper/` |
 
 Plus [lessons learned](docs/gotchas.md): the things that broke and why.
