@@ -5,7 +5,7 @@ and an Electron overlay gives him a chat box. The brain is **Claude Code** runni
 skills and MCP servers as the terminal. ChatGPT and Gemini (your own API keys) and local models (Ollama) are
 optional extra providers.
 
-![Chat box over the wallpaper](companion/chat.png)
+<img src="companion/chat.png" width="340" alt="Chat box over the wallpaper">
 
 ## What he does
 
@@ -30,9 +30,9 @@ optional extra providers.
 Kino was playing. Asked for night-drive suggestions, he picked Tricky, Massive Attack, Portishead, Burial and Lamb,
 then queued all five in Spotify when told "sure queue them":
 
-![He queues his own song suggestions in Spotify](companion/spotify-queue.png)
+<img src="companion/spotify-queue.png" width="460" alt="He queues his own song suggestions in Spotify">
 
-![Settings menu](companion/menu.png)
+<img src="companion/menu.png" width="340" alt="Settings menu">
 
 ## Look and motion
 

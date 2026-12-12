@@ -6,12 +6,69 @@ and sounds.
 
 ![Wallpaper still](docs/preview.png)
 
-![The companion's chat box](docs/companion/chat.png)
-
 Everything in this repo (scripts, configs, sprites and notes) was written by Claude Code, Anthropic's AI coding
 assistant. I directed and designed it, for my own enjoyment on my own PC. Third-party tools (Windhawk and
 its mods, Wallpaper Engine, Rainmeter, TranslucentTB) are **not included**. Install those from their
 official sources; the guides say which ones and what settings to use.
+
+## Features
+
+### The wallpaper
+An audio-reactive [Wallpaper Engine](https://store.steampowered.com/app/431960/) web wallpaper, drawn in code
+(no video loop):
+
+- **EQ on the horizon**: 64 cyan bars with red peak caps and a reflection in the scrolling grid. A bar that hits
+  max glitches on its own for a moment. Auto-gain makes Spotify, YouTube and games all fill the same height.
+- **Ignores calls**: voice calls (mono, no bass) don't move the EQ. While a media player is playing, it always
+  counts as music, so centred, bass-light songs aren't cut.
+- **Living sky**: faint ASCII fragments drift past, some of them Cyberpunk 2077 easter eggs and famous constants
+  disguised as code. Every few seconds one freezes and scrambles. Dust kicks up on bass hits, and the whole screen
+  glitches now and then.
+- **A resident character**: a pixel-art guy in a red jacket and headphones shows up when music plays. He
+  teleports between spots with a red/cyan glitch, leans on the EQ, sits at a desk, lies back and throws a ball,
+  naps when it's quiet, nods to the beat, and now and then says something dry about the time, the music or what
+  you're up to.
+
+![The wallpaper with music playing](docs/wallpaper/scene.png)
+
+<p>
+  <img src="docs/wallpaper/lean.png" width="250" alt="Leaning on the EQ">
+  <img src="docs/wallpaper/couch.png" width="250" alt="At his desk, music notes rising">
+  <img src="docs/wallpaper/phone.png" width="250" alt="On his phone">
+  <img src="docs/wallpaper/lay.png" width="250" alt="Lying back">
+  <img src="docs/wallpaper/sleep.png" width="250" alt="Asleep when it's quiet">
+</p>
+
+### The companion (xxtremegoku)
+That character, turned into a desktop assistant backed by [Claude Code](https://claude.com/claude-code):
+
+- **Chat box** that powers on like a hologram: hotkey or right-click him. Replies stream in word by word and a dim
+  line shows the tool he's running. Tabs keep separate conversations (`Ctrl+T`, `Ctrl+W`, `Ctrl+←/→`).
+- **Does things on your PC**: runs shell commands, reads files, looks at your screen (he and the chat glitch out
+  for the screenshot), and asks before anything hard to undo.
+- **Spotify**: a now-playing strip with controls, and he queues songs for you. Ask for suggestions, say
+  "queue them", and they're in your queue.
+- **Talking styles**: Neutral, or Cyberpunk (a laconic Night City merc who uses the slang correctly and sparingly).
+- **Fast**: a warm Claude process answers short messages in about a second. Background chatter runs on a small
+  local model, so it doesn't use your Claude limit. ChatGPT, Gemini (your API keys) and local Ollama models are
+  optional providers.
+- **Yours to place**: drag him anywhere while chatting, or lock him and the chat on top of every window.
+
+<p>
+  <img src="docs/companion/chat.png" width="300" alt="Chat box with tabs, Spotify strip and usage gauge">
+  <img src="docs/companion/spotify-queue.png" width="320" alt="He queues his own song suggestions in Spotify">
+</p>
+
+Full tour: [docs/companion.md](docs/companion.md).
+
+### The rest of the desktop
+- **Terminal**: an animated ASCII boot banner that types the name in through noise, plus a matching prompt.
+- **Cursors**: navy/cyan cursors with a red offset shadow and a small glitch tear.
+- **Shell glass** (Windhawk): translucent Start, taskbar, panels and app windows, with neon hover boxes.
+- **NeonEdge**: TV static and an RGB-split glitch around whichever window has focus, and no 1px window borders.
+- **HUD**: a Rainmeter clock and CPU/RAM/GPU/network panel. CPU turns red above 80%.
+- **Sounds**: 19 system sounds remade as one family and level-matched to Windows.
+- **Lock screen + startup**: a still of the wallpaper on the sign-in screen, and everything loading together at sign-in.
 
 ## Palette
 

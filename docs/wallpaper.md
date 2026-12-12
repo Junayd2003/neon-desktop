@@ -7,6 +7,8 @@ bars instead of live audio.
 
 ## What's on screen
 
+![The wallpaper with music playing](wallpaper/scene.png)
+
 Back to front:
 
 1. **Sky:** a navy radial gradient.
@@ -32,6 +34,23 @@ Back to front:
    with momentum: a fast attack, then a glide back over about 0.5 s instead of stopping dead.
 7. **Whole-screen glitch:** every 5–12 s, shifted slices, a red/cyan split line, and static.
 8. **CRT layer:** scanlines and vignette in CSS (`body::after`), so they cost nothing per frame.
+
+## The character
+
+A pixel-art guy in a red jacket and headphones (`walkman.js`) appears once music has played for a few seconds and
+leaves after a quiet spell. He teleports between spots with a red/cyan glitch, on every whole-screen glitch or when
+you click him, nods on bass hits, and sends music notes up. With the [companion](companion.md) running he also talks,
+reacts to the chat, and naps after a long quiet spell.
+
+<p>
+  <img src="wallpaper/lean.png" width="250" alt="Leaning on the EQ">
+  <img src="wallpaper/couch.png" width="250" alt="At his desk, music notes rising">
+  <img src="wallpaper/phone.png" width="250" alt="On his phone">
+  <img src="wallpaper/lay.png" width="250" alt="Lying back">
+  <img src="wallpaper/sleep.png" width="250" alt="Asleep when it's quiet">
+</p>
+
+Preview any pose in a browser: `index.html?demo&pose=couch&at=8` (`lean`, `couch`, `phone`, `lay`, `sleep`).
 
 ## Audio: an EQ that ignores calls
 
