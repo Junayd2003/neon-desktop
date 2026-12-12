@@ -355,7 +355,7 @@ function step(now, hz, draw) {
   lastW = W; lastH = H;
   if (st === 'off') {                                               // glitch in
     box = null;
-    if (musicT < (linked(now) ? .3 : NEED)) return;
+    if (musicT < (linked(now) && comp.engaged ? .3 : linked(now) ? 2.5 : NEED)) return;   // chat open: right away; music: give it a couple of seconds
     cur = (FORCE && FORCE !== 'lean') || wanted() ? scene(S0, hz) : leanSpot(S0, hz);
     st = cur.pose === 'lean' ? 'phones' : 'jam'; stT = 0; gEnd = now + 350;
   }
