@@ -15,6 +15,8 @@ optional extra providers.
   work while the chat window has focus, so they never fire in other apps.
 - **Look at my screen**: he hides with an animation, takes a screenshot, comes back and answers about it.
 - **Spotify**: now-playing strip with controls, plus play/skip/queue by asking (Spotify MCP).
+- **Song suggestions straight into your queue**: ask for songs that fit what's playing, say "queue them", and he
+  adds them to your Spotify queue himself. The tool line shows him doing it (`▸ spotify__SpotifyQueue`).
 - **Usage gauge**: Claude's 5-hour usage window, live.
 - **Talking styles**: *Neutral* (plain English) or *Cyberpunk* (a laconic Night City merc: preem, nova, delta,
   flatline, eddies… used sparingly and correctly).
@@ -22,6 +24,13 @@ optional extra providers.
 - **Drag and lock**: with the chat open, drag him anywhere. The lock button pins him and the chat on top of every
   window; unlocked, he teleports back to the wallpaper when the chat closes.
 - **Update** button: lights up only when Claude Code, Codex, Ollama or a local model has a newer version.
+
+### Picking the next songs
+
+Kino was playing. Asked for night-drive suggestions, he picked Tricky, Massive Attack, Portishead, Burial and Lamb,
+then queued all five in Spotify when told "sure queue them":
+
+![He queues his own song suggestions in Spotify](companion/spotify-queue.png)
 
 ![Settings menu](companion/menu.png)
 
