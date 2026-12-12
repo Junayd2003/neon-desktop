@@ -300,7 +300,7 @@ function songLine() { const t = songTitle.length > 26 ? songTitle.slice(0, 25) +
 // catches clicks where he stands, so he reports his box. While linked he stays on screen even without music.
 const IN_WALL = !window.cc;                            // window.cc exists only in the companion's own page
 let comp = { mood: 'idle', mouth: false, t: -1e9 }, teleportReq = false, everLinked = false;
-if (IN_WALL) try { const es = new EventSource('http://127.0.0.1:8766/events');
+if (IN_WALL && !/still/.test(Q)) try { const es = new EventSource('http://127.0.0.1:8766/events');
   es.onmessage = e => { const d = JSON.parse(e.data); if (d.teleport) teleportReq = true;
     if (d.quips) quipPool = d.quips.slice(); if (d.tips) tips = d.tips; if (d.style) chillStyle = d.style; if (d.quip && st !== 'off' && !comp.engaged) quip(d.quip, 6500);
     if (!everLinked) { everLinked = true; quip(greeting(), 6000); }
@@ -345,7 +345,7 @@ function step(now, hz, draw) {
   const dt = Math.min(.1, (now - (last || now)) / 1000); last = now;
   const S0 = Math.max(2, Math.round(H / 450)), live = now - lastAudio < 1500;
   let mx = 0; for (let i = 0; i < 64; i++) mx = Math.max(mx, lvl[i]);
-  const musicOn = DEMO || (live && gate > .6 && mx > .08), active = musicOn || linked(now);
+  const musicOn = DEMO || (live && gate > .6 && mx > .08), active = musicOn || (linked(now) && (comp.engaged || comp.copy));   // no music: he leaves, unless you're chatting with him or he's pinned on top
   musicT = active ? musicT + dt : Math.max(0, musicT - dt * 2);      // short gaps between songs don't reset it
   quietT = active ? 0 : quietT + dt;
   if (cur && (W !== lastW || H !== lastH)) {                        // resized: keep him on the same spot of the floor

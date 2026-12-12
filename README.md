@@ -1,32 +1,55 @@
 # neon-desktop
 
-A cyberpunk look for Windows 11: navy glass, cyan glitch, small touches of hot red. It covers the
-terminal, cursor, Start menu, taskbar, window borders, an audio-reactive wallpaper, lock screen, HUD
-and sounds.
+My Windows 11 setup, made to feel like I'm jacked into Night City. Navy glass everywhere, cyan glitches,
+and a bit of hot red where it counts. It covers pretty much everything I look at all day: the terminal,
+cursors, Start menu, taskbar, window borders, an audio-reactive wallpaper with a little guy living in it,
+the lock screen, a HUD, and even the system sounds.
 
 ![Wallpaper still](docs/preview.png)
 
-Designed and built by me with agentic workflows, for my own enjoyment on my own PC. Third-party tools (Windhawk and
-its mods, Wallpaper Engine, Rainmeter, TranslucentTB) are **not included**. Install those from their
-official sources; the guides say which ones and what settings to use.
+I designed and built it with agentic workflows, mainly for fun on my own PC. If you like it, take it.
 
-## Features
+## Install
+
+Easiest way: open PowerShell and paste this.
+
+```powershell
+irm https://raw.githubusercontent.com/Junayd2003/neon-desktop/main/get.ps1 | iex
+```
+
+It asks which bits you want, installs the free stuff they need (Python, Windhawk, Rainmeter) and backs up
+your settings before touching anything. If you hate it, one line puts everything back:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\neon-desktop\app\uninstall.ps1"
+```
+
+A couple of things it can't do for you:
+
+- **Wallpaper Engine** is paid ([Steam](https://store.steampowered.com/app/431960/)). If you've got it, the
+  installer drops the wallpaper straight in. It's going on the Steam Workshop too (link coming once it's up).
+- **Windhawk mods** can only be installed from inside Windhawk. The installer opens it and tells you which
+  7 to grab, then does all the settings itself.
+
+Rather do it by hand? Every part has its own guide (see [What's in here](#whats-in-here)).
+
+## What you get
 
 ### The wallpaper
-An audio-reactive [Wallpaper Engine](https://store.steampowered.com/app/431960/) web wallpaper, drawn in code
-(no video loop):
+Everything's drawn live in code, no video loop. It reacts to whatever's playing on your PC.
 
-- **EQ on the horizon**: 64 cyan bars with red peak caps and a reflection in the scrolling grid. A bar that hits
-  max glitches on its own for a moment. Auto-gain makes Spotify, YouTube and games all fill the same height.
-- **Ignores calls**: voice calls (mono, no bass) don't move the EQ. While a media player is playing, it always
-  counts as music, so centred, bass-light songs aren't cut.
-- **Living sky**: faint ASCII fragments drift past, some of them Cyberpunk 2077 easter eggs and famous constants
-  disguised as code. Every few seconds one freezes and scrambles. Dust kicks up on bass hits, and the whole screen
-  glitches now and then.
-- **A resident character**: a pixel-art guy in a red jacket and headphones shows up when music plays. He
-  teleports between spots with a red/cyan glitch, leans on the EQ, sits at a desk, lies back and throws a ball,
-  naps when it's quiet, nods to the beat, and now and then says something dry about the time, the music or what
-  you're up to.
+- **EQ on the horizon**: 64 cyan bars with red peak caps, reflected in the grid. Any bar that maxes out
+  glitches for a second. It auto-levels too, so Spotify, YouTube and games all hit the same height.
+- **Ignores your calls**: Discord or Teams voice won't make it bounce. When a music player's actually
+  playing though, it always reacts, so quieter or more centred tracks (Radiohead's *Idioteque*, I'm looking at
+  you) don't get cut out.
+- **The sky's alive**: faint bits of code drift past, and some of them are Cyberpunk 2077 easter eggs or
+  famous maths constants in disguise. Every so often one freezes and scrambles, dust kicks up on the bass,
+  and the whole screen glitches now and then.
+- **There's a guy living in it**: pixel art, red jacket, headphones. He shows up when music plays,
+  glitch-teleports around, leans on the EQ, chills at his desk, lies back throwing a ball, nods to the beat,
+  heads off when the music stops, and every now and then says something dry about the time, the song or what
+  you're doing.
 
 ![The wallpaper with music playing](docs/wallpaper/scene.png)
 
@@ -35,91 +58,88 @@ An audio-reactive [Wallpaper Engine](https://store.steampowered.com/app/431960/)
   <img src="docs/wallpaper/couch.png" width="250" alt="At his desk, music notes rising">
   <img src="docs/wallpaper/phone.png" width="250" alt="On his phone">
   <img src="docs/wallpaper/lay.png" width="250" alt="Lying back">
-  <img src="docs/wallpaper/sleep.png" width="250" alt="Asleep when it's quiet">
 </p>
 
 ### The companion (xxtremegoku)
-That character, turned into an AI desktop assistant:
+My favourite bit. The guy from the wallpaper, turned into an AI assistant that lives on my desktop.
+xxtremegoku was my old gamertag, so he got it.
 
-- **Chat box** that powers on like a hologram: hotkey or right-click him. Replies stream in word by word and a dim
-  line shows the tool he's running. Tabs keep separate conversations (`Ctrl+T`, `Ctrl+W`, `Ctrl+←/→`).
-- **Does things on your PC**: runs shell commands, reads files, looks at your screen (he and the chat glitch out
-  for the screenshot), and asks before anything hard to undo.
-- **Spotify**: a now-playing strip with controls, and he queues songs for you. Ask for suggestions, say
-  "queue them", and they're in your queue.
-- **Talking styles**: Neutral, or Cyberpunk (a laconic Night City merc who uses the slang correctly and sparingly).
-- **Fast**: a warm model process answers short messages in about a second. Background chatter runs on a small
-  local model, so it doesn't use your usage limit. ChatGPT, Gemini (your API keys) and local Ollama models are
-  optional providers.
-- **Yours to place**: drag him anywhere while chatting, or lock him and the chat on top of every window.
+- **Chat box** that flickers on like a hologram. Hit the hotkey or right-click him. Replies stream in as he
+  types, a little line shows what he's doing behind the scenes, and tabs keep separate chats going
+  (`Ctrl+T`, `Ctrl+W`, `Ctrl+←/→`).
+- **He actually does stuff**: runs commands, reads files, looks at your screen (he and the chat glitch out
+  of the way first), and checks with you before anything you can't undo.
+- **Spotify**: now-playing strip with controls, and he'll queue songs for you. Ask him for some suggestions,
+  say "queue them", done.
+- **Two personalities**: Neutral, or Cyberpunk, a laconic Night City merc. I went through the game and the
+  show to get the slang right, so he doesn't just say "choom" every line.
+- **Quick**: short messages come back in about a second, and his background chatter runs on a small local
+  model so it doesn't eat my usage. ChatGPT, Gemini and local Ollama models are in there as options too.
+- **Put him wherever**: drag him around while you're chatting, or lock him and the chat on top of everything.
 
 <p>
   <img src="docs/companion/chat.png" width="300" alt="Chat box with tabs, Spotify strip and usage gauge">
   <img src="docs/companion/spotify-queue.png" width="320" alt="He queues his own song suggestions in Spotify">
 </p>
 
-Full tour: [docs/companion.md](docs/companion.md).
+He's not in the one-line installer because he needs a bit more setting up. Full tour and setup:
+[docs/companion.md](docs/companion.md).
 
-### The rest of the desktop
-- **Terminal**: an animated ASCII boot banner that types the name in through noise, plus a matching prompt.
-- **Cursors**: navy/cyan cursors with a red offset shadow and a small glitch tear.
-- **Shell glass** (Windhawk): translucent Start, taskbar, panels and app windows, with neon hover boxes.
-- **NeonEdge**: TV static and an RGB-split glitch around whichever window has focus, and no 1px window borders.
-- **HUD**: a Rainmeter clock and CPU/RAM/GPU/network panel. CPU turns red above 80%.
-- **Sounds**: 19 system sounds remade as one family and level-matched to Windows.
-- **Lock screen + startup**: a still of the wallpaper on the sign-in screen, and everything loading together at sign-in.
+### Everything else
+- **Terminal**: an ASCII boot banner that glitches your name in through noise, plus a matching prompt.
+- **Cursors**: navy and cyan, with a red offset shadow and a small glitch tear.
+- **Glass everything** (Windhawk): see-through Start menu, taskbar, panels and app windows, with neon boxes
+  when you hover stuff.
+- **NeonEdge**: TV static and an RGB-split glitch around whatever window you're in, and no more 1px window
+  borders.
+- **HUD**: a Rainmeter clock and CPU/RAM/GPU/network panel. CPU goes red when it's working hard.
+- **Sounds**: 19 Windows sounds remade as one family, levelled so none of them jump out at you.
+- **Lock screen + startup**: the wallpaper on the sign-in screen, and everything popping up together when
+  you log in.
 
-## Palette
+## The colours
 
-| Role | Colour | Used for |
+| | Colour | Where |
 |---|---|---|
-| Navy | `#06122E` | Terminal background; glass tint everywhere (`#A606122E` = 65% opacity) |
-| Cyan | `#00F0FF` / `#00E5FF` | Text faces, EQ bars, cursor outline, ASCII fragments |
-| Hot red | `#FF003C` / `#FF2E4D` | Shadows, rails, peak caps, glitch accents. Keep it sparse |
-| Blue | `#1E4FD8` | Grid lines, selection, secondary glitch colour |
+| Navy | `#06122E` | Backgrounds, and the tint on all the glass |
+| Cyan | `#00F0FF` / `#00E5FF` | Text, EQ bars, cursor outlines, the drifting code |
+| Hot red | `#FF003C` / `#FF2E4D` | Shadows, edges, peak caps, glitches |
+| Blue | `#1E4FD8` | Grid lines, selections |
 
-One rule holds it together: **red is an accent, never a fill.** Most of the screen is navy; cyan
-carries the information; red appears in shadows, edges and glitches.
+The one rule I stuck to: **red is an accent, never a fill.** Mostly navy, cyan for anything you need to
+read, and red only in shadows, edges and glitches.
 
 ## What's in here
 
-| Part | What it does | Guide | Files |
-|---|---|---|---|
-| Terminal | Animated ASCII boot banner, styled prompt, translucent Neon Blue scheme | [terminal](docs/terminal.md) | `terminal/` |
-| Cursors | Navy/cyan cursor set with a red offset "shadow" and glitch tear | [cursors](docs/cursors.md) | `cursors/` |
-| Shell glass | Start, search, quick settings, notifications, app windows, Explorer, Settings, taskbar | [windhawk](docs/windhawk.md) | `windhawk/` |
-| NeonEdge | Glitch frame around the focused window; hides the 1px window border on every app | [neonedge](docs/neonedge.md) | `neonedge/` |
-| Wallpaper | Wallpaper Engine web wallpaper: EQ that ignores call audio, drifting ASCII easter eggs, glitches | [wallpaper](docs/wallpaper.md) | `wallpaper/` |
-| HUD | Rainmeter clock + CPU/RAM/GPU/network panel | [rainmeter](docs/rainmeter.md) | `rainmeter/` |
-| Sounds | 19 system sounds as one family, level-matched to Windows 11 | [sounds](docs/sounds.md) | `sounds/` |
-| Companion | xxtremegoku: the wallpaper character as an AI desktop assistant (chat box, tabs, Spotify, screen vision, local models) | [companion](docs/companion.md) | `companion/`, `wallpaper/walkman.js` |
-| Lock + startup | Lock/sign-in screen still; everything loads together at sign-in | [startup](docs/startup.md) | `startup/`, `wallpaper/` |
+| Part | What it is | Guide |
+|---|---|---|
+| Terminal | Boot banner, prompt, Neon Blue colours | [terminal](docs/terminal.md) |
+| Cursors | The cursor set | [cursors](docs/cursors.md) |
+| Glass | Start, taskbar, panels, app windows, Explorer, Settings | [windhawk](docs/windhawk.md) |
+| NeonEdge | Glitch frame around the focused window, no window borders | [neonedge](docs/neonedge.md) |
+| Wallpaper | The Wallpaper Engine wallpaper and the guy in it | [wallpaper](docs/wallpaper.md) |
+| HUD | Rainmeter clock and stats | [rainmeter](docs/rainmeter.md) |
+| Sounds | The sound scheme | [sounds](docs/sounds.md) |
+| Companion | xxtremegoku, the desktop assistant | [companion](docs/companion.md) |
+| Lock + startup | Sign-in screen and starting it all at login | [startup](docs/startup.md) |
 
-Plus [lessons learned](docs/gotchas.md): the things that broke and why.
+And [lessons learned](docs/gotchas.md): everything that broke along the way, and why.
 
-## Setup order
+## What you need
 
-1. **Terminal**: quickest win, and it sets the palette for everything else.
-2. **Windhawk mods**: Start menu, taskbar, panels and app windows.
-3. **Cursors** and **NeonEdge**.
-4. **Wallpaper**, then **HUD**.
-5. **Lock screen + startup** last, because they use a still rendered from the wallpaper.
-6. **Sounds**: optional.
+- Windows 11 (I'm on 25H2). The installer sorts out Python, Windhawk and Rainmeter if you don't have them.
+- [Wallpaper Engine](https://store.steampowered.com/app/431960/) for the wallpaper, which is paid.
+- `ffmpeg`, only if you want to remix the sounds yourself.
 
-## Requirements
+## Is it safe?
 
-- Windows 11 (built and tested on 25H2, build 26200)
-- Python 3 with `pyfiglet` and `Pillow` (`pip install pyfiglet pillow`)
-- Windows Terminal, Windows PowerShell 5.1
-- [Windhawk](https://windhawk.net), [Wallpaper Engine](https://store.steampowered.com/app/431960/) (paid), [Rainmeter](https://www.rainmeter.net)
-- `ffmpeg` on PATH, only for remixing the sounds
+- Nothing here patches Windows system files, and I'd stay away from tools that do (SecureUxTheme,
+  UltraUXThemePatcher and so on).
+- Most of it only changes your own user settings. The Windhawk glass and the lock screen need admin, and
+  the installer asks for it only if you pick those.
+- The installer backs up everything it changes first, and the uninstaller puts it all back exactly as it was.
+  Every guide also has an **Undo** section if you'd rather do it by hand.
 
-## Safety
+## License
 
-- Most scripts change **per-user** settings (HKCU) and need no admin. The ones that need admin
-  say so at the top: Windhawk settings (HKLM) and the lock screen.
-- Back up before you start: `reg export HKCU\AppEvents\Schemes sounds.reg`,
-  `reg export "HKCU\Control Panel\Cursors" cursors.reg`, `reg export HKLM\SOFTWARE\Windhawk\Engine\Mods windhawk.reg` (admin).
-- Every guide ends with an **Undo** section.
-- Avoid system-file patchers (SecureUxTheme, UltraUXThemePatcher and the like). Everything here
-  works without patching Windows files.
+[MIT](LICENSE): use it, change it, share it, just keep the license file with it.

@@ -40,14 +40,13 @@ Back to front:
 A pixel-art guy in a red jacket and headphones (`walkman.js`) appears once music has played for a few seconds and
 leaves after a quiet spell. He teleports between spots with a red/cyan glitch, on every whole-screen glitch or when
 you click him, nods on bass hits, and sends music notes up. With the [companion](companion.md) running he also talks,
-reacts to the chat, and naps after a long quiet spell.
+and reacts to the chat; he stays put while you're chatting with him.
 
 <p>
   <img src="wallpaper/lean.png" width="250" alt="Leaning on the EQ">
   <img src="wallpaper/couch.png" width="250" alt="At his desk, music notes rising">
   <img src="wallpaper/phone.png" width="250" alt="On his phone">
   <img src="wallpaper/lay.png" width="250" alt="Lying back">
-  <img src="wallpaper/sleep.png" width="250" alt="Asleep when it's quiet">
 </p>
 
 Preview any pose in a browser: `index.html?demo&pose=couch&at=8` (`lean`, `couch`, `phone`, `lay`, `sleep`).
@@ -125,8 +124,8 @@ edited files, so this forces a reload.
 
 The first time, choose it in Wallpaper Engine under *Installed > My Wallpapers*.
 
-`project.json` must be saved **without a BOM**, and the folder needs a `preview.jpg`. Without them
-Wallpaper Engine crashed on load. `deploy.ps1` creates the preview from the rendered still.
+`project.json` has to be saved **without a BOM**, and the folder needs the preview image it names
+(`preview.gif`). Without them Wallpaper Engine crashed on load.
 
 ## Making it yours
 

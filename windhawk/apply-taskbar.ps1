@@ -40,5 +40,5 @@ Set-Hover $sm 0 'GridViewItem > Border#ContentBorder@CommonStates > Grid#Dropped
 Set-Hover $sm 1 'ListViewItem > Grid#ContentBorder@CommonStates > Border#BorderBackground' @('PointerOver', 'PointerOverSelected')
 Set-ItemProperty $sm -Name SettingsChangeTime -Value ([int][DateTimeOffset]::UtcNow.ToUnixTimeSeconds()) -Type DWord
 # Turn off the dock enlarge animation
-Set-ItemProperty 'HKLM:\SOFTWARE\Windhawk\Engine\Mods\taskbar-dock-animation' -Name Disabled -Value 1 -Type DWord
+if (Test-Path 'HKLM:\SOFTWARE\Windhawk\Engine\Mods\taskbar-dock-animation') { Set-ItemProperty 'HKLM:\SOFTWARE\Windhawk\Engine\Mods\taskbar-dock-animation' -Name Disabled -Value 1 -Type DWord }
 Set-ItemProperty $k -Name SettingsChangeTime -Value ([int][DateTimeOffset]::UtcNow.ToUnixTimeSeconds()) -Type DWord

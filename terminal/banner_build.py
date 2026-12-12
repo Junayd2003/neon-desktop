@@ -1,11 +1,13 @@
 import pyfiglet, sys
-F = "big_money-ne"; TEXT = "QUAN'S PORT"
+import re
+# optional 2nd argument: the banner text. Letters, digits, spaces and ' . - only (it lands in a PowerShell string); long names get wide
+F = "big_money-ne"; TEXT = re.sub(r"[^A-Za-z0-9 '.-]", "", sys.argv[2]).upper()[:14] if len(sys.argv) > 2 and sys.argv[2].strip() else "QUAN'S PORT"
 fig = lambda t: [r.rstrip() for r in pyfiglet.figlet_format(t, font=F, width=300).split("\n") if r.strip()]
 rows = fig(TEXT); W = max(map(len, rows))
 bounds = [max(map(len, fig(TEXT[:k+1]))) for k in range(len(TEXT)) if TEXT[k] != " "]; bounds[-1] = W
-ps = r'''# Boot banner: "QUAN'S PORT" (figlet big_money-ne). Faces = neon-cyan bits, shadows hot red, thin red
+ps = r'''# Boot banner: "NAMETAG" (figlet big_money-ne). Faces = neon-cyan bits, shadows hot red, thin red
 # rails above/below, scanlines, glitch band. Boot: noise decodes into the name letter by letter.
-function Show-QuanBanner {
+function Show-NeonBanner {
     $art = @'
 ART
 '@ -split "`r?`n"
@@ -48,7 +50,7 @@ ART
         }
     }
     $hot = & $paint 255 255 255; $redFlash = & $paint 255 46 77
-    $L = $W + 4; $red = "$e[38;2;255;0;60m"; $cyb = "$e[1;38;2;0;229;255m"; $tag = " QUAN'S PORT // v2.077 "
+    $L = $W + 4; $red = "$e[38;2;255;0;60m"; $cyb = "$e[1;38;2;0;229;255m"; $tag = " NAMETAG // v2.077 "
     # rails as cells (colour + char) so they can be drawn in partially: top from the left, bottom from the right
     $topC = @(foreach ($c in (('─' * ($L - 7)) + ' ── ─ ─').ToCharArray()) { "$red$c" })
     $botC = @(foreach ($c in ('─ ─ ── ' + ('─' * ($L - 9 - $tag.Length))).ToCharArray()) { "$red$c" }) +
@@ -92,7 +94,7 @@ ART
     $sep = "$red ▚ $x"; $cy = "$e[38;2;0;229;255m"
     Write-Host "`n  $e[48;2;255;0;60m$e[1;38;2;10;5;20m SYS::ONLINE $x$sep$cy$env:USERNAME@$env:COMPUTERNAME$sep${cy}NET::LINKED$sep$cy$(Get-Date -Format 'ddd dd MMM yyyy // HH:mm')$x`n"
 }
-if ($env:WT_SESSION) { Show-QuanBanner }  # only in Windows Terminal, not VS Code / scripts
+if ($env:WT_SESSION) { Show-NeonBanner }  # only in Windows Terminal, not VS Code / scripts
 
 # Prompt: red ▚ + cyan path on one line, then a cyan › (hot red with the exit code when the last command failed)
 function prompt {
@@ -102,5 +104,5 @@ function prompt {
     $mark = if ($ok) { "$e[1;38;2;0;229;255m›" } else { "$e[1;38;2;255;0;60m✕$(if ($code) { " $code" }) ›" }
     "`n$e[38;2;255;0;60m▚ $e[38;2;0;229;255m$path$e[0m`n$mark$e[0m "
 }
-'''.replace("ART", "\n".join(rows)).replace("BOUNDS", ", ".join(map(str, bounds))).replace("WIDTH", str(W))
+'''.replace("NAMETAG", TEXT).replace("ART", "\n".join(rows)).replace("BOUNDS", ", ".join(map(str, bounds))).replace("WIDTH", str(W))
 open(sys.argv[1], "w", encoding="utf-8-sig", newline="\r\n").write(ps)

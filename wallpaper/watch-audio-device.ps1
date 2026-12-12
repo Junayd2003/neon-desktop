@@ -12,7 +12,8 @@ public static class DefOut { public static string Id() {
   if (e.GetDefaultAudioEndpoint(0, 1, out d) == 0) d.GetId(out id);  // eRender, eMultimedia
   return id; } }
 '@
-$we = 'C:\Program Files (x86)\Steam\steamapps\common\wallpaper_engine\wallpaper64.exe'
+. (Join-Path (Split-Path $PSScriptRoot) 'paths.ps1')
+$we = "$(Find-WallpaperEngine)\wallpaper64.exe"
 $last = [DefOut]::Id()
 while ($true) {
     Start-Sleep -Seconds 2
