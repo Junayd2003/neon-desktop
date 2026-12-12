@@ -37,7 +37,8 @@ function Say($m) { Write-Host "`n>> $m" -ForegroundColor Cyan }
 function Note($m) { Write-Host "   $m" -ForegroundColor DarkGray }
 function Run($what, [scriptblock]$sb) { if ($DryRun) { Note "would: $what" } else { & $sb } }
 function Refresh-Path { $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User') }
-function Winget($id) { Run "winget install $id" { winget install --id $id -e --silent --accept-package-agreements --accept-source-agreements | Out-Null; Refresh-Path } }
+# winget.exe, not winget: names are case-insensitive and functions win over programs, so 'winget' would call itself forever
+function Winget($id) { Run "winget install $id" { winget.exe install --id $id -e --silent --accept-package-agreements --accept-source-agreements | Out-Null; Refresh-Path } }
 function Is-Admin { ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole('Administrators') }
 function Get-Python {   # skips the Microsoft Store stub, which only opens the Store
     foreach ($c in 'py', 'python') { $x = Get-Command $c -ErrorAction SilentlyContinue; if ($x -and $x.Source -notmatch 'WindowsApps') { return $x.Source } }
@@ -91,6 +92,11 @@ Run "copy repo to $SRC" {
     }
 }
 $m = if (Test-Path "$BK\manifest.json") { Get-Content "$BK\manifest.json" -Raw | ConvertFrom-Json } else { [pscustomobject]@{ parts = @() } }
+# record the parts before touching anything and save after every change, so a failed install can still be uninstalled
+function Save-Manifest { if (-not $DryRun) { $m | ConvertTo-Json -Depth 4 | Set-Content "$BK\manifest.json" -Encoding UTF8 } }
+trap { Save-Manifest; break }
+$m.parts = @(@($m.parts) + $Parts | Select-Object -Unique)
+Save-Manifest
 . (Join-Path $PSScriptRoot 'paths.ps1')
 
 # ---- parts ----
@@ -112,7 +118,7 @@ if ('terminal' -in $Parts) {
     # this script runs as Bypass, so read the saved policies, not the effective one (Undefined on the machine = Restricted)
     if ((Get-ExecutionPolicy -Scope CurrentUser) -eq 'Undefined' -and (Get-ExecutionPolicy -Scope LocalMachine) -in 'Restricted', 'AllSigned', 'Undefined') {
         Note 'your PowerShell blocks profile scripts; allowing local ones (RemoteSigned) for your account'
-        Run 'Set-ExecutionPolicy RemoteSigned -Scope CurrentUser' { Set-ExecutionPolicy RemoteSigned -Scope CurrentUser -Force; $m | Add-Member -Force execPolicySet $true }
+        Run 'Set-ExecutionPolicy RemoteSigned -Scope CurrentUser' { Set-ExecutionPolicy RemoteSigned -Scope CurrentUser -Force; $m | Add-Member -Force execPolicySet $true; Save-Manifest }
     }
     $wt = Join-Path $env:LOCALAPPDATA 'Packages\Microsoft.WindowsTerminal_8wekyb3d8bbwe\LocalState\settings.json'
     if (Test-Path $wt) { Backup-File $wt 'terminal-settings.json'; Run 'merge Neon Blue into Windows Terminal' { & $py "$SRC\terminal\merge_settings.py" $wt } }
@@ -208,14 +214,12 @@ if ($only) {
         $r = Get-ItemProperty $run -ErrorAction SilentlyContinue
         $m | Add-Member run ([pscustomobject]@{ Rainmeter = $r.Rainmeter; 'Wallpaper Engine' = $r.'Wallpaper Engine' })
         $m | Add-Member desktopWallpaper (Get-ItemProperty 'HKCU:\Control Panel\Desktop').WallPaper
+        Save-Manifest
     }
     Backup-Reg 'HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Serialize' 'serialize.reg'
     Run "startup.ps1 -Only $($only -join ',')" { & "$SRC\startup\startup.ps1" -Only $only | Out-Null }
 }
 
-if (-not $DryRun) {
-    $m.parts = @(@($m.parts) + $Parts | Select-Object -Unique)
-    $m | ConvertTo-Json -Depth 4 | Set-Content "$BK\manifest.json" -Encoding UTF8
-}
+Save-Manifest
 Say 'Done. Sign out and back in to see everything start together.'
 Note "Changed your mind? Run:  powershell -ExecutionPolicy Bypass -File `"$SRC\uninstall.ps1`""

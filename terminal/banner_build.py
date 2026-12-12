@@ -94,7 +94,9 @@ ART
     $sep = "$red ▚ $x"; $cy = "$e[38;2;0;229;255m"
     Write-Host "`n  $e[48;2;255;0;60m$e[1;38;2;10;5;20m SYS::ONLINE $x$sep$cy$env:USERNAME@$env:COMPUTERNAME$sep${cy}NET::LINKED$sep$cy$(Get-Date -Format 'ddd dd MMM yyyy // HH:mm')$x`n"
 }
-if ($env:WT_SESSION) { Show-NeonBanner }  # only in Windows Terminal, not VS Code / scripts
+# any interactive console window (Windows Terminal or plain conhost); not VS Code, scripts (-File/-Command) or redirected shells like Claude Code's
+if ($Host.Name -eq 'ConsoleHost' -and -not [Console]::IsOutputRedirected -and -not [Console]::IsInputRedirected -and $env:TERM_PROGRAM -ne 'vscode' -and
+    -not ([Environment]::GetCommandLineArgs() -match '^[-/](c|command|f|file|noni|noninteractive)$')) { Show-NeonBanner }
 
 # Prompt: red ▚ + cyan path on one line, then a cyan › (hot red with the exit code when the last command failed)
 function prompt {
