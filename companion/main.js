@@ -560,7 +560,15 @@ const clients = new Set(); let comp = { mood: 'idle', mouth: false };
 const push = extra => { const m = 'data: ' + JSON.stringify({ ...comp, ...extra }) + '\n\n'; for (const c of clients) c.write(m); };
 function startBridge() {
   http.createServer((req, res) => {
-    res.setHeader('Access-Control-Allow-Origin', '*');
+    // Only this PC may talk to the bridge: browsers always send Origin, so web pages are refused.
+    // Wallpaper Engine (a file:// page) gets the wallpaper endpoints; the tool endpoints are Node-only (no Origin).
+    // Host check stops DNS rebinding. shortcut: a sandboxed iframe also sends Origin "null"; add a token if that matters.
+    const o = req.headers.origin, local = /^(127\.0\.0\.1|localhost):8766$/.test(req.headers.host || '');
+    const wall = o === undefined || o === 'null' || /^file:/.test(o), tool = o === undefined;
+    if (!local || !wall || (!tool && !['/events', '/box', '/song'].includes(req.url))) {
+      console.log('[bridge] refused', req.method, req.url, o, req.headers.host); res.writeHead(403); return res.end();
+    }
+    if (o) res.setHeader('Access-Control-Allow-Origin', o);
     if (req.url === '/events') {
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' });
       clients.add(res); req.on('close', () => clients.delete(res));
