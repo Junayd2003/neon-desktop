@@ -1,0 +1,13 @@
+{
+  "name": "neon-companion",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Desktop companion: the wallpaper's pixel host as an overlay, with Claude Code as the brain",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron ."
+  },
+  "devDependencies": {
+    "electron": "^45.7.0"
+  }
+}

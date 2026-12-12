@@ -17,7 +17,7 @@ const PAL = {
   s:'#d39a72', S:'#a96d4f', k:'#f2c39b', d:'#7a4632', e:'#1b1012', w:'#f6f0e6', i:'#8a4a26', m:'#5a2218',
   r:'#b3202e', R:'#6e1220', l:'#e8505e', c:'#3c0a14', t:'#1c1c24', T:'#3a3a48', x:'#e8dfc8', z:'#d8dee8', y:'#80889a',
   n:'#1b1c24', N:'#3a3f54', b:'#0c0c11', B:'#2b2d35', L:'#5c6372', u:'#08080b', p:'#ff7a1a', P:'#c24c18', v:'#3a5f9e',
-  can:'#d8202f', cb:'#12152a', cs:'#262d4f', neon:'#2bd4e6', mag:'#ff2e88', chrome:'#a8b3c4'};
+  can:'#d8202f', f:'#ff5fae', cb:'#12152a', cs:'#262d4f', neon:'#2bd4e6', mag:'#ff2e88', chrome:'#a8b3c4'};
 // head, 3/4 facing right, 20 x 19 (pointed jaw added below the trace), traced from the Ichigo sprite the user picked (hair recoloured black): messy Ichigo-style mop (jagged chunks out to the sides, fringe to the eyes), square jaw
 const HEAD = [
   "........q...q.......",
@@ -41,6 +41,11 @@ const HEAD = [
   "........dSsssd......"];
 // eyes cast down (lean pose): lids where the eyes were, dark pupils on the lower row
 const HEAD_DOWN = HEAD.map((row, j) => j === 13 ? row.replace(/e/g, 'S') : j === 14 ? row.replace(/[wi]/g, 'e') : row);
+// mouth open (talking, via the companion link): the 2px mouth goes dark and drops a row
+const openMouth = h => h.map((row, j) => j === 16 ? row.replace(/mm/, 'ee') : j === 17 ? row.slice(0, 9) + 'mm' + row.slice(11) : row);
+const HEAD_OPEN = openMouth(HEAD), HEAD_DOWN_OPEN = openMouth(HEAD_DOWN);
+// eyes shut (happy ^^ when patted, asleep when lying): the upper eye row stays as a lid line, the lower one becomes skin
+const HEAD_SHUT = HEAD.map((row, j) => j === 14 ? row.replace(/[wie]/g, 'S') : row);
 const PAD = [3, 14];                                   // headphone pad centre in HEAD
 // standing torso (no arms), 22 x 12; neck at cols 8-9; shoulders back (5,3) front (13,3)
 const TORSO = [
@@ -105,8 +110,8 @@ function grid(g, ox, oy, mirror) {
   const w = g[0].length;
   g.forEach((row, j) => { for (let i = 0; i < row.length; i++) { const ch = row[i]; if (ch !== '.') r(ch, ox + (mirror ? w - 1 - i : i), oy + j); } });
 }
-function headRot(ox, oy) {                             // HEAD turned 90° (face up) for lying down
-  HEAD.forEach((row, j) => { for (let i = 0; i < row.length; i++) { const ch = row[i]; if (ch !== '.') r(ch, ox + j, oy + 19 - i); } });
+function headRot(ox, oy, h = HEAD) {                   // a head turned 90° (face up) for lying down
+  h.forEach((row, j) => { for (let i = 0; i < row.length; i++) { const ch = row[i]; if (ch !== '.') r(ch, ox + j, oy + 19 - i); } });
 }
 function limb(a, b, w, col) {
   const dx = b[0] - a[0], dy = b[1] - a[1], n = Math.max(Math.abs(dx), Math.abs(dy), 1);
@@ -154,12 +159,17 @@ function frame(o) {
   if (p === 'couch') {
     couch(); const bx = 8, by = 21;
     tvCol = tv(o.now);
-    grid(SEAT, bx, by); grid(HEAD, bx - 2, by - 17 + n);
+    grid(SEAT, bx, by); grid(o.mouth ? HEAD_OPEN : HEAD, bx - 2, by - 17 + n);
     arm([bx + 5, by + 3], [bx + 7, by + 7], [bx + 9, by + 6]);           // both hands on the controller
     arm([bx + 12, by + 3], [bx + 16, by + 6], [bx + 15, by + 6]);
     r('#505668', bx + 10, by + 6, 6, 2); r('#505668', bx + 9, by + 8, 2, 1); r('#505668', bx + 15, by + 8, 2, 1);
     r('#ff2e4d', bx + 14, by + 6); r('pipe', bx + 12, by + 6); r('#8a90a0', bx + 11, by + 7);   // buttons, d-pad
     head = [bx + 8, by - 9];
+  } else if (p === 'sleep') {                                            // asleep on his back, eyes shut, hand on his chest
+    const by = FOOT - 9;
+    headRot(0, by - 10, HEAD_SHUT); grid(LAY, 17, by);
+    arm([21, by + 3], [24, by + 4], [27, by + 3]);
+    head = [10, by - 4];
   } else if (p === 'lay') {
     const by = FOOT - 9, u = (o.now % 2600) / 2600;                       // throw / catch cycle
     headRot(0, by - 10 - n); grid(LAY, 17, by);
@@ -170,14 +180,17 @@ function frame(o) {
     head = [10, by - 4];
   } else {                                                                // standing poses
     const bx = 11, by = FOOT - 19, legs = LEGS_STAND, hy = by - 17 + n;
-    if (p !== 'phone') arm([bx + 5, by + 3], [bx + 4, by + 7], [bx + 4, by + 10]);          // back arm hangs
+    if (p !== 'phone') arm([bx + 5, by + 3], [bx + 4, by + 7], [bx + 4, by + 10]);   // back arm hangs
     grid(legs, bx, by + 20 - legs.length); grid(TORSO, bx, by);
     const down = p === 'lean' && o.k >= 1;                                // leaning: head dipped, eyes down, bopping
-    grid(down ? HEAD_DOWN : HEAD, down ? bx - 1 : bx - 2, down ? hy + 1 : hy);
+    grid(down ? (o.mouth ? HEAD_DOWN_OPEN : HEAD_DOWN) : o.mouth ? HEAD_OPEN : HEAD, down ? bx - 1 : bx - 2, down ? hy + 1 : hy);
     if (p === 'phone') arm([bx + 5, by + 3], [bx + 1, by - 1], [bx + 4, hy + PAD[1]]);       // back hand up holding a headphone
     if (o.k < 1) {                                                        // arriving: both hands settle the headphones
       const yy = hy + PAD[1] - 1;
       arm([bx + 13, by + 3], [bx + 18, by], [bx + 16, yy]); arm([bx + 5, by + 3], [bx + 1, by], [bx + 4, yy]);
+    } else if (p === 'wave') {                                            // hello: front hand up, waving
+      const w = (o.now / 180 | 0) % 2;
+      arm([bx + 13, by + 3], [bx + 17, by - 1], [bx + 16 + w * 2, hy + 6]);
     } else if (p === 'lean') arm([bx + 13, by + 3], [bx + 19, by + 1], [bx + 16, hy + 13]); // shoulder on the EQ, hand on his ear
     else if (p === 'soda') {
       const sip = o.now % 4000 < 900, hd = sip ? [bx + 15, hy + 15] : [bx + 15, by + 8];
@@ -194,14 +207,124 @@ function frame(o) {
 const GLYPH = [['..#..', '..##.', '..#.#', '..#..', '###..', '###..'],
                ['.####', '.#..#', '.#..#', '.#..#', '##.##', '##.##']];
 let notes = [];
-function note(px, py, S, now) { notes.push({ x: px, y: py, s: S, vx: (Math.random() - .5) * S * 6, g: GLYPH[Math.random() * 2 | 0],
-  col: Math.random() < .3 ? '#FF2E4D' : '#00F0FF', born: now, ph: Math.random() * 6 }); }
+const Z_G = ['###', '..#', '.#.', '###'];
+function note(px, py, S, now, g, col) { notes.push({ x: px, y: py, s: S, vx: (Math.random() - .5) * S * 6, g: g || GLYPH[Math.random() * 2 | 0],
+  col: col || (Math.random() < .3 ? '#FF2E4D' : '#00F0FF'), born: now, ph: Math.random() * 6 }); }
+
+// ---- quips: tiny speech bubble drawn above him on the wallpaper (greeting, song comments, waking up) ----
+let quipText = '', quipUntil = 0, lastQuip = -1e9;
+const quip = (t, ms = 5000) => { quipText = t; quipUntil = performance.now() + ms; lastQuip = performance.now(); };
+// pool of lines written by Haiku in the companion (time/day aware, recent work, suggestions); used now and then on teleports
+let quipPool = [];
+const poolLine = () => quipPool.length ? quipPool.splice(Math.random() * quipPool.length | 0, 1)[0] : null;
+const pick = a => a[Math.random() * a.length | 0];
+// round pixel-art shadow under his feet: stepped oval rows, darker core, faint cyan floor glow so it reads on the dark wallpaper
+function footShadow(c, cx, cy, S, rx, ry) {
+  for (const [kx, ky, col] of [[1.12, 1.2, 'rgba(0,240,255,.10)'], [1, 1, 'rgba(0,0,0,.5)'], [.62, .6, 'rgba(0,0,0,.4)']]) {
+    const RX = rx * kx, RY = Math.max(1, ry * ky); c.fillStyle = col;
+    for (let dy = -Math.floor(RY); dy <= Math.floor(RY); dy++) {
+      const w = Math.round(RX * Math.sqrt(Math.max(0, 1 - (dy / (RY + .5)) ** 2)));
+      if (w > 0) c.fillRect(Math.round(cx - w * S), Math.round(cy + dy * S), 2 * w * S, S);
+    }
+  }
+}
+window.footShadow = footShadow;
+// chilling lines: mostly jokes, now and then a feature tip from the companion (tips carry the real chat hotkey)
+const WITTY = [
+  // music production
+  'that mix needs less low end. trust me.', 'sidechain everything. no exceptions.', 'bounce it before fl crashes again.',
+  'one more 808 slide and it\'s done. surely.', 'the master is clipping. i can feel it.', 'unsaved project at 2am? brave.',
+  'mono-check your bass. i\'ll wait.', 'your hi-hats could use a little swing.', 'loop the 8 bars for 4 hours. classic.',
+  'producer tag goes hard. who is it?', 'leave some headroom for the mastering, yeah?', 'reference track on. ears reset.',
+  // bleach
+  'bankai? nah. i\'m on standby mode.', 'all according to aizen\'s plan.', 'my zanpakuto is a usb cable.',
+  'getsuga tensho! ...sorry, reflex.', 'kenpachi would just walk through this.', 'hollow mask: off. headphones: on.',
+  'soul society can wait. vibes first.', 'gotta train for a bankai in 3 days.', 'urahara definitely planned this.',
+  'zangetsu would hate this wallpaper.', 'i\'d use flash step but i teleport anyway.',
+  // devil may cry
+  'smokin\' sexy style. rank: d. for now.', 'jackpot.', 'i need more power. and a nap.', 'devils never cry. i just lag.',
+  'bury the light deep within. ok, that\'s enough.', 'sss rank vibes today.', 'dante would order pizza first.',
+  'vergil\'s motivation is unmatched.', 'stylish rank dropping. say something.', 'this party\'s getting crazy.',
+  'nero would just punch it.', 'motivated. like vergil. but sitting.',
+  // the originals
+  "i'm not idle. i'm buffering.", 'professional wallpaper. unpaid.', 'just vibing at 15 fps.', 'my legs are 8 pixels. i manage.',
+  'pretty sure that icon moved.', 'i could alt-tab. i choose not to.', 'cable management? never heard of her.', 'reboot me gently.',
+  "i'd stretch, but i'm one sprite.", 'this jacket is load-bearing.', 'the taskbar and i have beef.', "i've read your desktop icons. no comment.",
+  "i'm 90% headphones, 10% attitude.", 'shh. the recycle bin is sleeping.', 'still faster than windows update.',
+  "i don't have a pulse. i have a refresh rate.", 'low poly, high spirits.', 'i peaked at 640x480.', 'that fan noise is a vibe.',
+  'error 404: worries not found.', 'mouse cursor, my old rival.', 'small sprite. big dreams.', 'you look productive. suspicious.',
+  'the wallpaper is my studio apartment.', 'rent here is zero. 10/10.', 'stand back. i might teleport.', "i saw that typo. i won't tell.",
+  'tabs open: too many. i respect it.', "i don't do mornings. i do frames.",
+  // cyberpunk / him
+  'night city never sleeps. neither do i.', 'no chrome, just headphones.', 'jacked in since boot.', 'my ram is 90% vibes.',
+  'pretty sure the corps are watching that tab.', 'netrunning is just alt-tab with extra steps.', 'standing here at 15 fps. iconic.',
+  'tiny sprite, big aura.', 'running on caffeine and refresh rate.', 'if i glitch, that\'s a feature.',
+  'xxtremegoku. the double x is silent.', 'xxtremegoku: est. xbox live lobby era.',
+];
+const WITTY_CP = [
+  'preem view from down here, choom.', 'eddies? never heard of em.', "don't flatline on me.", 'nova tunes in this sector.',
+  "i'd jack in, but i'm already in.", 'gonks everywhere. not you though.', 'got any spare ram?', 'wake up, samurai. we got a beat to finish.',
+  'quiet night. too quiet.', "no gigs yet. i'm on standby.", 'chrome looks clean today.', "if it gets hot, we delta. simple.",
+  'that tab? corpo energy. close it.', "afterlife's got nothin' on this desktop.", "¿qué pasa, mano?", 'scanning... nah, all clear.',
+  "runnin' on synth-caff and spite.", 'netrunner hours, huh.', 'keep your ICE up.', "you're a gato, you know that?",
+  "this beat's preem. who's the producer?", "trauma team ain't comin' for a crashed plugin.", 'every legend starts small. like me.', 'stay frosty.',
+];
+// not every line is a joke: plain, easy-going ones in between
+const CALM = ['nice and quiet today.', 'good session so far.', "i'm here if you need me.", 'just keeping you company.',
+  'take a break when you can.', 'the city looks good tonight.', 'nothing much. just hanging.', 'listening along.',
+  'all systems normal.', 'steady pace. i like it.', 'stretch your legs at some point.', 'decent day for it.'];
+let chillStyle = 'neutral', tips = [], recent = [];
+function chillLine() {
+  const r = Math.random();
+  if (r < .15 && tips.length) return pick(tips);
+  if (r < .35 && quipPool.length) return poolLine();
+  if (r < .6) return pick(CALM);
+  const all = chillStyle === 'cyberpunk' ? WITTY.concat(WITTY_CP) : WITTY;
+  let l; do l = pick(all); while (recent.includes(l));
+  recent.push(l); if (recent.length > 20) recent.shift();
+  return l;
+}
+function greeting() {                                  // local clock, so it's always the right time and day
+  const d = new Date(), h = d.getHours(), day = d.toLocaleDateString('en-GB', { weekday: 'long' }).toLowerCase(), we = d.getDay() % 6 === 0;
+  if (h < 5) return pick(['still up? respect.', `${day}, ${h} am. bold.`, 'night shift again?']);
+  if (h < 12) return we ? pick([`${day} morning. no alarms.`, 'weekend. take it slow.', `slow ${day} start?`]) : pick([`${day} morning. let's go.`, `morning. ${day} again.`, 'morning. coffee first?']);
+  if (h < 18) return we ? pick([`lazy ${day} afternoon?`, 'weekend afternoon. nice.']) : pick([`${day} afternoon. what's the job?`, 'afternoon. how we doing?']);
+  return we ? pick([`${day} evening. no work, right?`, 'weekend night. systems online.']) : pick([`${day} evening. long day?`, 'evening. systems online.']);
+}
+let songTitle = '', songArtist = '', songNew = false;
+function songLine() { const t = songTitle.length > 26 ? songTitle.slice(0, 25) + '…' : songTitle;
+  return pick([`"${t}"... good pick.`, songArtist ? `oh, ${songArtist.slice(0, 22)}. nice.` : 'oh this one. nice.', 'this one slaps.',
+    'turning this up in my head.', `"${t}" again? fine.`]); }
+
+// ---- Neon Companion link (~/neon-companion): the desktop app streams his mood over localhost (SSE) and the overlay
+// catches clicks where he stands, so he reports his box. While linked he stays on screen even without music.
+const IN_WALL = !window.cc;                            // window.cc exists only in the companion's own page
+let comp = { mood: 'idle', mouth: false, t: -1e9 }, teleportReq = false, everLinked = false;
+if (IN_WALL) try { const es = new EventSource('http://127.0.0.1:8766/events');
+  es.onmessage = e => { const d = JSON.parse(e.data); if (d.teleport) teleportReq = true;
+    if (d.quips) quipPool = d.quips.slice(); if (d.tips) tips = d.tips; if (d.style) chillStyle = d.style; if (d.quip && st !== 'off' && !comp.engaged) quip(d.quip, 6500);
+    if (!everLinked) { everLinked = true; quip(greeting(), 6000); }
+    comp = { mood: d.mood || 'idle', mouth: !!d.mouth, engaged: !!d.engaged, copy: !!d.copy, t: performance.now() }; };
+} catch (e) {}
+if (IN_WALL && window.wallpaperRegisterMediaPropertiesListener) wallpaperRegisterMediaPropertiesListener(p => {   // WE media integration
+  if (p && p.title && p.title !== songTitle) { songTitle = p.title; songArtist = p.artist || ''; songNew = true; } });
+const linked = now => now - comp.t < 4000;
+const MOOD_POSE = { listen: 'phone', think: 'lay', work: 'couch' };
+const wanted = () => linked(performance.now()) && MOOD_POSE[comp.mood] || null;
+const WID = Math.random().toString(36).slice(2);   // this page instance (WE can run a second one, e.g. its preview)
+let boxSent = '', boxSentT = 0;                        // send his box only when it changes (or every 2 s as a keepalive)
+if (IN_WALL) setInterval(() => {
+  const now = performance.now(), b = JSON.stringify({ id: WID, box, W, H, pose: shownPose, flip: cur && cur.flip });   // pose/flip: for the overlay's on-top copy
+  if (!linked(now) || (b === boxSent && now - boxSentT < 2000)) return;
+  boxSent = b; boxSentT = now;
+  fetch('http://127.0.0.1:8766/box', { method: 'POST', body: b }).catch(() => {});
+}, 300);
 
 // ---- scenes: off the EQ he stays in the far half of the floor (horizon .. halfway to the bottom) ----
 const POSES = ['lean', 'phone', 'soda', 'couch', 'lay'];
 const leanSpot = (S, hz) => ({ pose: 'lean', X: W * .2 - 36 * S, feet: hz, S, flip: false });   // tilted elbow/shoulder meets the EQ
 function scene(S, hz, not) {
-  const pick = POSES.filter(p => p !== not), pose = FORCE && !not ? (FORCE === 'stand' ? 'phone' : FORCE) : pick[Math.random() * pick.length | 0];
+  const pick = POSES.filter(p => p !== not), pose = wanted() || (FORCE && !not ? (FORCE === 'stand' ? 'phone' : FORCE) : pick[Math.random() * pick.length | 0]);
   if (pose === 'lean') return leanSpot(S, hz);
   const left = Math.random() < .5, lo = left ? W * .02 : W * .8, hi = left ? W * .2 - SW * S : W * .97 - SW * S;
   return { pose, X: lo + Math.random() * Math.max(0, hi - lo), feet: hz + H * (.015 + .1 * Math.random()), S,
@@ -214,12 +337,15 @@ addEventListener('mousedown', e => { if (box && e.clientX >= box[0] && e.clientX
 
 // ---- state ----
 let st = 'off', cur = null, musicT = 0, quietT = 0, stT = 0, last = 0, bAvg = 0, lastBeat = 0, env = 0;
-let seenGlitch = 0, gEnd = 0, lastW = 0, lastH = 0;
+let seenGlitch = 0, gEnd = 0, lastW = 0, lastH = 0, fKey = '', fLast = null;
+// character life: a wave when you open the chat, asleep after a long quiet spell (companion running)
+const SLEEP_AFTER = 6 * 60e3;
+let waveUntil = 0, lastMood = 'idle', lastAct = 0, sleeping = false, shownPose = null, lastPart = 0;
 function step(now, hz, draw) {
   const dt = Math.min(.1, (now - (last || now)) / 1000); last = now;
   const S0 = Math.max(2, Math.round(H / 450)), live = now - lastAudio < 1500;
   let mx = 0; for (let i = 0; i < 64; i++) mx = Math.max(mx, lvl[i]);
-  const active = DEMO || (live && gate > .6 && mx > .08);
+  const musicOn = DEMO || (live && gate > .6 && mx > .08), active = musicOn || linked(now);
   musicT = active ? musicT + dt : Math.max(0, musicT - dt * 2);      // short gaps between songs don't reset it
   quietT = active ? 0 : quietT + dt;
   if (cur && (W !== lastW || H !== lastH)) {                        // resized: keep him on the same spot of the floor
@@ -229,18 +355,34 @@ function step(now, hz, draw) {
   lastW = W; lastH = H;
   if (st === 'off') {                                               // glitch in
     box = null;
-    if (musicT < NEED) return;
-    cur = FORCE && FORCE !== 'lean' ? scene(S0, hz) : leanSpot(S0, hz);
+    if (musicT < (linked(now) ? .3 : NEED)) return;
+    cur = (FORCE && FORCE !== 'lean') || wanted() ? scene(S0, hz) : leanSpot(S0, hz);
     st = cur.pose === 'lean' ? 'phones' : 'jam'; stT = 0; gEnd = now + 350;
   }
   if (st !== 'blink' && quietT > QUIET) { st = 'blink'; gEnd = now + 350; }   // glitch out
   stT += dt;
   const fresh = typeof glitchUntil !== 'undefined' && glitchUntil !== seenGlitch && now < glitchUntil;
   if (fresh) seenGlitch = glitchUntil;
-  if ((fresh || clicked) && st !== 'blink') {                       // teleport on every full-screen glitch, or a click
-    cur = scene(S0, hz, cur.pose); st = 'jam'; stT = 0; gEnd = (fresh ? glitchUntil : now) + 300;
+  // life: hello wave, sleep / wake
+  if (linked(now) && comp.mood === 'listen' && lastMood === 'idle') waveUntil = now + 1500;
+  lastMood = linked(now) ? comp.mood : 'idle';
+  if (!lastAct || musicOn || comp.engaged || clicked || teleportReq) lastAct = now;
+  const sleepy = linked(now) && now - lastAct > SLEEP_AFTER;
+  if (sleeping && !sleepy) quip(pick(["huh? i'm up.", "wasn't sleeping.", 'five more minutes...']), 3500);
+  sleeping = sleepy;
+  const op = now < waveUntil ? 'wave' : sleeping ? 'sleep' : null;   // shown on the spot, no teleport
+  if (songNew && st === 'jam' && !comp.engaged && !sleeping) {    // linked: Haiku writes a line about the actual song; else a canned one
+    songNew = false;
+    if (linked(now)) fetch('http://127.0.0.1:8766/song', { method: 'POST', body: JSON.stringify({ title: songTitle, artist: songArtist }) }).catch(() => {});
+    else if (Math.random() < .4) quip(songLine(), 5000);
   }
-  clicked = false;
+  const want = wanted(), still = (linked(now) && (comp.engaged || comp.copy)) || !!op;   // frozen while the chat is open or he's dragged/locked on top, and during life poses
+  if (still && want && cur.pose !== want && st !== 'blink') { cur = { ...cur, pose: want }; st = 'jam'; stT = 0; gEnd = now + 300; }
+  else if (!still && (fresh || clicked || teleportReq || (want && cur.pose !== want)) && st !== 'blink') {                       // teleport on every full-screen glitch, or a click
+    cur = scene(S0, hz, cur.pose); st = 'jam'; stT = 0; gEnd = (fresh ? glitchUntil : now) + 300;
+    if (!want && now - lastQuip > 50e3 && Math.random() < .55) quip(chillLine(), 6000);   // now and then a line as he lands
+  }
+  clicked = false; teleportReq = false;
   // beat: low bins jump above their running average; a steady pulse keeps him nodding on bass-light music
   const bass = (lvl[0] + lvl[1] + lvl[2] + lvl[3]) / 4; bAvg += (bass - bAvg) * .05;
   let hit = false;
@@ -249,22 +391,30 @@ function step(now, hz, draw) {
   if (st === 'blink' && now > gEnd) { st = 'off'; musicT = 0; notes = []; box = null; return; }
   const k = st === 'phones' ? Math.min(1, stT / 1.2) : 1;
   if (st === 'phones' && stT > 1.4) { st = 'jam'; stT = 0; }
-  const f = frame({ pose: cur.pose, n: st === 'jam' && env > .5 ? 1 : 0, k, now }), S = cur.S;
+  // rebuild the sprite only when something visible changed (he is on screen all the time while linked)
+  const pose = op || cur.pose; shownPose = pose;
+  const fo = { pose, n: st === 'jam' && env > .5 && !op ? 1 : 0, k, now, mouth: linked(now) && comp.mouth };
+  const tick = pose === 'couch' ? now / 150 | 0 : pose === 'lay' ? now / 40 | 0 : pose === 'soda' ? +(now % 4000 < 900) : pose === 'wave' ? now / 180 | 0 : 0;
+  const key = [fo.pose, fo.n, Math.round(k * 10), fo.mouth, tick].join();
+  const fresh2 = key !== fKey; if (fresh2) { fKey = key; fLast = frame(fo); }
+  const f = fLast, S = cur.S;
   const X = Math.round(cur.X), Y = Math.round(cur.feet - (FOOT + 1) * S);
   const mir = v => cur.flip ? SW - v : v;
-  if (st === 'jam' && hit && Math.random() < .7) note(X + (mir(f.head[0]) + (Math.random() < .5 ? -10 : 7)) * S, Y + (f.head[1] - 10) * S, S, now);
+  if (op === 'sleep' && now - lastPart > 1400) { lastPart = now; note(X + mir(f.head[0] + 4) * S, Y + (f.head[1] - 8) * S, S, now, Z_G, '#9fdcff'); }
+  if (st === 'jam' && hit && musicOn && !op && Math.random() < .7) note(X + (mir(f.head[0]) + (Math.random() < .5 ? -10 : 7)) * S, Y + (f.head[1] - 10) * S, S, now);
 
   notes = notes.filter(o => now - o.born < 2200);
   for (const o of notes) { o.y -= o.s * 18 * dt; o.x += o.vx * dt; }
   if (!draw) return;
   // draw: ground shadow, rim light (offset cyan silhouette), sprite; glitching = red/cyan split, torn rows, flicker
   box = [X, Y, X + SW * S, Y + SH * S];
-  const L = st === 'jam' && cur.pose === 'lean' ? Math.min(9, Math.round(stT * 18)) : 0;   // body tilts into the EQ (art px at the head)
+  if (linked(now) && comp.copy) return;        // the companion is drawing him on top of the apps: don't show two of him
+  const L = st === 'jam' && pose === 'lean' ? Math.min(9, Math.round(stT * 18)) : 0;   // body tilts into the EQ (art px at the head)
   const g = /glitch/.test(Q) || st === 'blink' || now < gEnd || (typeof glitchUntil !== 'undefined' && now < glitchUntil);
   x.save(); x.imageSmoothingEnabled = false;
-  if (!g) { const wide = cur.pose === 'lay' || cur.pose === 'couch'; x.fillStyle = 'rgba(0,0,0,.45)'; x.beginPath();
-    x.ellipse(X + mir(wide ? 22 : 21) * S, Y + (FOOT + 1) * S, (wide ? 16 : 8) * S, 1.5 * S, 0, 0, 7); x.fill(); }
-  for (const [ck, col] of [[tx, '#00F0FF'], [rx, '#FF2E4D']]) {
+  if (!g) { const wide = pose === 'lay' || pose === 'couch' || pose === 'sleep';
+    footShadow(x, X + mir(wide ? 22 : 21) * S, Y + (FOOT + 1) * S, S, wide ? 17 : 11, wide ? 2 : 3); }
+  if (fresh2) for (const [ck, col] of [[tx, '#00F0FF'], [rx, '#FF2E4D']]) {
     ck.clearRect(0, 0, SW, SH); ck.globalCompositeOperation = 'source-over'; ck.drawImage(sc, 0, 0);
     ck.globalCompositeOperation = 'source-in'; ck.fillStyle = col; ck.fillRect(0, 0, SW, SH);
   }
@@ -274,7 +424,7 @@ function step(now, hz, draw) {
     bx + (Math.round(L * (FOOT - y) / FOOT) + (tear ? tear[y] : 0)) * S, Y + y * S, SW * S, S); };   // row shear = lean, + tears
   if (g) { x.globalAlpha = .75; blit(rc, X - 3 * S); blit(tc, X + 3 * S); if (Math.random() < .7) { x.globalAlpha = 1; blit(sc, X); } }
   else { x.globalAlpha = .4; blit(tc, X - S); x.globalAlpha = 1; blit(sc, X); }
-  if (cur.pose === 'couch' && !g && tvCol) {                         // TV light spilling onto him
+  if (pose === 'couch' && !g && tvCol) {                         // TV light spilling onto him
     const gx = X + 37 * S, gy = Y + 29 * S, gr = x.createRadialGradient(gx, gy, 0, gx, gy, 30 * S);
     gr.addColorStop(0, tvCol + '55'); gr.addColorStop(1, tvCol + '00');
     x.globalCompositeOperation = 'lighter'; x.fillStyle = gr; x.fillRect(gx - 30 * S, gy - 30 * S, 60 * S, 60 * S);
@@ -292,6 +442,13 @@ function step(now, hz, draw) {
     o.g.forEach((row, j) => { for (let i = 0; i < 5; i++) if (row[i] === '#') x.fillRect(nx + i * o.s, ny + j * o.s, o.s, o.s); });
   }
   x.globalAlpha = 1;
+  if (quipText && now < quipUntil && !comp.engaged) {               // quip bubble above his head (hidden while the chat bubble is open)
+    x.font = '12px Consolas, monospace'; const tw = x.measureText(quipText).width + 14;
+    const qx = Math.round(Math.max(4, Math.min(W - tw - 4, X + mir(f.head[0]) * S - tw / 2))), qy = Math.round(Y + (f.head[1] - 16) * S - 22);
+    x.globalAlpha = Math.min(1, (quipUntil - now) / 400);
+    x.fillStyle = 'rgba(6,18,46,.85)'; x.fillRect(qx, qy, tw, 20); x.strokeStyle = 'rgba(0,240,255,.6)'; x.strokeRect(qx + .5, qy + .5, tw - 1, 19);
+    x.fillStyle = '#cfefff'; x.fillText(quipText, qx + 7, qy + 14); x.globalAlpha = 1;
+  }
 }
 // ?demo&at=N: fast-forward N seconds at 30 fps first (headless screenshots only render a few frames)
 let simmed = false;
@@ -299,5 +456,5 @@ window.walkman = function (now, hz) {
   if (AT) { if (!simmed) { simmed = true; for (let t = 0; t < AT * 1000; t += 33) step(t, hz, false); } now += AT * 1000; }
   step(now, hz, true);
 };
-window.walkmanFrame = (o) => (frame(o), sc);           // used by the sprite preview page
+window.walkmanFrame = (o) => (sc.info = frame(o), sc);   // used by the companion overlay; .info = { head, hand } (the ball)
 })();

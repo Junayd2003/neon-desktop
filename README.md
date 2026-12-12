@@ -6,6 +6,8 @@ and sounds.
 
 ![Wallpaper still](docs/preview.png)
 
+![The companion's chat box](docs/companion/chat.png)
+
 Everything in this repo (scripts, configs, sprites and notes) was written by Claude Code, Anthropic's AI coding
 assistant. I directed and designed it, for my own enjoyment on my own PC. Third-party tools (Windhawk and
 its mods, Wallpaper Engine, Rainmeter, TranslucentTB) are **not included**. Install those from their
@@ -34,6 +36,7 @@ carries the information; red appears in shadows, edges and glitches.
 | Wallpaper | Wallpaper Engine web wallpaper: EQ that ignores call audio, drifting ASCII easter eggs, glitches | [wallpaper](docs/wallpaper.md) | `wallpaper/` |
 | HUD | Rainmeter clock + CPU/RAM/GPU/network panel | [rainmeter](docs/rainmeter.md) | `rainmeter/` |
 | Sounds | 19 system sounds as one family, level-matched to Windows 11 | [sounds](docs/sounds.md) | `sounds/` |
+| Companion | xxtremegoku: the wallpaper character as a Claude Code desktop assistant (chat box, tabs, Spotify, screen vision, local models) | [companion](docs/companion.md) | `companion/`, `wallpaper/walkman.js` |
 | Lock + startup | Lock/sign-in screen still; everything loads together at sign-in | [startup](docs/startup.md) | `startup/`, `wallpaper/` |
 
 Plus [lessons learned](docs/gotchas.md): the things that broke and why.

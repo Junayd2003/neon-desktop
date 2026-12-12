@@ -1,0 +1,20 @@
+const { contextBridge, ipcRenderer } = require('electron');
+contextBridge.exposeInMainWorld('cc', {
+  ask: p => ipcRenderer.send('ask', p),
+  cancel: () => ipcRenderer.send('cancel'),
+  mouse: over => ipcRenderer.send('mouse', over),
+  menu: () => ipcRenderer.send('menu'),
+  np: () => ipcRenderer.send('np'),
+  tab: (act, id) => ipcRenderer.send('tab', { act, id }),
+  npAct: a => ipcRenderer.send('np-act', a),
+  act: (act, v) => ipcRenderer.send('menu-act', { act, v }),
+  state: st => ipcRenderer.send('state', st),
+  teleport: () => ipcRenderer.send('teleport'),
+  drag: on => ipcRenderer.send('drag', on),
+  lock: () => ipcRenderer.send('lock'),
+  unpin: () => ipcRenderer.send('unpin'),
+  warm: () => ipcRenderer.send('warm'),
+  icon: url => ipcRenderer.send('icon', url),
+  answer: (id, how) => ipcRenderer.send('approve-answer', { id, how }),
+  on: (ch, fn) => ipcRenderer.on(ch, (_, d) => fn(d)),
+});

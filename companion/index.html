@@ -1,0 +1,590 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src http://127.0.0.1:8765; img-src 'self' data: https://i.scdn.co; media-src blob: mediastream:">
+<style>
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; user-select: none;
+    font: 13px/1.45 Consolas, 'Cascadia Mono', monospace; color: #cfefff; }
+  #bubble { position: absolute; right: 24px; bottom: 182px; width: 380px; max-height: 380px; display: none;
+    flex-direction: column; background: rgba(6, 18, 46, .82); backdrop-filter: blur(8px);
+    border: 1px solid rgba(0, 240, 255, .55); box-shadow: 0 0 18px rgba(0, 240, 255, .18); padding: 10px 12px; }
+  #bubble.show { display: flex; }
+  /* hologram power on / off */
+  #holo { position: absolute; inset: 0; pointer-events: none; opacity: 0; z-index: 2;
+    background: repeating-linear-gradient(0deg, rgba(0, 240, 255, .28) 0 1px, transparent 1px 3px), linear-gradient(rgba(0, 240, 255, .18), rgba(0, 240, 255, .05));
+    mix-blend-mode: screen; }
+  #bubble.holo-in { transform-origin: 50% 50%; animation: hIn .42s linear both; }
+  #bubble.holo-in #holo { animation: hScan .42s linear both; }
+  #bubble.holo-out { transform-origin: 50% 50%; animation: hOut .34s linear both; }
+  #bubble.holo-out #holo { animation: hScanOut .34s linear both; }
+  @keyframes hIn {
+    0% { transform: scale(.04, .006); opacity: 1; filter: brightness(4) saturate(0); }
+    14% { transform: scale(1, .006); opacity: 1; filter: brightness(4) saturate(0); }
+    34% { transform: scale(1, 1.04); opacity: .75; filter: brightness(1.9) hue-rotate(-10deg); }
+    44% { opacity: .25; } 52% { opacity: .9; transform: scale(1, 1) translateX(2px); }
+    62% { opacity: .45; transform: translateX(-2px); } 72% { opacity: 1; transform: none; filter: brightness(1.3); }
+    82% { opacity: .8; } 100% { opacity: 1; transform: none; filter: none; } }
+  @keyframes hOut {
+    0% { opacity: 1; transform: none; filter: none; } 18% { opacity: .4; filter: brightness(1.6); }
+    28% { opacity: 1; transform: translateX(2px); } 40% { opacity: .7; transform: scale(1, 1); filter: brightness(2); }
+    62% { transform: scale(1, .006); opacity: 1; filter: brightness(4) saturate(0); }
+    84% { transform: scale(.03, .006); opacity: 1; filter: brightness(4) saturate(0); }
+    100% { transform: scale(0, 0); opacity: 0; } }
+  @keyframes hScan { 0% { opacity: 1; background-position: 0 0; } 70% { opacity: .9; background-position: 0 -24px; } 100% { opacity: 0; background-position: 0 -36px; } }
+  @keyframes hScanOut { 0% { opacity: 0; } 30% { opacity: .9; background-position: 0 0; } 100% { opacity: 1; background-position: 0 24px; } }
+  #mbtn { position: absolute; right: 8px; top: 5px; cursor: pointer; color: #00F0FF; font-size: 15px; padding: 0 5px; opacity: .75; }
+  #mbtn:hover, #mbtn.on { opacity: 1; text-shadow: 0 0 6px #00F0FF; }
+  #menu .it.off { opacity: .3; pointer-events: none; } #menu .cnt { color: #FF2E4D; font-size: 10px; margin-left: 4px; }
+  #lock { position: absolute; right: 34px; top: 8px; cursor: pointer; color: #00F0FF; opacity: .35; padding: 0 3px; }
+  #lock:hover { opacity: .8; } #lock.on { opacity: 1; color: #FF2E4D; filter: drop-shadow(0 0 3px #FF2E4D); }
+  #mdl { position: absolute; right: 56px; top: 10px; font-size: 11px; letter-spacing: .1em; color: #00F0FF; opacity: .6; }
+  #him { position: absolute; display: none; image-rendering: pixelated; pointer-events: none; }
+  #bubble::after { content: ''; position: absolute; right: var(--tail, 70px); bottom: -9px; width: 14px; height: 14px;
+    background: rgba(6, 18, 46, .82); border-right: 1px solid rgba(0, 240, 255, .55);
+    border-bottom: 1px solid rgba(0, 240, 255, .55); transform: rotate(45deg); }
+  #bubble.below::after { bottom: auto; top: -9px; transform: rotate(225deg); }
+  /* netrunner chip: dim when idle; spins + pulses while any model is working (survives closing/reopening the chat) */
+  body.shot #bubble, body.shot #him, body.shot #menu { visibility: hidden; }   /* screenshot in progress */
+  #run { position: absolute; left: 9px; top: 7px; line-height: 0; cursor: pointer; z-index: 3; }   /* also the close button */
+  #run:hover .ring, #run:hover .core { stroke: #FF2E4D; fill: #FF2E4D; opacity: 1; } #run:hover svg { filter: drop-shadow(0 0 3px #FF2E4D) drop-shadow(0 0 6px rgba(255, 46, 77, .6)); }
+  #run:hover .ring { fill: none; }
+  #run .ring { stroke: #00F0FF; opacity: .25; transform-origin: 7px 7px; } #run .core { fill: #00F0FF; opacity: .3; }
+  #run.on .ring { opacity: .9; animation: runSpin 1.6s steps(12) infinite; }
+  #run.on .core { animation: runPulse .9s steps(3) infinite; }
+  @keyframes runSpin { to { transform: rotate(360deg); } }
+  @keyframes runPulse { 0% { fill: #00F0FF; opacity: 1; } 50% { fill: #FF2E4D; opacity: .7; } 100% { fill: #00F0FF; opacity: 1; } }
+  #tag { padding-left: 17px; color: #FF2E4D; font-size: 11px; letter-spacing: .12em; margin-bottom: 4px; }
+  /* chat tabs */
+  #tabs { display: flex; flex-shrink: 0; gap: 3px; margin: 0 0 6px; overflow-x: auto; scrollbar-width: none; }   /* fixed size: never squeezed by a long chat */
+  #tabs::-webkit-scrollbar { display: none; }
+  .tb { flex-shrink: 0; display: flex; align-items: center; gap: 5px; max-width: 110px; padding: 1px 7px; font-size: 10px; letter-spacing: .05em; cursor: pointer;
+    color: #7fbfd0; border: 1px solid rgba(0, 240, 255, .22); border-bottom-color: transparent; white-space: nowrap; }
+  .tb span { overflow: hidden; text-overflow: ellipsis; } .tb:hover { color: #fff; border-color: rgba(0, 240, 255, .5); }
+  .tb.on { color: #fff; border-color: #00F0FF; background: rgba(0, 240, 255, .12); box-shadow: inset 0 -2px 0 #00F0FF; }
+  .tb .x { opacity: .5; } .tb .x:hover { opacity: 1; color: #FF2E4D; }
+  .tb.new { animation: tbIn .25s steps(4); } @keyframes tbIn { from { opacity: 0; transform: translateY(-4px); } }
+  #tabs .add { cursor: pointer; color: #00F0FF; opacity: .6; padding: 0 5px; font-size: 13px; line-height: 1.1; } #tabs .add:hover { opacity: 1; }
+  #say { overflow-y: auto; user-select: text; min-height: 1.4em; flex: 1 1 auto; padding-right: 4px; }
+  #say > div { white-space: pre-wrap; margin-bottom: 8px; }
+  #say > .sys { color: #00F0FF; opacity: .55; font-size: 10px; letter-spacing: .12em; text-align: center; margin: 5px 0; }
+  #say > .me { color: #7fe9ff; opacity: .85; } #say > .me::before { content: '> '; color: #FF2E4D; }
+  #say::-webkit-scrollbar { width: 4px; } #say::-webkit-scrollbar-thumb { background: rgba(0, 240, 255, .4); }
+  #hud { flex-shrink: 0; min-height: 1.3em; color: #00F0FF; font-size: 11px; opacity: .8; margin-top: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #hud:empty { display: none; }
+  #ask { flex-shrink: 0; display: none; margin-top: 8px; border-top: 1px solid rgba(255, 46, 77, .45); padding-top: 6px; }
+  #ask.show { display: block; }
+  #askq { color: #ffd2d8; word-break: break-all; max-height: 90px; overflow-y: auto; }
+  #ask button { margin: 6px 6px 0 0; background: rgba(0, 0, 0, .35); color: #cfefff; border: 1px solid rgba(0, 240, 255, .45);
+    font: inherit; padding: 3px 10px; cursor: pointer; }
+  #ask button:hover { background: rgba(0, 240, 255, .15); border-color: #00F0FF; }
+  #ask button.no { border-color: rgba(255, 46, 77, .6); }
+  #in { margin-top: 8px; width: 100%; box-sizing: border-box; background: rgba(0, 0, 0, .35); color: #fff;
+    border: 1px solid rgba(0, 240, 255, .35); padding: 6px 8px; font: inherit; outline: none; display: none; }
+  #in:focus { border-color: #00F0FF; }
+  /* right-click menu: navy glass, cut corner, cyan/red neon */
+  #menu { position: absolute; z-index: 10; width: 214px; display: none; padding: 8px 0 6px; background: rgba(6, 18, 46, .9); backdrop-filter: blur(10px);
+    border: 1px solid rgba(0, 240, 255, .6); box-shadow: 0 0 22px rgba(0, 240, 255, .22), inset 0 0 18px rgba(0, 240, 255, .06);
+    clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 14px 100%, 0 calc(100% - 14px));
+    background-image: repeating-linear-gradient(0deg, rgba(0, 240, 255, .035) 0 1px, transparent 1px 3px); }
+  #menu.show { display: block; animation: mIn .16s steps(4); }
+  @keyframes mIn { 0% { opacity: 0; transform: translateX(-6px) skewX(-8deg); } 50% { opacity: .6; transform: translateX(3px); } }
+  #menu .hd { color: #FF2E4D; font-size: 10px; letter-spacing: .18em; padding: 0 12px 6px; border-bottom: 1px solid rgba(255, 46, 77, .35); margin-bottom: 4px; }
+  #menu .it { padding: 5px 12px; cursor: pointer; color: #cfefff; display: flex; gap: 8px; align-items: center; }
+  #menu .it::before { content: '▸'; color: rgba(0, 240, 255, .35); }
+  #menu .it:hover { background: linear-gradient(90deg, rgba(0, 240, 255, .2), transparent); color: #fff; text-shadow: 0 0 6px #00F0FF; }
+  #menu .it:hover::before { color: #00F0FF; }
+  #menu .it.hit { background: rgba(0, 240, 255, .45); color: #fff; text-shadow: 0 0 8px #00F0FF; transition: none; }
+  #menu .it.quit { color: #ff8a9b; } #menu .it.quit::before { content: '✕'; color: #FF2E4D; }
+  #menu .it.quit:hover { background: linear-gradient(90deg, rgba(255, 46, 77, .25), transparent); text-shadow: 0 0 6px #FF2E4D; }
+  #menu .sec { color: #00F0FF; opacity: .55; font-size: 10px; letter-spacing: .16em; padding: 7px 12px 3px; }
+  #menu .seg { display: flex; gap: 4px; padding: 0 12px 4px; }
+  #menu .seg span { flex: 1; text-align: center; font-size: 11px; padding: 3px 0; cursor: pointer; border: 1px solid rgba(0, 240, 255, .3); color: #8fbfcf; }
+  #menu .seg span:hover { border-color: #00F0FF; color: #fff; }
+  #menu .seg span.on { background: rgba(0, 240, 255, .22); border-color: #00F0FF; color: #fff; box-shadow: 0 0 8px rgba(0, 240, 255, .4); }
+  #menu .acct { display: flex; align-items: center; gap: 6px; padding: 5px 12px 2px; font-size: 11px; color: #8fbfcf; white-space: nowrap; overflow: hidden; }
+  #menu .acct .ok { color: #1ED760; text-shadow: 0 0 5px #1ED760; } #menu .acct .no { color: #FF2E4D; }
+  #menu .abtn { margin-left: auto; cursor: pointer; border: 1px solid rgba(0, 240, 255, .5); color: #00F0FF; padding: 1px 6px; font-size: 10px; letter-spacing: .08em; }
+  #menu .abtn:hover { background: rgba(0, 240, 255, .2); color: #fff; }
+  #menu .keyf { display: none; padding: 4px 12px; } #menu .keyf.on { display: block; }
+  #menu .keyf input { width: 100%; box-sizing: border-box; background: rgba(0, 0, 0, .4); color: #fff; border: 1px solid #00F0FF; font: inherit; font-size: 11px; padding: 3px 6px; outline: none; }
+  #menu .sep { height: 1px; margin: 5px 12px; background: linear-gradient(90deg, rgba(0, 240, 255, .5), transparent); }
+  #menu .chk::before { content: '☐'; } #menu .chk.on::before { content: '☑'; color: #00F0FF; }
+  /* typing: glowing cyan block cursor, the newest letters arrive bright and settle */
+  .tcur { display: inline-block; width: .55em; height: 1.05em; margin-left: 1px; vertical-align: -2px; background: #00F0FF;
+    box-shadow: 0 0 8px #00F0FF, 0 0 2px #fff; }
+  .tcur.idle { animation: b .9s steps(1) infinite, curOut 1.8s forwards; }
+  @keyframes curOut { 0%, 70% { opacity: 1; } 100% { opacity: 0; width: 0; } }
+  .fresh { color: #fff; text-shadow: 0 0 6px #00F0FF, 0 0 12px rgba(0, 240, 255, .6); }
+  .fresh i { font-style: normal; color: #00F0FF; }
+  .dots i { font-style: normal; display: inline-block; color: #00F0FF; animation: dot 1.1s ease-in-out infinite; margin-left: 2px; }
+  .dots i:nth-child(2) { animation-delay: .15s; } .dots i:nth-child(3) { animation-delay: .3s; }
+  @keyframes dot { 0%, 60%, 100% { transform: translateY(0); opacity: .4; } 30% { transform: translateY(-4px); opacity: 1; text-shadow: 0 0 6px #00F0FF; } }
+  #in { caret-color: #00F0FF; } #in:focus { box-shadow: 0 0 10px rgba(0, 240, 255, .25), inset 0 0 8px rgba(0, 240, 255, .08); }
+  /* Spotify now-playing strip */
+  #np { display: none; align-items: center; gap: 8px; margin: 0 0 7px; padding: 4px 6px; border: 1px solid rgba(30, 215, 96, .35);
+    background: linear-gradient(90deg, rgba(30, 215, 96, .08), transparent); }
+  #np.on { display: flex; }
+  #npart { width: 28px; height: 28px; image-rendering: pixelated; border: 1px solid rgba(0, 240, 255, .4); }
+  #npm { flex: 1; min-width: 0; }
+  #npt { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #dfffe9; }
+  #npbar { height: 2px; margin-top: 4px; background: rgba(30, 215, 96, .15); } #npbar i { display: block; height: 100%; width: 0; background: #1ED760; box-shadow: 0 0 5px #1ED760; }
+  .npb { cursor: pointer; color: #1ED760; font-size: 13px; opacity: .75; padding: 0 2px; } .npb:hover { opacity: 1; text-shadow: 0 0 6px #1ED760; }
+  /* 5-hour usage gauge */
+  #gauge { display: none; align-items: center; gap: 7px; font-size: 10px; letter-spacing: .1em; color: #7fbfd0; margin: 0 0 6px; }
+  #gauge.on { display: flex; }
+  #gbar { flex: 1; height: 5px; background: rgba(0, 240, 255, .1); border: 1px solid rgba(0, 240, 255, .3); position: relative; overflow: hidden; }
+  #gfill { position: absolute; inset: 0 auto 0 0; background: repeating-linear-gradient(90deg, var(--gc) 0 4px, transparent 4px 5px);
+    box-shadow: 0 0 6px var(--gc); transition: width .6s; }
+  #gfill::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .5), transparent);
+    animation: sweep 2.8s linear infinite; }
+  @keyframes sweep { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+  #say.wiping > div { animation: wipe .26s ease-in forwards; }
+  @keyframes wipe { to { opacity: 0; transform: translateY(-8px); filter: blur(2px); } }
+  #bubble.swept::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 1px; background: #00F0FF;
+    box-shadow: 0 0 8px #00F0FF, 0 0 2px #fff; pointer-events: none; animation: sweep2 .55s ease-in-out forwards; }
+  @keyframes sweep2 { 0% { top: 0; opacity: 0; } 15% { opacity: .9; } 85% { opacity: .9; } 100% { top: 100%; opacity: 0; } }
+  #tag.flick { animation: flick .5s steps(5); } @keyframes flick { 20%, 60% { opacity: .2; } 40%, 80% { opacity: 1; text-shadow: 0 0 6px #FF2E4D; } }
+  .caret { animation: b 1s steps(1) infinite; } @keyframes b { 50% { opacity: 0; } }
+</style></head>
+<body>
+<canvas id="him"></canvas><div id="menu"></div><div id="bubble"><div id="holo"></div><div id="run" title="close chat"><svg width="14" height="14" viewBox="0 0 14 14"><g class="ring" fill="none" stroke-width="1.3"><path d="M7 .8 12.4 3.9" /><path d="M12.4 6.1v4" /><path d="M7 13.2 1.6 10.1" /><path d="M1.6 7.9v-4" /></g><path class="core" d="M7 4.2 9.4 5.6v2.8L7 9.8 4.6 8.4V5.6z"/></svg></div><div id="tag">//SYS::ONLINE</div><div id="mdl"></div><div id="lock" title="lock him here, on top of everything"><svg width="11" height="12" viewBox="0 0 11 12"><path d="M2.5 5.5V3.5a3 3 0 0 1 6 0V5.5" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="1" y="5.5" width="9" height="6" fill="currentColor"/></svg></div><div id="mbtn" title="settings">☰</div><div id="gauge" title="Claude 5-hour usage window (shared by all models)"><span>5H</span><div id="gbar"><div id="gfill"></div></div><span id="gtxt"></span></div><div id="np"><img id="npart" alt=""><div id="npm"><div id="npt"></div><div id="npbar"><i></i></div></div><span class="npb" data-a="prev">⏮</span><span class="npb" id="npp" data-a="toggle">▶</span><span class="npb" data-a="next">⏭</span></div><div id="tabs"></div><div id="say"></div><div id="hud"></div><div id="ask"><div id="askq"></div><button data-how="allow">[Y] Allow</button><button data-how="always">[A] Always</button><button data-how="deny" class="no">[N] Deny</button></div><input id="in" placeholder="> ask me anything"></div>
+<script src="walkman.js"></script>
+<script>
+addEventListener('error', e => console.log('[page error]', e.message, 'line', e.lineno));
+const bubble = document.getElementById('bubble'), say = document.getElementById('say'), hud = document.getElementById('hud'),
+  tag = document.getElementById('tag'), inp = document.getElementById('in');
+
+// mood goes to the wallpaper character, who acts it out: listen = holds a headphone, think = ball toss, work = couch gaming
+let mood = 'idle', busy = false, hideAt = 0, hovering = false, lastAct = 0;
+// activity = using the chat box only (keys reach this window only while the chat has focus; the rest of the PC doesn't count)
+for (const ev of ['keydown', 'wheel', 'mousedown']) addEventListener(ev, e => { if (ev === 'keydown' || bubble.contains(e.target)) lastAct = performance.now(); });
+function setMood(m) { if (m === mood) return; mood = m; report(true); }
+
+// typewriter
+// chat log: your prompts (.me) and his answers; the newest answer types out. Scroll up to read back.
+let target = '', shown = 0, cur = null, placeholder = false;
+const atBottom = () => say.scrollHeight - say.scrollTop - say.clientHeight < 24;
+function line(cls, text) { const d = document.createElement('div'); d.className = cls; d.textContent = text; say.appendChild(d); return d; }
+function speak(t) {
+  if (!cur || !placeholder) cur = line('him', '');   // a new block, unless replacing the '...' placeholder
+  placeholder = t === '...'; target = t.replace(/\*\*|__|`/g, ''); shown = 0; nextT = 0; showBubble();
+  if (placeholder) { cur.innerHTML = '<span class="tcur"></span><span class="dots"><i>.</i><i>.</i><i>.</i></span>'; shown = target.length; }
+}
+
+let outT = 0;
+// in / out: a hologram powering on / off (CSS .holo-in / .holo-out + the #holo scanline layer)
+let fxRun = 0;
+function boxFx(dir, done) {
+  const run = ++fxRun;
+  bubble.classList.remove('holo-in', 'holo-out'); void bubble.offsetWidth;
+  bubble.classList.add('holo-' + dir);
+  setTimeout(() => { if (run !== fxRun) return; bubble.classList.remove('holo-' + dir); done && done(); }, dir === 'in' ? 420 : 340);
+}
+function showBubble() {
+  lastAct = performance.now(); clearTimeout(outT); hideAt = 0;
+  const fresh = !bubble.classList.contains('show') || bubble.classList.contains('out');
+  bubble.classList.remove('out'); if (!bubble.classList.contains('show')) cc.np(); bubble.classList.add('show');
+  if (fresh) { boxFx('in'); cc.warm(); }
+}
+function hideBubble() {                          // play the glitch-out, then really hide
+  if (locked) return;                               // locked: the chat box stays on screen until unlocked
+  closeMenu(); inp.style.display = 'none'; if (!busy) setMood('idle');
+  if (!bubble.classList.contains('show') || bubble.classList.contains('out')) return;
+  bubble.classList.add('out'); boxFx('out', () => { if (bubble.classList.contains('out')) bubble.classList.remove('show', 'out'); });
+}
+const GREET = {"neutral": {"m": ["Morning! What can I help with?", "Good morning. What are we working on?", "Morning. What's first today?", "Hey, early start. What do you need?", "Morning! Coffee first, or straight to it?", "Good morning. What's on the list?", "Up and running. What's the plan?", "Morning. Ready when you are.", "Fresh start. What are we tackling?", "Morning! Anything I can take off your plate?"],
+    "a": ["Hi! What can I help with?", "Afternoon. What do you need?", "Hey. What are we doing?", "Good afternoon. What's up?", "Afternoon! How's the day going?", "Hey there. Need a hand with something?", "What's next on the list?", "Back again. What can I do?", "Afternoon. Ask away.", "Hey! What are we working on?"],
+    "e": ["Evening! What can I do for you?", "Hey, what can I help with tonight?", "Evening. Winding down or just getting started?", "Good evening. What's up?", "Hey. What's the plan for tonight?", "Evening! Making something tonight?", "Evening. What do you need?", "Hey there. How was the day?", "Evening. I'm all ears.", "Night shift starts now. What's up?"],
+    "n": ["Still up? What do you need?", "Late one. What's up?", "Burning the midnight oil? What can I do?", "Hey, night owl. What's going on?", "Can't sleep, or on a roll?", "Late session. What are we doing?", "Quiet hours. What do you need?", "Still at it? Let's go.", "It's late, but I'm here. What's up?", "Midnight mode. Ask away."],
+    "w": ["Weekend! What are we getting into?", "Happy weekend. Work or play?", "No alarms today. What's the plan?", "Weekend mode. What can I do?", "Lazy weekend or big plans?", "It's the weekend. Making beats today?"],
+    "any": ["Hey! What's up?", "Hi there. What can I do?", "Ready when you are.", "What can I help with?", "Talk to me.", "Hey. What do you need?", "I'm here. What's on your mind?", "Go ahead, I'm listening."]},
+  "cyberpunk": {"m": ["Mornin'. What's the gig?", "Early start, huh. Whatcha need?", "Coffee's synth, but I'm up. Talk to me.", "Mornin'. City's still yawnin'. What's the play?", "Rise and grind. What're we runnin'?", "Sun's up over Watson. What do ya need?", "Mornin', samurai. Got a job for me?", "Early bird gets the eddies. What's up?", "Mornin'. Systems green. Lay it on me.", "Up already? Preem. What's the gig?"],
+    "a": ["Yo choom. Got a job for me?", "Afternoon. What're we runnin'?", "¿Qué pasa, mano? Spill it.", "Afternoon. Streets are buzzin'. Whatcha need?", "Hey. What's the play?", "Midday run, huh? Talk to me.", "Afternoon, samurai. What's the gig?", "Back on the grid. What do ya need?", "Yo. Fixer's line is open. What's up?", "Afternoon, choomba. Lay it on me."],
+    "e": ["Evenin'. Night City's wakin' up. What's the play?", "Sun's down, neon's on. What do ya need?", "Gig time. Lay it on me, samurai.", "Evenin'. Neon's buzzin'. What're we runnin'?", "Night's young. What's the gig?", "Evenin', mano. What's on the menu?", "Lights are on in the city. Talk to me.", "Evenin'. Afterlife's fillin' up. What do ya need?", "Prime time, choom. What's up?", "Evenin'ba. Got somethin' for me?"],
+    "n": ["Still jacked in? What's up?", "Late shift, huh. Talk to me.", "City never sleeps. Neither do you, apparently. What's the gig?", "Netrunner hours. Whatcha need?", "Midnight run? I'm in. What's the play?", "Late one, choom. Lay it on me.", "Witchin' hour in Night City. What's up?", "Can't sleep? Me neither. What's the gig?", "Graveyard shift, samurai. Talk to me.", "Still up? Let's make it count."],
+    "w": ["Weekend. No corpo bosses today. What's the play?", "Weekend run. Work or play, mano?", "No gigs on the board. Wanna make one?", "Weekend in Night City. What're we gettin' into?", "Day off, choom? Let's make it preem.", "Weekend mode. Beats or BDs?"],
+    "any": ["Talk to me.", "What's the gig?", "Yo. Whatcha need?", "Line's open. Spill it.", "Ready to run, samurai.", "Hey, choomba. What's up?", "Jacked in and listenin'.", "¿Qué onda, mano? What do ya need?"]}};
+function greet() {
+  const h = new Date().getHours(), t = h < 5 ? 'n' : h < 12 ? 'm' : h < 18 ? 'a' : h < 23 ? 'e' : 'n';
+  const g = GREET[cfg.style] || GREET.neutral, d = new Date().getDay(), r = Math.random();
+  const set = (d === 0 || d === 6) && r < .35 ? g.w : r < .25 ? g.any : g[t];   // weekend lines on Sat/Sun, plus some that fit any time
+  let line; do line = set[Math.random() * set.length | 0]; while (line === greet.last && set.length > 1);   // never the same twice in a row
+  return greet.last = line;
+}
+// feature tips live in the chat box only: now and then one shows in the hint line when the chat opens
+const TIPS = ['tip: hold Right Alt and just talk', `tip: ask "what's on my screen?"`, 'tip: "skip this song" / "pause the music"',
+  'tip: "anything new in my inbox?"', 'tip: "switch to opus" for harder questions', 'tip: Ctrl+T new tab · Ctrl+W close',
+  'tip: ☰ for provider, model and talking style', 'tip: I can run commands for you', 'tip: Esc stops me and closes the chat'];
+function openInput() {
+  if (!bubble.classList.contains('show') && !hud.textContent && !busy && Math.random() < .35) hud.textContent = TIPS[Math.random() * TIPS.length | 0];
+  if (!tab().greeted && !busy) { tab().greeted = true; cur = null; placeholder = false; speak(tab().greetLine = greet()); }   // hello once per conversation (remembered so the model knows what it said)
+  showBubble(); inp.style.display = 'block'; inp.focus();
+  if (!busy) { setMood('listen'); if (!target) { tag.textContent = '//LISTENING'; } }
+}
+
+let cfg = { speakAll: false }, voiceTurn = false;   // shortcut: one Kokoro voice (am_michael) until the user's own voice model exists
+cc.on('settings', s => { cfg = s; gauge(s.usage); document.getElementById('mdl').textContent = ({ claude: (s.model || 'haiku'), chatgpt: 'chatgpt', gemini: 'gemini', local: 'local' }[s.provider || 'claude']).toUpperCase() + ' · ' + (s.style || 'neutral').toUpperCase(); });
+// screen vision: the menu / hotkey grabs the screen; the next question carries the screenshot's path for him to read
+let shot = null;
+// model / provider changed (menu, "switch to ...", or Claude's set_model): a small line in the chat says so
+let lastModel = null;
+cc.on('settings', s => {
+  const p = s.provider || 'claude', mk = p === 'claude' ? 'CLAUDE ' + (s.model || 'haiku').toUpperCase() : p.toUpperCase() + ((s.pmodel || {})[p] ? ' · ' + s.pmodel[p].toUpperCase() : '');
+  if (lastModel && mk !== lastModel) { line('sys', '⟳ switched to ' + mk); say.scrollTop = 1e9; }
+  lastModel = mk;
+});
+const dropAttachment = () => { if (shot) { shot = null; hud.textContent = ''; } };   // attachments belong to one chat: never carried into another
+cc.on('shot', f => { shot = f; openInput(); hud.textContent = '▣ screenshot attached: ask about it'; });
+// ---- chat tabs: Ctrl+T new, Ctrl+W close (only reach here while the chat window has focus), click to switch
+const tabsEl = document.getElementById('tabs'); let tabSeq = 1, tabList = [{ id: 1, title: 'new chat', html: '', greeted: false }], tabOn = 1;
+const tab = () => tabList.find(t => t.id === tabOn);
+function renderTabs(fresh) {
+  tabsEl.innerHTML = tabList.map(t => `<div class="tb ${t.id === tabOn ? 'on' : ''} ${t.id === fresh ? 'new' : ''}" data-id="${t.id}"><span>${esc(t.title)}</span><b class="x" data-x="${t.id}">×</b></div>`).join('') + '<div class="add" title="new chat (Ctrl+T)">+</div>';
+}
+function leaveTab() { tab().html = say.innerHTML; cur = null; target = ''; placeholder = false; dropAttachment(); }
+function newTab() {
+  if (busy) return;
+  leaveTab(); const id = ++tabSeq; tabList.push({ id, title: 'new chat', html: '', greeted: false }); tabOn = id;
+  cc.tab('new', id); say.textContent = ''; hud.textContent = ''; tag.textContent = '//NEW SESSION'; renderTabs(id); openInput();
+}
+function switchTab(id) {
+  if (busy || id === tabOn) return;
+  leaveTab(); tabOn = id; cc.tab('switch', id); say.innerHTML = tab().html; say.scrollTop = 1e9; renderTabs(); openInput();
+}
+function closeTab(id) {
+  if (busy && id === tabOn) return;
+  if (tabList.length === 1) return hideBubble();         // last tab: close the chat box (the conversation stays)
+  const i = tabList.findIndex(t => t.id === id);
+  if (id === tabOn) switchTab((tabList[i + 1] || tabList[i - 1]).id);
+  tabList.splice(tabList.findIndex(t => t.id === id), 1); cc.tab('close', id); renderTabs();
+}
+tabsEl.addEventListener('click', e => {
+  console.log('[tab] click', e.target.className || e.target.tagName, 'busy=' + busy, 'tabs=' + tabList.length);
+  if (e.target.dataset.x) return closeTab(+e.target.dataset.x);
+  if (e.target.closest('.add')) return newTab();
+  const t = e.target.closest('.tb'); if (t) switchTab(+t.dataset.id);
+});
+tabsEl.addEventListener('auxclick', e => { const t = e.target.closest('.tb'); if (e.button === 1 && t) closeTab(+t.dataset.id); });   // middle-click closes
+addEventListener('keydown', e => {
+  if (!e.ctrlKey || !bubble.classList.contains('show')) return;
+  if (e.key.toLowerCase() === 't') { e.preventDefault(); newTab(); }
+  if (e.key.toLowerCase() === 'w') { e.preventDefault(); closeTab(tabOn); }
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {          // Ctrl+<- / -> : previous / next tab (wraps around)
+    e.preventDefault(); const i = tabList.findIndex(t => t.id === tabOn), n = tabList.length;
+    if (n > 1) switchTab(tabList[(i + (e.key === 'ArrowRight' ? 1 : -1) + n) % n].id);
+  }
+});
+setTimeout(renderTabs);                          // after the rest of the script has loaded (esc is defined further down)
+
+const runEl = document.getElementById('run');
+runEl.addEventListener('click', () => hideBubble());   // the chip doubles as the close button (the conversation stays)
+setInterval(() => runEl.classList.toggle('on', !!busy), 150);   // follows the real working state
+
+function ask(q, viaVoice) {
+  stopSpeech(); voiceTurn = viaVoice; inp.value = ''; inp.style.display = 'none';
+  busy = true; setMood('think'); tag.textContent = '//PROCESSING'; hud.textContent = viaVoice ? '◂ voice' : '';
+  if (tab().title === 'new chat') { tab().title = q.slice(0, 18); renderTabs(); }
+  line('me', q + (shot ? '  [screen]' : '')); cur = null; speak('...'); say.scrollTop = 1e9;
+  // the greeting is shown by this page, not the model: hand it over with the first message so a reply like "yeah, mixing" makes sense
+  const g = tab().greetLine; tab().greetLine = null;
+  const pre = g ? `(You opened this chat by saying: "${g}". My message is a reply to that.)
+` : '';
+  cc.ask(pre + (shot ? q + ' (I attached a screenshot of my screen at ' + shot + ' - read that image to see what I am looking at.)' : q));
+  shot = null;
+}
+inp.addEventListener('keydown', e => { if (e.key === 'Enter' && inp.value.trim() && !busy) ask(inp.value.trim(), false); });
+addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  stopSpeech();
+  if (busy) cc.cancel();                       // one press: stop whatever he's doing and close
+  hideBubble();
+});
+
+// ---- voice: push-to-talk -> local Whisper; replies -> local Kokoro, through a light radio filter ----
+const VS = 'http://127.0.0.1:8765';
+let rec = null, chunks = [], micStream = null;
+async function startRec() {
+  if (rec || busy) { if (busy) hud.textContent = 'busy — Esc to cancel first'; return; }
+  stopSpeech(); showBubble(); setMood('listen'); tag.textContent = '//LISTENING ●'; if (!busy) hud.textContent = '';   // keep a running tool's line visible
+  try { micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
+  catch (e) { hud.textContent = '⚠ no microphone: ' + e.message; setMood('idle'); return; }
+  chunks = []; rec = new MediaRecorder(micStream, { mimeType: 'audio/webm;codecs=opus' });
+  rec.ondataavailable = e => chunks.push(e.data);
+  rec.onstop = async () => {
+    micStream.getTracks().forEach(t => t.stop()); rec = null;   // mic released between presses
+    tag.textContent = '//TRANSCRIBING';
+    try {
+      const r = await fetch(VS + '/stt', { method: 'POST', body: new Blob(chunks, { type: 'audio/webm' }) });
+      if (!r.ok) throw new Error(await r.text());
+      const { text } = await r.json();
+      if (text) ask(text, true); else { tag.textContent = '//SYS::ONLINE'; hud.textContent = "didn't catch that"; setMood('idle'); }
+    } catch (e) { tag.textContent = '//SYS::ONLINE'; hud.textContent = '⚠ voice server not ready (' + e.message + ')'; setMood('idle'); }
+  };
+  rec.start();
+}
+function stopRec() { if (rec && rec.state === 'recording') rec.stop(); }
+cc.on('ptt', down => down ? startRec() : stopRec());
+
+const ac = new AudioContext(), an = ac.createAnalyser(); an.fftSize = 512;
+const hp = new BiquadFilterNode(ac, { type: 'highpass', frequency: 160 }), lp = new BiquadFilterNode(ac, { type: 'lowpass', frequency: 7500 }),
+  pk = new BiquadFilterNode(ac, { type: 'peaking', frequency: 2600, gain: 3 });
+hp.connect(pk).connect(lp).connect(an).connect(ac.destination);
+let queue = [], playing = null, gen = 0, mouthLvl = 0;
+function sayAloud(text) {
+  const g = gen;
+  for (const sent of text.replace(/\s+/g, ' ').match(/[^.!?]+[.!?]*/g) || []) {
+    if (!sent.trim()) continue;
+    queue.push(fetch(VS + '/tts', { method: 'POST', body: JSON.stringify({ text: sent.trim(), voice: 'am_michael' }) })
+      .then(r => r.ok ? r.arrayBuffer() : null).then(b => b && ac.decodeAudioData(b)).catch(() => null));
+  }
+  if (!playing) playNext(g);
+}
+async function playNext(g) {
+  if (g !== gen) return;
+  const p = queue.shift(); if (!p) { playing = null; if (!busy && mood === 'talk') setMood('idle'); return; }
+  const buf = await p; if (g !== gen) return;
+  if (!buf) return playNext(g);
+  await ac.resume(); setMood('talk');
+  playing = new AudioBufferSourceNode(ac, { buffer: buf }); playing.connect(hp);
+  playing.onended = () => playNext(g); playing.start();
+}
+function stopSpeech() { gen++; queue = []; if (playing) { playing.onended = null; try { playing.stop(); } catch {} playing = null; } }
+const td = new Uint8Array(512);
+function mouthOpen() {
+  if (!playing) return false;
+  an.getByteTimeDomainData(td); let e = 0; for (const v of td) e += (v - 128) ** 2;
+  mouthLvl = Math.sqrt(e / td.length) / 128; return mouthLvl > .05;
+}
+let lastMouth = false;
+// engaged = the chat bubble is open (or he's still working/speaking): the wallpaper keeps him in place (except while thinking)
+let lastEng = false, lastCopy = false;
+function report(force) {
+  const mouth = mouthOpen(), engaged = busy || !!playing || queue.length > 0 || bubble.classList.contains('show');
+  if (force || mouth !== lastMouth || engaged !== lastEng || copyOn !== lastCopy) {   // copy: the wallpaper hides him while the on-top copy shows
+    lastMouth = mouth; lastEng = engaged; lastCopy = copyOn; cc.state({ mood, mouth, engaged, copy: copyOn }); }
+}
+
+cc.on('open', openInput);
+cc.on('hotkey', k => inp.placeholder = '> ask me anything' + (k ? '   [' + k.replace('Control', 'Ctrl') + ']' : ''));
+// new conversation: old lines slide up and dissolve, a thin cyan scan line sweeps down, the tag flickers
+cc.on('reset', () => {
+  tab().greeted = false; tab().title = 'new chat'; renderTabs(); dropAttachment(); target = ''; cur = null; hud.textContent = ''; busy = false; setMood('idle');
+  say.classList.add('wiping'); bubble.classList.remove('swept'); void bubble.offsetWidth; bubble.classList.add('swept');
+  setTimeout(() => { say.textContent = ''; say.classList.remove('wiping'); openInput(); }, 300);   // then: greeting + cursor in the box
+  tag.textContent = '//NEW SESSION'; tag.classList.remove('flick'); void tag.offsetWidth; tag.classList.add('flick');
+});
+// ---- permission prompts (same calls the terminal would ask about), one at a time ----
+const askBox = document.getElementById('ask'), askq = document.getElementById('askq');
+let asks = [];
+function showAsk() {
+  const a = asks[0]; askBox.classList.toggle('show', !!a); if (!a) return;
+  showBubble(); tag.textContent = '//AUTHORIZE?';
+  const i = a.input || {}, d = i.command || i.file_path || i.url || i.query || i.pattern || JSON.stringify(i);
+  askq.textContent = a.tool.replace(/^mcp__/, '') + ': ' + String(d).slice(0, 300);
+}
+function answerAsk(how) { const a = asks.shift(); if (!a) return; cc.answer(a.id, how); tag.textContent = '//EXECUTING'; showAsk(); }
+cc.on('approve', a => { asks.push(a); showAsk(); if (voiceTurn) sayAloud('Need your OK for that.'); });
+askBox.addEventListener('click', e => { const how = e.target.dataset && e.target.dataset.how; if (how) answerAsk(how); });
+addEventListener('keydown', e => {
+  if (!asks.length || e.target === inp) return;
+  const how = { y: 'allow', a: 'always', n: 'deny' }[e.key.toLowerCase()]; if (how) answerAsk(how);
+});
+
+cc.on('tool', t => {
+  setMood('work'); tag.textContent = '//EXECUTING';
+  const arg = t.input.command || t.input.file_path || t.input.pattern || t.input.query || t.input.url || '';
+  hud.textContent = '▸ ' + t.name.replace(/^mcp__/, '') + (arg ? ': ' + String(arg).slice(0, 80) : '');
+});
+cc.on('text', t => { streaming = false; speak(t); setMood('think'); if (voiceTurn || cfg.speakAll) sayAloud(t.replace(/\*\*|__|`/g, '')); });
+// streamed replies: words land as Claude writes them; 'said' then carries the whole block for the voice
+let streaming = false;
+cc.on('delta', t => { setMood('think'); if (!streaming) { streaming = true; speak(t); } else { target += t.replace(/\*\*|__|`/g, ''); showBubble(); } });
+cc.on('said', t => { streaming = false; if (voiceTurn || cfg.speakAll) sayAloud(t.replace(/\*\*|__|`/g, '')); });
+cc.on('tool', () => { streaming = false; }); cc.on('done', () => { streaming = false; });   // Esc mid-stream: next reply starts its own block
+cc.on('result', r => {
+  if (r.denied.length) hud.textContent = '× denied: ' + [...new Set(r.denied)].join(', ');
+  if (r.error) speak('Something broke: ' + r.error);
+});
+cc.on('done', d => {
+  asks = []; showAsk();                          // run ended (or Esc): main denies anything left
+  busy = false; if (!playing && !queue.length) setMood('idle'); tag.textContent = '//SYS::ONLINE';
+  if (d.code && !/cancel/.test(hud.textContent)) speak('Claude Code exited (' + d.code + '). ' + (d.err || ''));
+  hideAt = performance.now() + 25000;
+});
+
+// ---- the wallpaper character is the companion: he reports his box; clicks on him are caught only while the desktop is in front
+let deskFront = false, wbox = null, wboxT = 0;
+cc.on('mode', m => { deskFront = m === 'desk'; });
+let wpPose = 'lean', wpFlip = false;
+cc.on('wp-box', d => { wbox = d.box; wboxT = performance.now(); if (d.pose) { wpPose = d.pose; wpFlip = !!d.flip; } place(); });   // window coordinates
+function place() {                              // bubble above him, kept on screen, tail pointing at him
+  if (!wbox) { Object.assign(bubble.style, { left: 'auto', right: '24px', bottom: '182px' }); bubble.style.setProperty('--tail', '70px'); return; }
+  const cx = (wbox[0] + wbox[2]) / 2, left = Math.max(8, Math.min(innerWidth - 412, cx - 206));
+  const below = wbox[1] - 14 - bubble.offsetHeight < 8;          // dragged near the top of the screen: open under him
+  bubble.classList.toggle('below', below);
+  Object.assign(bubble.style, below ? { left: left + 'px', right: 'auto', bottom: 'auto', top: wbox[3] + 14 + 'px' }
+    : { left: left + 'px', right: 'auto', top: 'auto', bottom: Math.min(innerHeight - wbox[1] + 14, innerHeight - 160) + 'px' });
+  bubble.style.setProperty('--tail', Math.max(16, Math.min(380, left + 404 - cx - 7)) + 'px');
+}
+place();
+
+// click-through: the window only takes the mouse over the bubble or the wallpaper character
+const overHim = e => wbox && (copyOn || (deskFront && performance.now() - wboxT < 3000)) &&
+  e.clientX >= wbox[0] && e.clientX <= wbox[2] && e.clientY >= wbox[1] && e.clientY <= wbox[3];
+let lastOver = null;
+addEventListener('mousemove', e => {
+  hovering = (bubble.classList.contains('show') && bubble.contains(e.target)) || (menuEl.classList.contains('show') && menuEl.contains(e.target));
+  const over = !!dragFrom || hovering || overHim(e);
+  if (over !== lastOver) { cc.mouse(over); lastOver = over; }
+});
+// with the chat open, press and drag him anywhere; a click without moving is still his teleport glitch
+let dragFrom = null;
+addEventListener('mousedown', e => { if (e.button === 0 && overHim(e) && bubble.classList.contains('show')) { dragFrom = [e.screenX, e.screenY]; cc.drag(true); } });
+addEventListener('mouseup', e => {
+  if (e.button !== 0) return;
+  if (dragFrom) { cc.drag(false); const moved = Math.hypot(e.screenX - dragFrom[0], e.screenY - dragFrom[1]) > 4; dragFrom = null; if (moved) return; }
+  if (overHim(e)) cc.teleport();
+});
+addEventListener('blur', () => { if (dragFrom) { dragFrom = null; cc.drag(false); } });
+addEventListener('contextmenu', e => { e.preventDefault(); if (overHim(e)) cc.act('chat'); });   // right-click him = open the chat
+// ---- the styled right-click menu (main sends the current settings; choices go back as cc.act) ----
+const menuEl = document.getElementById('menu'), mbtn = document.getElementById('mbtn');   // ☰ dropdown in the chat bubble
+mbtn.addEventListener('click', () => menuEl.classList.contains('show') ? closeMenu() : cc.menu());
+const up = t => t.toUpperCase();
+let lastMenu = null;
+cc.on('auth', a => { if (lastMenu && menuEl.classList.contains('show')) { lastMenu.auth = a; renderMenu(lastMenu); } });
+cc.on('menu', m => renderMenu(lastMenu = m));
+function renderMenu(m) {
+  const seg = (act, opts, cur) => '<div class="seg">' + opts.map(([k, l]) => `<span data-act="${act}" data-v="${k}" class="${k === cur ? 'on' : ''}">${l}</span>`).join('') + '</div>';
+  menuEl.innerHTML = '<div class="hd">//XXTREMEGOKU</div>' +
+    '<div class="it" data-act="chat">Chat</div><div class="it" data-act="look">Look at my screen</div>' +
+    '<div class="sec">PROVIDER</div>' + seg('provider', Object.entries(m.providers).map(([k, l]) => [k, up(l)]), m.st.provider) +
+    '<div class="sec">MODEL</div>' + (m.st.provider === 'claude' ? seg('model', Object.keys(m.models).map(k => [k, up(k)]), m.st.model)
+      : seg('model', Object.entries(m.plist[m.st.provider]).slice(0, 4).map(([k, l]) => [k, up(l)]), m.st.pmodel[m.st.provider] || '')) +
+    (a => '<div class="acct"><span class="' + (a && a.in ? 'ok' : 'no') + '">●</span> ' + (a ? (a.in ? 'signed in' + (a.who ? ' · ' + esc(a.who) : '') : 'not signed in') : 'checking…') +
+      (a && !a.local ? `<span class="abtn" data-act="${a.api ? (a.in ? 'delkey' : 'keyform') : a.in ? 'logout' : 'login'}">${a.api ? (a.in ? 'REMOVE KEY' : 'ADD KEY') : a.in ? 'SIGN OUT' : 'SIGN IN'}</span>` : '') + '</div>' +
+      '<div class="keyf"><input type="password" placeholder="paste API key, Enter"></div>')((m.auth || {})[m.st.provider]) +
+    (m.st.provider === 'chatgpt' || m.st.provider === 'gemini' ? `<div class="it chk ${m.st.useCli ? 'on' : ''}" data-act="cli">Use Codex / Antigravity (advanced)</div>` : '') +
+    '<div class="sec">TALKING STYLE</div>' + seg('style', m.styles.map(k => [k, up(k)]), m.st.style) +
+    '<div class="sep"></div><div class="it" data-act="reset">New conversation</div>' +
+    `<div class="it chk ${m.st.speakAll ? 'on' : ''}" data-act="speak">Speak all replies</div>` +
+    (u => u && u.length ? `<div class="it" data-act="update" title="${esc(u.join(', '))}">Update <span class="cnt">${u.length}</span></div>`
+      : `<div class="it off" title="${u ? 'everything is up to date' : 'checking for updates…'}">Update</div>`)(m.updates) + '<div class="sep"></div><div class="it quit" data-act="quit">Quit</div>';
+  menuEl.classList.add('show'); mbtn.classList.add('on');
+  const w = menuEl.offsetWidth, h = menuEl.offsetHeight, r = mbtn.getBoundingClientRect();
+  menuEl.style.left = Math.max(4, Math.min(innerWidth - w - 4, r.right - w + 4)) + 'px';
+  menuEl.style.top = Math.max(4, Math.min(innerHeight - h - 4, r.bottom + 4)) + 'px';
+}
+const closeMenu = () => { mbtn.classList.remove('on'); if (menuEl.classList.contains('show')) menuEl.classList.remove('show'); };
+menuEl.addEventListener('click', e => { const t = e.target.closest('[data-act]'); if (!t) return;
+  if (t.dataset.act === 'keyform') { const f = menuEl.querySelector('.keyf'); f.classList.add('on'); f.querySelector('input').focus(); return; }
+  if (t.dataset.act === 'reset') { t.classList.add('hit'); setTimeout(() => { closeMenu(); t.classList.remove('hit'); cc.act('reset'); }, 160); return; }   // brief flash first
+  closeMenu(); cc.act(t.dataset.act, t.dataset.v); });
+menuEl.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('.keyf input') && e.target.value.trim()) {
+  const v = e.target.value; e.target.value = ''; closeMenu(); busy = true; setMood('think'); line('me', '[API key]'); cur = null; speak('...'); cc.act('addkey', v); } });
+addEventListener('blur', closeMenu);                       // clicked somewhere else on the PC
+addEventListener('keydown', e => { if (e.key === 'Escape') closeMenu(); });
+addEventListener('mousedown', e => { if (!menuEl.contains(e.target) && e.target !== mbtn) closeMenu(); });
+
+// tray icon = his head, cut from the sprite
+{ const f = walkmanFrame({ pose: 'idle', n: 0, k: 1, now: 0 }), ic = document.createElement('canvas'); ic.width = ic.height = 32;
+  const ix = ic.getContext('2d'); ix.imageSmoothingEnabled = false; ix.drawImage(f, 8, 0, 22, 22, 0, 0, 32, 32); cc.icon(ic.toDataURL()); }
+
+// ---- on-top copy: while the chat is open and windows cover the desktop, draw him above them at his wallpaper spot.
+// Animated here (Wallpaper Engine pauses behind maximised apps): pose from his mood, else the wallpaper's last pose.
+const him = document.getElementById('him'), hx = him.getContext('2d');
+const tint = document.createElement('canvas'); tint.width = 48; tint.height = 40; const tc = tint.getContext('2d');
+function tinted(src, col) { tc.globalCompositeOperation = 'source-over'; tc.clearRect(0, 0, 48, 40); tc.drawImage(src, 0, 0);
+  tc.globalCompositeOperation = 'source-in'; tc.fillStyle = col; tc.fillRect(0, 0, 48, 40); return tint; }
+const MOOD_POSE = { listen: 'phone', think: 'lay', work: 'couch' };
+let copyOn = false, copyGlitch = 0, copyLeave = 0, shootT = 0;
+// screenshots: everything plays its out animation, stays hidden while the screen is captured, then comes back in
+cc.on('hide-fx', () => { const now = performance.now(); shootT = now + 300; if (bubble.classList.contains('show')) boxFx('out'); setTimeout(() => document.body.classList.add('shot'), 320); });
+cc.on('show-fx', () => { document.body.classList.remove('shot'); shootT = 0; copyGlitch = performance.now() + 300; if (bubble.classList.contains('show')) boxFx('in'); });
+// dragged (chat open) or locked: he's drawn here at that spot, on top of every window; the wallpaper hides its own
+let pinned = false, locked = false;
+const lockEl = document.getElementById('lock');
+lockEl.addEventListener('click', () => cc.lock());
+cc.on('pin', p => { pinned = p.pinned; locked = p.locked; lockEl.classList.toggle('on', locked); if (locked && !bubble.classList.contains('show')) openInput(); });
+function drawCopy(now) {
+  // the chat's own open/close animation never touches him; while the chat is open he stays frozen in place
+  const want = !!wbox && (locked || bubble.classList.contains('show'));   // chat open: always drawn here, so focus changes never swap him with the wallpaper
+  // he teleports in when the chat opens and out when it closes (his normal 300 ms glitch); after a drag he then goes home to the wallpaper
+  if (!want && copyOn) {
+    if (!copyLeave) copyLeave = now + 300;
+    if (now >= copyLeave) { copyLeave = 0; copyOn = false; him.style.display = 'none'; if (pinned && !locked) { pinned = false; cc.unpin(); } return; }
+  } else if (want && !copyOn) { copyOn = true; copyLeave = 0; copyGlitch = now + 300; him.style.display = 'block'; }
+  else if (want) copyLeave = 0;                    // reopened mid-teleport: stay
+  if (!copyOn || !wbox) return;
+const UP = 30;                                  // art px of headroom above him: the ball flies up to ~26 px
+  const S = Math.max(1, Math.round((wbox[2] - wbox[0]) / 48)), w = 48 * S, h = 40 * S, top = UP * S;
+  const pad = 6 * S;                              // room under his feet: the round shadow reaches ~4 art px below the sprite
+  if (him.width !== w || him.height !== h + top + pad) { him.width = w; him.height = h + top + pad; }
+  him.style.left = wbox[0] + 'px'; him.style.top = (wbox[1] - top) + 'px';
+  const spr = walkmanFrame({ pose: MOOD_POSE[mood] || wpPose, n: 0, k: 1, now, mouth: lastMouth });
+  hx.clearRect(0, 0, w, h + top); hx.imageSmoothingEnabled = false; hx.save(); hx.translate(0, top);
+  if (wpFlip) { hx.translate(w, 0); hx.scale(-1, 1); }
+  const leaving = copyLeave > now || shootT > now;
+  const pz = MOOD_POSE[mood] || wpPose, wide = pz === 'lay' || pz === 'couch' || pz === 'sleep';
+  if (!leaving && now >= copyGlitch) footShadow(hx, (wide ? 22 : 21) * S, 39 * S, S, wide ? 17 : 11, wide ? 2 : 3);   // exactly the wallpaper's shadow
+  if (leaving || now < copyGlitch) {             // his usual teleport glitch: red/cyan split + flicker (also when leaving a dragged spot)
+    hx.globalAlpha = .75; hx.drawImage(tinted(spr, '#FF2E4D'), -3 * S, 0, w, h); hx.drawImage(tinted(spr, '#00F0FF'), 3 * S, 0, w, h);
+    hx.globalAlpha = 1; if (Math.random() < .7) hx.drawImage(spr, 0, 0, w, h);
+  } else { hx.globalAlpha = .4; hx.drawImage(tinted(spr, '#00F0FF'), -S, 0, w, h); hx.globalAlpha = 1; hx.drawImage(spr, 0, 0, w, h); }
+  const hand = spr.info && spr.info.hand;        // the ball (thinking pose): same arc as on the wallpaper
+  if (hand) { const u = hand.fly, bx = hand.at[0] * S, by = Math.round(hand.at[1] - (u < 0 ? 0 : 26 * 4 * u * (1 - u))) * S;
+    hx.fillStyle = '#140b12'; hx.fillRect(bx - S, by - S, 4 * S, 4 * S); hx.fillStyle = '#FF2E4D'; hx.fillRect(bx, by, 2 * S, 2 * S);
+    hx.fillStyle = '#ffffff'; hx.fillRect(bx, by, S, S); }
+  hx.restore();
+}
+
+// ---- typewriter: uneven speed, short pauses after punctuation, newest letters glow (the last one flickers through glyphs)
+let nextT = 0;
+const esc = t => t.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
+const GLYPHS = '/\\<>#*+=%$&';
+function typeStep(now) {
+  const stick = atBottom();
+  shown = Math.min(target.length, shown + 1 + (Math.random() < .5));
+  const c = target[shown - 1];
+  nextT = now + (/[.!?]/.test(c) ? 140 : /[,;:]/.test(c) ? 60 : 12 + Math.random() * 18);
+  if (shown >= target.length) cur.innerHTML = esc(target) + '<span class="tcur idle"></span>';
+  else { const k = Math.max(0, shown - 4), last = target[shown - 1];
+    cur.innerHTML = esc(target.slice(0, k)) + '<span class="fresh">' + esc(target.slice(k, shown - 1)) +
+      (/\s/.test(last) || Math.random() < .5 ? esc(last) : '<i>' + esc(GLYPHS[Math.random() * GLYPHS.length | 0]) + '</i>') + '</span><span class="tcur"></span>'; }
+  if (stick) say.scrollTop = 1e9;
+}
+// ---- 5-hour usage gauge (fed by main from Claude Code's rate-limit events) ----
+const gaugeEl = document.getElementById('gauge'), gfill = document.getElementById('gfill'), gtxt = document.getElementById('gtxt');
+function gauge(g) {
+  gaugeEl.classList.toggle('on', !!g && (cfg.provider || 'claude') === 'claude');   // Claude's 5-hour window only
+  if (!g || !gaugeEl.classList.contains('on')) return;
+  const past = g.reset && Date.now() / 1000 > g.reset, u = past ? 0 : g.u, pct = Math.round(u * 100);
+  gfill.style.width = Math.max(2, pct) + '%';
+  gfill.style.setProperty('--gc', u >= .9 ? '#FF2E4D' : u >= .75 ? '#FFB020' : '#00F0FF');
+  gtxt.textContent = pct + '%' + (g.reset && !past ? ' · resets ' + new Date(g.reset * 1000).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '');
+  gaugeEl.classList.add('on');
+}
+setInterval(() => gauge(cfg.usage), 60e3);
+// ---- Spotify now-playing strip (polled only while the bubble is open) ----
+const npEl = document.getElementById('np'); let np = null, npAt = 0;
+cc.on('np', d => { np = d; npAt = performance.now(); npEl.classList.toggle('on', !!d); if (!d) return;
+  document.getElementById('npt').textContent = d.title + ' · ' + d.artist;
+  const art = document.getElementById('npart'); if (d.art && art.src !== d.art) art.src = d.art;
+  document.getElementById('npp').textContent = d.playing ? '⏸' : '▶'; });
+npEl.addEventListener('click', e => { const a = e.target.dataset && e.target.dataset.a; if (!a) return;
+  cc.npAct(a === 'toggle' ? (np && np.playing ? 'pause' : 'play') : a); });
+setInterval(() => { if (bubble.classList.contains('show')) cc.np(); }, 4000);
+function npTick(now) { if (!np) return;
+  const pos = Math.min(np.dur, np.pos + (np.playing ? now - npAt : 0));
+  npEl.querySelector('#npbar i').style.width = (pos / np.dur * 100).toFixed(1) + '%'; }                 // so a passed reset time drops it back to 0
+
+function loop(now) {                            // typewriter, bubble auto-hide, mouth state for the wallpaper, on-top copy
+  if (cur && shown < target.length && now >= nextT) typeStep(now);
+  // 15 s without any use of the chat box itself -> the bubble glitches away; the conversation stays and comes back on the next open
+  if (busy || playing || queue.length || asks.length || hovering || (cur && shown < target.length) || menuEl.classList.contains('show')) lastAct = now;
+  if (bubble.classList.contains('show') && now - lastAct > 15000) hideBubble();
+  report(); drawCopy(now); npTick(now);
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body></html>

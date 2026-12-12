@@ -1,0 +1,5 @@
+node_modules/
+*.bak*
+music-genres.json
+voice/*.onnx
+voice/*.bin

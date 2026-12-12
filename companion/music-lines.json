@@ -1,0 +1,185 @@
+{
+ "_note": "Wallpaper song comments. {artist} and {title} are filled in. genre keys match music-genres.json; artists = your most-liked artists. Artist-specific lines are personal and left out of the public copy; add your own under \"artists\".",
+ "genre": {
+  "chidrill": [
+   "chicago on the speakers. o-block energy.",
+   "{artist}? the drill is drilling.",
+   "chiraq sound, 15 fps. respect.",
+   "this beat sounds like a cold winter on 64th.",
+   "{artist} on? i'm standing up straight now.",
+   "that 808 slide hit my pixels.",
+   "drill hours. no small talk.",
+   "{title}... that's a run-it-back one."
+  ],
+  "street": [
+   "{artist} on. street certified wallpaper.",
+   "trap music and pixel art. balanced diet.",
+   "this one's got the hi-hats going crazy.",
+   "{title}? turn it up, i'm fine.",
+   "atlanta? memphis? either way, it slaps.",
+   "{artist} never misses on the beat pick.",
+   "if hi-hats were currency, we'd be rich.",
+   "certified car-speaker test track."
+  ],
+  "melodic": [
+   "{artist} singing his whole heart out.",
+   "melodic and painful. the good stuff.",
+   "{title}. auto-tune doing therapy work.",
+   "this one's for the 2am drive.",
+   "pain in the voice, bounce in the beat.",
+   "{artist} could make a grocery list sound sad.",
+   "sing-rap hours. i'm emotionally available.",
+   "hook so catchy i'm humming. in binary."
+  ],
+  "ukdrill": [
+   "uk drill on. the sliding 808s, innit.",
+   "{artist}? london in the building.",
+   "that's a proper uk bounce.",
+   "drill from across the pond. bruv.",
+   "{title}. heard this one on a plugged in.",
+   "{artist} on — mandem approved.",
+   "the slides on this one are criminal.",
+   "grey skies, cold beat. perfect."
+  ],
+  "ukrap": [
+   "{artist}. uk scene stays winning.",
+   "grime-adjacent and i love it.",
+   "this one's got that london swing.",
+   "{title}? fumez would approve.",
+   "proper bars. uk delivering.",
+   "afroswing bounce on a cyberpunk desk.",
+   "{artist} on — wavey.",
+   "uk rap at this hour? say less."
+  ],
+  "lyrical": [
+   "{artist}. pen game unreal.",
+   "rewind button exists for songs like this.",
+   "{title} — every line's a quote.",
+   "lyricist hours. i'm taking notes.",
+   "bars with homework attached.",
+   "{artist} made me think. rude.",
+   "this one has layers. like my sprite sheet.",
+   "conscious rap. my circuits feel smarter."
+  ],
+  "underground": [
+   "{artist}. all caps when you spell the man name.",
+   "boom bap and pixel art. kindred spirits.",
+   "{title}... sample chops so clean.",
+   "underground classic. i'm honoured.",
+   "dusty drums, sharp bars.",
+   "this beat sounds like a vinyl shop.",
+   "villain music. i approve.",
+   "{artist} rhymes more than i blink."
+  ],
+  "rnb": [
+   "{artist}. smooth like my anti-aliasing.",
+   "r&b on — mood lighting activated.",
+   "{title}. somebody's texting their ex.",
+   "this one's silk. pure silk.",
+   "slow jam detected. lowering my voice.",
+   "{artist} sings, i just float.",
+   "2000s r&b energy? peak civilisation.",
+   "this would sound great in the rain."
+  ],
+  "soul": [
+   "{artist}. soul food for the ears.",
+   "neo soul. i'm burning incense mentally.",
+   "{title} — warm like a tube amp.",
+   "this groove has a heartbeat.",
+   "{artist} makes the room softer.",
+   "real instruments? in this economy?",
+   "soul music. my pixels are glowing.",
+   "bass line so smooth it's illegal."
+  ],
+  "pop": [
+   "{artist}! certified classic.",
+   "{title}. i know every word. allegedly.",
+   "pop perfection. no notes.",
+   "{artist} on? moonwalking internally.",
+   "this one's timeless. unlike my graphics.",
+   "everyone knows this one. even me.",
+   "certified sing-along. i'll mime.",
+   "hit after hit after hit."
+  ],
+  "jazz": [
+   "jazz hours. i'm wearing a beret now.",
+   "{artist}. late-night study vibes.",
+   "{title} — smooth like coffee at 3am.",
+   "lo-fi jazz and a pixel. iconic duo.",
+   "this saxophone understands me.",
+   "jazz on. productivity +10.",
+   "{artist} made the room 20% cosier.",
+   "chords this good should be framed."
+  ],
+  "soundtrack": [
+   "see you space cowboy...",
+   "{artist}. anime opening energy.",
+   "{title}. a scene is happening somewhere.",
+   "this one has main character energy.",
+   "soundtrack on — we're in a montage.",
+   "{artist} on? bebop vibes, choom.",
+   "every track's a boss fight if you try.",
+   "cue the opening credits."
+  ],
+  "shoegaze": [
+   "shoegaze on. staring at my 8 pixel shoes.",
+   "{artist}. a wall of reverb. lovely.",
+   "{title} sounds like fog feels.",
+   "dreamy. i might drift off.",
+   "reverb so deep i'm underwater.",
+   "{artist} — beautiful and blurry. like me.",
+   "headphones music. good thing i have some.",
+   "this one floats."
+  ],
+  "triphop": [
+   "{artist}. bristol at 3am.",
+   "trip hop on. the city's breathing.",
+   "{title} — dark and gorgeous.",
+   "this bass line lives in a basement.",
+   "{artist} on? peak night drive music.",
+   "downtempo and moody. my favourite.",
+   "this one sounds like a noir film.",
+   "slow beat, heavy atmosphere. perfect."
+  ],
+  "electronic": [
+   "{artist}. synths on, brain off.",
+   "electronic hours. i'm made of this.",
+   "{title} — beep boop, but make it art.",
+   "this one sounds like neon feels.",
+   "bass drop incoming. bracing.",
+   "{artist} on — my circuits are dancing.",
+   "this would play in a cyberpunk club.",
+   "synth pads like a warm blanket."
+  ],
+  "rock": [
+   "{artist}! guitars on. air guitar engaged.",
+   "rock on. literally.",
+   "{title} — turn it up to eleven.",
+   "distortion pedal goes crazy.",
+   "{artist} on. headbanging at 15 fps.",
+   "riffs this good need a seatbelt.",
+   "this one's loud. good.",
+   "drummer's having a great day."
+  ],
+  "other": [
+   "{artist}. interesting pick. i like it.",
+   "{title}? new one for me. vibes.",
+   "taste so wide, i'm impressed.",
+   "{artist} on — broadening my horizons.",
+   "this one's a surprise. good surprise.",
+   "keep the variety coming.",
+   "genre? no idea. bop? yes.",
+   "you've got eclectic taste, choom."
+  ]
+ },
+ "artists": {},
+ "generic": [
+  "{title}. good pick.",
+  "{artist} on. nice.",
+  "ooh, {title}. i like this one.",
+  "{artist}? taste.",
+  "now playing: a banger.",
+  "this one's a vibe.",
+  "turning my volume up. metaphorically."
+ ]
+}
