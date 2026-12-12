@@ -45,6 +45,11 @@ If neither cue is present, a `gate` value closes over about 1 s (it opens again 
 is multiplied by it. Podcasts and talking-head videos are muted too, which keeps the EQ mostly
 music-only.
 
+**A media player playing overrides the guess.** When Spotify, a browser video or any other media session reports
+*playing* (Wallpaper Engine's media integration), the gate stays open whatever the cues say. Some songs are
+centred and thin on bass in places (Radiohead's *Idioteque*: mono-ish vocal over a centred drum machine) and the
+cues alone would mistake them for a call. The trade-off: a call during playback moves the EQ too.
+
 ```js
 function musicLike(a){ ... return tot>.05 && (side/tot > .06 || bass/tot > .12); }
 ```
