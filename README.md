@@ -1,9 +1,6 @@
 # neon-desktop
-
-My Windows 11 setup, made to feel like I'm jacked into Night City. Navy glass everywhere, cyan glitches,
-and a bit of hot red where it counts. It covers pretty much everything I look at all day: the terminal,
-cursors, Start menu, taskbar, window borders, an audio-reactive wallpaper with a little guy living in it,
-the lock screen, a HUD, and even the system sounds.
+Just felt like making this because I've been playing too much cyberpunk, check it out!
+Was also inspired by the Capricore fan made AI assistant.
 
 ![Wallpaper still](docs/preview.png)
 
