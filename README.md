@@ -1,5 +1,5 @@
 # neon-desktop
-Just felt like making this because I've been playing too much cyberpunk, check it out!
+Just felt like making this because I've been playing too much cyberpunk.
 Was also inspired by the Capricore fan made AI assistant.
 
 ![Wallpaper still](docs/preview.png)
