@@ -3,3 +3,12 @@ node_modules/
 music-genres.json
 voice/*.onnx
 voice/*.bin
+memory/
+icon.ico
+CONTEXT-*.txt
+*.log
+.update-backup/
+version.json
+.no-self-update
+tools/*.exe
+walkman.js

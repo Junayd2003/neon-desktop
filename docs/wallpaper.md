@@ -75,10 +75,12 @@ function musicLike(a){ ... return tot>.05 && (side/tot > .06 || bass/tot > .12);
 ### Auto-gain
 
 Without it a quiet source (Spotify's loudness normalisation, a low app volume) draws short bars while a
-loud one fills the EQ. `env` follows the loudest bin, rising in about 1 s and falling over about 10 s, and every
-bar is scaled by `.75/env`, clamped to 0.6–4×. Every source then peaks near the same height, so the clip
-glitch (`.995`) and the dust's bass kick (`.55`) trigger the same way for Spotify, YouTube or a game. The 4×
-cap keeps silence and hiss from being blown up.
+loud one fills the EQ. `env` follows the loudest bin, rising in about 1 s and falling over about 5 s. Every bar is scaled so the song's peaks are drawn at
+`eqTarget(env)`, worked out in decibels like a volume slider: through the quiet half (−40 to −28 dB) the peaks climb
+fast from 24% to 62% of the EQ height, above that they only creep from 62% to 84%, so a loud song never fills it. Within a song the bars keep their real
+proportions. `softTop` then bends any bar above .8 toward the top without reaching it (a 3× spike draws at .97), so
+the EQ never becomes a solid block; the clip glitch fires at `.95`. The lift is capped at 20×; between songs the music gate closes, so
+silence and hiss aren't blown up.
 
 ### Switching output devices
 
@@ -103,6 +105,8 @@ its API; `livelyAudioListener` is kept for Lively Wallpaper too.
 
 | Where | Value | Effect |
 |---|---|---|
+| `PLAT=.7`, `DB=55` | `.7`, `55` | how tall loud songs' peaks are drawn (×1.2 on screen), and how many dB below full still move the EQ (raise it to lift quiet songs more) |
+| `softTop` | `.8`, `.17` | where bars start bending under the ceiling, and how much room is left above it |
 | `musicLike` | `.06`, `.12` | stereo-width and bass-share thresholds; raise them if calls leak through |
 | `kick=Math.max(0,bass-.55)*6` | `.55`, `6` | bass threshold and push strength for the dust |
 | `d.b+=(kick-d.b)*(kick>d.b?.35:.05)` | `.35`, `.05` | dust momentum attack and release; lower `.05` for a longer glide |

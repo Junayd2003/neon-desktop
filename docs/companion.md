@@ -2,10 +2,10 @@
 
 The wallpaper's pixel character, turned into a desktop assistant. He lives on the Wallpaper Engine wallpaper,
 and an Electron overlay gives him a chat box. The brain is **Claude Code** running headless, with the same tools,
-skills and MCP servers as the terminal. ChatGPT and Gemini (your own API keys) and local models (Ollama) are
-optional extra providers.
+skills and MCP servers as the terminal. ChatGPT (Codex), Gemini (Antigravity), Grok (Grok Build), GitHub Copilot and
+local or cloud models through Ollama are optional extra providers, each signed in with your own account: no API keys.
 
-<img src="companion/chat.png" width="340" alt="Chat box over the wallpaper">
+<img src="companion/chat.png" width="560" alt="The big window: his stage with the Spotify bar, and the chat">
 
 ## What he does
 
@@ -23,16 +23,22 @@ optional extra providers.
 - **Greets you** once per conversation (time of day and weekend aware), and knows what he said when you reply.
 - **Drag and lock**: with the chat open, drag him anywhere. The lock button pins him and the chat on top of every
   window; unlocked, he teleports back to the wallpaper when the chat closes.
-- **Update** button: lights up only when Claude Code, Codex, Ollama or a local model has a newer version.
+- **Models & updates** (☰ menu): install any provider in one click (a window runs its official installer, then its
+  sign-in), download Ollama models (on your PC, or cloud ones such as DeepSeek, Kimi and GLM with a free ollama.com
+  login), and update each one. The menus only list what you have installed. It also updates the companion itself to
+  the latest commit on `main`, keeping a backup of every file it replaces.
+- **Keyboard**: Esc leaves the text box, then arrows / WASD move around every button (Enter clicks). Esc always goes
+  back one level. **Alt + right-click** or **Alt + drag** anywhere on the PC opens a menu at the cursor (explain,
+  fix, translate, search, snip, add to chat).
 
 ### Picking the next songs
 
 Kino was playing. Asked for night-drive suggestions, he picked Tricky, Massive Attack, Portishead, Burial and Lamb,
 then queued all five in Spotify when told "sure queue them":
 
-<img src="companion/spotify-queue.png" width="460" alt="He queues his own song suggestions in Spotify">
+<img src="companion/spotify.png" width="560" alt="The Spotify hub in the big window">
 
-<img src="companion/menu.png" width="340" alt="Settings menu">
+<img src="companion/menu.png" width="440" alt="Settings menu"> <img src="companion/models.png" width="440" alt="Models and updates">
 
 ## Look and motion
 
@@ -74,11 +80,10 @@ He teleports with a red/cyan glitch, has a round pixel shadow, and changes pose 
 2. Copy `wallpaper/walkman.js` next to `companion/index.html`, then in `companion/`: `npm install` and `npm start`.
 3. Optional voice: `pip install faster-whisper kokoro-onnx` and put `kokoro-v1.0.int8.onnx` and `voices-v1.0.bin`
    (from the [kokoro-onnx releases](https://github.com/thewh1teagle/kokoro-onnx/releases)) in `companion/voice/`.
-4. Optional local models: [Ollama](https://ollama.com), then `ollama pull qwen3.5:4b qwen3.5:9b gemma3:4b`.
+4. Other providers and models: ☰ menu, **Models & updates**, then Install / Download.
 5. Optional Spotify: a Spotify developer app and the [spotify-mcp](https://github.com/varunneal/spotify-mcp) server
    added to Claude Code as `spotify`.
 
-API keys you add in the menu are encrypted with Windows DPAPI (Electron `safeStorage`) and never written in plain text.
 
 ## Safety
 

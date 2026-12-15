@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>snip</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; cursor: crosshair; user-select: none; background: #000 center / 100% 100% no-repeat; }
+  #dim { position: fixed; inset: 0; background: rgba(2, 8, 24, .45); }
+  #box { position: fixed; display: none; border: 1px solid #00F0FF; box-shadow: 0 0 0 9999px rgba(2, 8, 24, .45), 0 0 12px rgba(0, 240, 255, .5); }
+  body.drag #dim { display: none; } body.drag #box { display: block; }
+  #hint { position: fixed; top: 18px; left: 50%; transform: translateX(-50%); padding: 5px 12px; font: 12px Consolas, 'Cascadia Mono', monospace; color: #e8fbff;
+    background: rgba(6, 18, 46, .9); border: 1px solid rgba(0, 240, 255, .6); text-shadow: 0 0 6px #00F0FF; pointer-events: none; }
+</style></head>
+<body><div id="dim"></div><div id="box"></div><div id="hint">drag an area · Esc to cancel</div>
+<script>
+// the screen, frozen: drag a box over it (window px = DIP; main converts to screen pixels)
+let a = null; const box = document.getElementById('box');
+cc.on('snip', f => { document.body.style.backgroundImage = `url("file:///${f.replace(/\\/g, '/')}")`; });
+const rect = e => [Math.min(a[0], e.clientX), Math.min(a[1], e.clientY), Math.abs(e.clientX - a[0]), Math.abs(e.clientY - a[1])];
+addEventListener('mousedown', e => { if (e.button === 2) return cc.snipped(null); a = [e.clientX, e.clientY]; document.body.classList.add('drag'); });
+addEventListener('mousemove', e => { if (!a) return; const [x, y, w, h] = rect(e); Object.assign(box.style, { left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px' }); });
+addEventListener('mouseup', e => { if (!a) return; const r = rect(e); a = null; if (r[2] < 6 || r[3] < 6) return document.body.classList.remove('drag'); cc.snipped(r); });
+addEventListener('keydown', e => { if (e.key === 'Escape') cc.snipped(null); });
+</script></body></html>

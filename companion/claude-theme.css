@@ -1,0 +1,55 @@
+/* claude.ai skin for the companion's big window: navy glass, cyan neon, red accents (same palette as index.html).
+   Overrides claude.ai's own design tokens (--cds-*), read from its bundle 2026-12-13; if they rename them, this quietly stops applying. */
+:root, html[data-mode], [data-mode] {
+  color-scheme: dark !important;
+  --cds-page-bg: #061029 !important; --cds-ground: #061029 !important; --cds-ground-fill: #061029 !important;
+  --cds-surface-0: #061029 !important; --cds-surface-1: #0a1838 !important; --cds-surface-2: #0d1e44 !important; --cds-surface-3: #112550 !important;
+  --cds-surface-sidebar: #040b20 !important; --cds-surface-panel: #08142f !important; --cds-surface-popover: #0a1838 !important;
+  --cds-bg-user-message: rgba(0, 240, 255, .08) !important; --cds-bg-neutral: rgba(0, 240, 255, .07) !important; --cds-bg-neutral-hover: rgba(0, 240, 255, .14) !important;
+  --cds-bg-accent: rgba(255, 46, 77, .16) !important; --cds-bg-accent-muted: rgba(255, 46, 77, .1) !important; --cds-bg-highlight: rgba(0, 240, 255, .18) !important;
+  --cds-text-primary: #e6fbff !important; --cds-text-secondary: #9fd3e3 !important; --cds-text-muted: #6fa3b4 !important;
+  --cds-text-placeholder: #4f8595 !important; --cds-text-disabled: #3d6573 !important; --cds-text-accent: #00F0FF !important; --cds-text-link-color: #00F0FF !important;
+  --cds-text-danger: #FF2E4D !important; --cds-page-title: #FF2E4D !important;
+  --cds-border: rgba(0, 240, 255, .22) !important; --cds-border-line: rgba(0, 240, 255, .2) !important; --cds-border-line-muted: rgba(0, 240, 255, .12) !important;
+  --cds-border-strong: rgba(0, 240, 255, .45) !important; --cds-border-stronger: #00F0FF !important; --cds-border-accent: #00F0FF !important; --cds-ground-line: rgba(0, 240, 255, .2) !important;
+  --cds-fill-accent: #FF2E4D !important; --cds-fill-accent-hover: #ff5068 !important; --cds-fill-brand: #FF2E4D !important; --cds-fill-brand-hover: #ff5068 !important; --cds-fill-brand-icon-only: #FF2E4D !important;
+  --cds-fill-primary: #00F0FF !important; --cds-fill-primary-hover: #5ff6ff !important;
+  --cds-fill-secondary: rgba(0, 240, 255, .08) !important; --cds-fill-secondary-hover: rgba(0, 240, 255, .16) !important;
+  --cds-fill-card: #0a1838 !important; --cds-fill-card-hover: #0f2148 !important; --cds-fill-control: rgba(0, 240, 255, .08) !important; --cds-fill-control-hover: rgba(0, 240, 255, .16) !important;
+  --cds-fill-field: rgba(0, 0, 0, .3) !important; --cds-fill-ghost-hover: rgba(0, 240, 255, .1) !important; --cds-fill-ghost-selected: rgba(0, 240, 255, .16) !important;
+  --cds-font-sans: 'Cascadia Mono', Consolas, monospace !important; --cds-font-sans-display: 'Cascadia Mono', Consolas, monospace !important;
+  --cds-font-mono: 'Cascadia Mono', Consolas, monospace !important;
+  /* sharp corners like the companion's panels (claude.ai's own radius tokens + Tailwind's) */
+  --cds-radius: 3px !important; --radius-composer: 4px !important;
+  --radius-xs: 2px !important; --radius-sm: 2px !important; --radius-md: 3px !important; --radius-lg: 4px !important;
+  --radius-xl: 4px !important; --radius-2xl: 5px !important; --radius-3xl: 6px !important;
+  --cds-focus-shadow: none !important; --cds-ring-color: transparent !important;   /* no focus glow on fields (user: looked goofy) */
+}
+/* navy behind everything, so nothing white shows while it loads */
+html { background: #061029 !important; }
+/* menus, popovers and dialogs: navy glass with a cyan edge and glow, like the ☰ menu */
+[role="menu"], [role="listbox"], [role="dialog"], [data-radix-popper-content-wrapper] > div {
+  border: 1px solid rgba(0, 240, 255, .45) !important; box-shadow: 0 0 22px rgba(0, 240, 255, .18) !important; backdrop-filter: blur(10px); }
+[role="menuitem"]:hover, [role="option"]:hover, [role="menuitem"][data-highlighted], [role="option"][data-highlighted] {
+  background: linear-gradient(90deg, rgba(0, 240, 255, .2), transparent) !important; color: #fff !important; }
+/* the message box: cyan-edged like the companion's input */
+fieldset { border-color: rgba(0, 240, 255, .35) !important; }
+/* the user's messages: a red '>' rail like the companion's chat log */
+[data-testid="user-message"] { border-left: 2px solid #FF2E4D; padding-left: 8px; }
+/* code blocks + inline code */
+pre, code { font-family: 'Cascadia Mono', Consolas, monospace !important; }
+pre { border: 1px solid rgba(0, 240, 255, .2) !important; background: rgba(0, 0, 0, .3) !important; }
+button { transition: box-shadow .12s, background-color .12s; }
+button:focus-visible { outline: 1px solid rgba(0, 240, 255, .6) !important; outline-offset: 1px; box-shadow: none !important; }   /* keyboard focus stays visible, no glow */
+body { font-family: 'Cascadia Mono', Consolas, monospace !important; }
+/* faint scanlines over everything, like the bubble's hologram layer */
+body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 2147483647;
+  background: repeating-linear-gradient(0deg, rgba(0, 240, 255, .025) 0 1px, transparent 1px 3px); }
+::selection { background: rgba(0, 240, 255, .35); color: #fff; }
+.ProseMirror, textarea, input { caret-color: #00F0FF !important; }
+/* text boxes: a plain edge, no glow or ring when focused */
+input:focus, textarea:focus, [contenteditable]:focus, fieldset:focus-within, fieldset, [contenteditable] { box-shadow: none !important; outline: none !important; }
+fieldset:focus-within { border-color: rgba(0, 240, 255, .55) !important; }
+a { color: #00F0FF; }
+::-webkit-scrollbar { width: 6px; height: 6px; } ::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgba(0, 240, 255, .4); } ::-webkit-scrollbar-thumb:hover { background: #00F0FF; }

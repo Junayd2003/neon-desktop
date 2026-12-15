@@ -1,13 +1,17 @@
 <!DOCTYPE html>
 <html><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src http://127.0.0.1:8765; img-src 'self' data: https://i.scdn.co; media-src blob: mediastream:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src http://127.0.0.1:8765; img-src 'self' data: https://*.scdn.co https://*.spotifycdn.com; media-src blob: mediastream:">
 <style>
   html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; user-select: none;
     font: 13px/1.45 Consolas, 'Cascadia Mono', monospace; color: #cfefff; }
-  #bubble { position: absolute; right: 24px; bottom: 182px; width: 380px; max-height: 380px; display: none;
-    flex-direction: column; background: rgba(6, 18, 46, .82); backdrop-filter: blur(8px);
+  #bubble { position: absolute; right: 24px; bottom: 182px; width: 420px; max-height: calc(380px + var(--grow, 0px)); display: none;
+    flex-direction: column; background: rgba(6, 18, 46, .86);   /* no backdrop-filter: a see-through window can't blur the desktop, and it re-blurred on every typed letter */
     border: 1px solid rgba(0, 240, 255, .55); box-shadow: 0 0 18px rgba(0, 240, 255, .18); padding: 10px 12px; }
   #bubble.show { display: flex; }
+  body:not(.app):not(.sizing) #bubble { transition: left .2s cubic-bezier(.3, .7, .3, 1), top .2s cubic-bezier(.3, .7, .3, 1), bottom .2s cubic-bezier(.3, .7, .3, 1); }   /* glides when he moves */
+  #bubble.below::after { bottom: auto; top: -9px; transform: rotate(225deg); }
+  #bubble.flip { animation: bflip .22s cubic-bezier(.3, .7, .3, 1); } #bubble.below.flip { animation-name: bflipdn; }
+  @keyframes bflip { from { opacity: 0; transform: translateY(-10px); } } @keyframes bflipdn { from { opacity: 0; transform: translateY(10px); } }
   /* hologram power on / off */
   #holo { position: absolute; inset: 0; pointer-events: none; opacity: 0; z-index: 2;
     background: repeating-linear-gradient(0deg, rgba(0, 240, 255, .28) 0 1px, transparent 1px 3px), linear-gradient(rgba(0, 240, 255, .18), rgba(0, 240, 255, .05));
@@ -36,32 +40,51 @@
   #menu .it.off { opacity: .3; pointer-events: none; } #menu .cnt { color: #FF2E4D; font-size: 10px; margin-left: 4px; }
   #lock { position: absolute; right: 34px; top: 8px; cursor: pointer; color: #00F0FF; opacity: .35; padding: 0 3px; }
   #lock:hover { opacity: .8; } #lock.on { opacity: 1; color: #FF2E4D; filter: drop-shadow(0 0 3px #FF2E4D); }
-  #head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 4px; } #head #tag { margin-bottom: 0; }
+  #head { display: flex; flex-shrink: 0; align-items: baseline; gap: 10px; margin-bottom: 4px; } #head #tag { margin-bottom: 0; }
+  body:not(.app) #head { cursor: grab; } body:not(.app) #head:active { cursor: grabbing; }
   #mdl { font-size: 11px; letter-spacing: .1em; color: #00F0FF; opacity: .6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 170px; }
   #him { position: absolute; display: none; image-rendering: pixelated; pointer-events: none; }
+  /* game cameo: a one-line tag over his head (Cyberpunk 2077 launch), not the chat */
+  #cameo { position: absolute; display: none; pointer-events: none; white-space: nowrap; padding: 5px 10px; font-size: 12px; color: #fff;
+    background: rgba(6, 18, 46, .88); border: 1px solid rgba(0, 240, 255, .6); box-shadow: 0 0 14px rgba(0, 240, 255, .3); text-shadow: 0 0 6px #00F0FF; }
+  #cameo.on { display: block; animation: hIn .42s linear both; } #cameo.nudge { white-space: normal; width: max-content; line-height: 1.35; }   /* side lines wrap to the room beside him */
+  #cameo.bang { background: none; border: 0; box-shadow: none; padding: 0; font: 900 38px/1 'Arial Black', Impact, sans-serif; color: #FF2E4D;
+    text-shadow: -2px 0 #fff, 2px 0 #fff, 0 -2px #fff, 0 2px #fff, 0 0 14px #FF2E4D; animation: bang .3s cubic-bezier(.2, 1.8, .4, 1) both; }
+  #cameo { z-index: 9; }   /* above the chat box: where they meet, the box used to hide part of his line */
+  #cameo.nudge { font-size: 11px; padding: 3px 8px; }   /* chat open: his quiet side-line (reply done / needs an answer) */
+  #cameo.nudge.need { color: #ffd2d8; border-color: rgba(255, 46, 77, .8); box-shadow: 0 0 12px rgba(255, 46, 77, .35); text-shadow: 0 0 6px #FF2E4D; }
+  @keyframes bang { 0% { transform: translateY(10px) scale(.2); opacity: 0; } 100% { transform: none; opacity: 1; } }
   /* app mode: the chat as a desktop window, him standing on a little stage at the top */
   #pop { position: absolute; right: 52px; top: 6px; cursor: pointer; color: #00F0FF; opacity: .35; font-size: 13px; padding: 0 3px; }
   #pop:hover { opacity: 1; text-shadow: 0 0 6px #00F0FF; }
   #stage, #win, #grip { display: none; }
   body.app #bubble { display: flex; inset: 0; width: auto; max-height: none; box-sizing: border-box; padding-top: 34px; }
   body.app #bubble::after { display: none; }
+  /* big window: denser glass so text reads over a busy wallpaper (a see-through window can't blur the desktop behind it) */
+  body.app #bubble { background: linear-gradient(rgba(6, 18, 46, .93), rgba(4, 12, 32, .96)); }
+  body.app .say { text-shadow: 0 0 1px rgba(0, 0, 0, .8); }
   body.app #him { z-index: 5; }
-  body.app #stage { display: block; flex-shrink: 0; height: 128px; margin: 0 -12px 8px; -webkit-app-region: drag;
+  body.app #stage > #np { position: absolute; left: 130px; right: 14px; bottom: 8px; margin: 0; width: auto; max-width: none; -webkit-app-region: no-drag; }
+  body.app #stage { position: relative; display: block; flex-shrink: 0; height: 128px; margin: 0 -12px 8px; -webkit-app-region: drag;
     background: linear-gradient(transparent 70%, rgba(0, 240, 255, .07)), repeating-linear-gradient(90deg, rgba(0, 240, 255, .06) 0 1px, transparent 1px 24px);
     border-bottom: 1px solid rgba(0, 240, 255, .45); box-shadow: 0 1px 10px rgba(0, 240, 255, .2); }
   body.app #win { display: flex; position: absolute; left: 0; right: 0; top: 0; height: 28px; align-items: center; padding: 0 0 0 34px;
     -webkit-app-region: drag; color: #FF2E4D; font-size: 11px; letter-spacing: .14em; z-index: 4; }
   body.app #win b { margin-left: auto; } body.app #win i { font-style: normal; width: 34px; text-align: center; line-height: 28px; cursor: pointer; color: #00F0FF; opacity: .6; -webkit-app-region: no-drag; }
   body.app #win i:hover { opacity: 1; background: rgba(0, 240, 255, .12); } body.app #win i.x:hover { color: #fff; background: #FF2E4D; }
-  body.app #pop { right: 34px; }
+  /* app mode: the title bar's ⧉ replaces #pop, and ☰ joins the title-bar buttons (on the drag-region stage clicks never land) */
+  /* (a button merely layered over the drag region never gets clicks on Windows, so app mode has its own ☰ inside #win) */
+  body.app #pop, body.app #lock, body.app #mbtn { display: none; }
   body.app #head { position: absolute; left: 12px; top: 34px; z-index: 4; margin: 0; } body.app #run { top: 7px; }
-  body.app #mbtn, body.app #lock, body.app #pop { top: 36px; z-index: 4; } body.app #lock { display: none; }
+  #menu .it.go { color: #0a1430; background: #00F0FF; margin: 4px 12px; padding: 4px 8px; font-size: 11px; letter-spacing: .08em; }
+  #menu .it.go::before { content: '▸'; color: #0a1430; } #menu .it.go:hover { background: #5ff6ff; color: #0a1430; text-shadow: none; }
+  #menu .none { padding: 2px 12px 4px; font-size: 10px; opacity: .55; }
+  body.app.max #grip { display: none !important; }   /* full screen: nothing to resize */
   body.app #grip { display: block; position: absolute; right: 0; bottom: 0; width: 14px; height: 14px; cursor: nwse-resize; z-index: 6;
     background: linear-gradient(135deg, transparent 50%, rgba(0, 240, 255, .5) 50% 60%, transparent 60% 72%, rgba(0, 240, 255, .5) 72% 82%, transparent 82%); }
   #bubble::after { content: ''; position: absolute; right: var(--tail, 70px); bottom: -9px; width: 14px; height: 14px;
     background: rgba(6, 18, 46, .82); border-right: 1px solid rgba(0, 240, 255, .55);
     border-bottom: 1px solid rgba(0, 240, 255, .55); transform: rotate(45deg); }
-  #bubble.below::after { bottom: auto; top: -9px; transform: rotate(225deg); }
   /* netrunner chip: dim when idle; spins + pulses while any model is working (survives closing/reopening the chat) */
   body.shot #bubble, body.shot #him, body.shot #menu { visibility: hidden; }   /* screenshot in progress */
   #run { position: absolute; left: 9px; top: 7px; line-height: 0; cursor: pointer; z-index: 3; }   /* also the close button */
@@ -87,8 +110,13 @@
   .tb span { overflow: hidden; text-overflow: ellipsis; } .tb:hover { color: #fff; border-color: rgba(0, 240, 255, .5); }
   .tb.on { color: #fff; border-color: #00F0FF; background: rgba(0, 240, 255, .12); box-shadow: inset 0 -2px 0 #00F0FF; }
   .tb .x { opacity: .5; } .tb .x:hover { opacity: 1; color: #FF2E4D; }
+  .tb.wait span::after, .tb.wait.on span::after { content: ' !' !important; color: #FF2E4D !important; font-weight: bold; animation: needblink 1.1s steps(2) infinite; }
+  @keyframes needblink { 50% { opacity: .25; } }
+  #wneed { display: none !important; } body.app.needs #wneed { display: block !important; color: #FF2E4D !important; opacity: 1 !important; font-weight: bold; animation: needblink 1.1s steps(2) infinite; }
+  body.needs #menu::before { content: '! INPUT NEEDED · close the menu to answer'; display: block; margin: -2px 10px 6px; padding: 3px 6px; font-size: 10px; letter-spacing: .1em; color: #FF2E4D; border: 1px solid rgba(255, 46, 77, .5); background: rgba(255, 46, 77, .08); }
+  body.needs #mbtn { color: #FF2E4D; border-color: #FF2E4D; }
   .tb.busy span::after { content: ' ●'; color: #00F0FF; } .tb.unread:not(.on) span::after { content: ' ●'; color: #FF2E4D; }   /* working / new reply in a tab you're not looking at */
-  .say > .me.q { opacity: .45; } .say > .me.q::after { content: '  [queued]'; color: #FF2E4D; font-size: 9px; }
+  .say > .me.q { opacity: .7; } .say > .me.q::after { content: '  [queued]'; color: #FF2E4D; font-size: 10px; }
   /* terminal-style log: tool calls and thinking, each a one-line dropdown */
   .say > details { margin: 0 0 6px; font-size: 10.5px; } .say details details { margin: 3px 0 3px 12px; }
   .say summary { cursor: pointer; list-style: none; color: #7fe9ff; opacity: .7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -102,6 +130,8 @@
   #tabs .add { cursor: pointer; color: #00F0FF; opacity: .6; padding: 0 5px; font-size: 13px; line-height: 1.1; } #tabs .add:hover { opacity: 1; }
   .say { overflow-y: auto; user-select: text; min-height: 1.4em; flex: 1 1 auto; padding-right: 4px; }
   .say > div { white-space: pre-wrap; margin-bottom: 8px; }
+  /* long chats: settled entries off screen skip layout/paint (the newest few, still typing or growing, never do) */
+  .say > :not(:nth-last-child(-n+8)) { content-visibility: auto; contain-intrinsic-size: auto 60px; }
   .say > .sys { color: #00F0FF; opacity: .55; font-size: 10px; letter-spacing: .12em; text-align: center; margin: 5px 0; }
   .say > .me { color: #7fe9ff; opacity: .85; } .say > .me::before { content: '> '; color: #FF2E4D; }
   .say::-webkit-scrollbar { width: 4px; } .say::-webkit-scrollbar-thumb { background: rgba(0, 240, 255, .4); }
@@ -115,14 +145,19 @@
   #ask button:hover { background: rgba(0, 240, 255, .15); border-color: #00F0FF; }
   #ask button.no { border-color: rgba(255, 46, 77, .6); }
   #in { margin-top: 8px; width: 100%; box-sizing: border-box; background: rgba(0, 0, 0, .35); color: #fff;
-    border: 1px solid rgba(0, 240, 255, .35); padding: 6px 8px; font: inherit; outline: none; display: none; }
+    border: 1px solid rgba(0, 240, 255, .35); padding: 6px 8px; font: inherit; outline: none; display: none;
+    flex-shrink: 0; resize: none; field-sizing: content; min-height: 2.3em; max-height: 9.5em; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; }   /* grows with what you type, wraps on screen only */
+  #in::-webkit-scrollbar { width: 4px; } #in::-webkit-scrollbar-thumb { background: rgba(0, 240, 255, .4); }
   #in:focus { border-color: #00F0FF; }
   /* right-click menu: navy glass, cut corner, cyan/red neon */
-  #menu { position: absolute; z-index: 10; width: 214px; display: none; padding: 8px 0 6px; background: rgba(6, 18, 46, .9); backdrop-filter: blur(10px);
+  #menu { position: absolute; z-index: 10; width: 214px; display: none; padding: 8px 0 6px; background: rgba(6, 18, 46, .95);
     border: 1px solid rgba(0, 240, 255, .6); box-shadow: 0 0 22px rgba(0, 240, 255, .22), inset 0 0 18px rgba(0, 240, 255, .06);
     clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 14px 100%, 0 calc(100% - 14px));
     background-image: repeating-linear-gradient(0deg, rgba(0, 240, 255, .035) 0 1px, transparent 1px 3px); }
   #menu.show { display: block; animation: mIn .16s steps(4); }
+  #menu.show.out { animation: mOut .16s steps(4) forwards; pointer-events: none; }   /* closing: the opening glitch played backwards */
+  #menu.show.swap { animation: mOut .16s steps(4) forwards; pointer-events: none; } #menu.show.swapin { animation: mIn .16s steps(4); }   /* settings <-> Models: out, then in */
+  @keyframes mOut { 50% { opacity: .6; transform: translateX(3px); } 100% { opacity: 0; transform: translateX(-6px) skewX(-8deg); } }
   @keyframes mIn { 0% { opacity: 0; transform: translateX(-6px) skewX(-8deg); } 50% { opacity: .6; transform: translateX(3px); } }
   #menu .hd { color: #FF2E4D; font-size: 10px; letter-spacing: .18em; padding: 0 12px 6px; border-bottom: 1px solid rgba(255, 46, 77, .35); margin-bottom: 4px; }
   #menu .it { padding: 5px 12px; cursor: pointer; color: #cfefff; display: flex; gap: 8px; align-items: center; }
@@ -136,13 +171,28 @@
   #menu .seg { display: flex; gap: 4px; padding: 0 12px 4px; }
   #menu .seg span { flex: 1; text-align: center; font-size: 11px; padding: 3px 0; cursor: pointer; border: 1px solid rgba(0, 240, 255, .3); color: #8fbfcf; }
   #menu .seg span:hover { border-color: #00F0FF; color: #fff; }
+  #menu .dd { flex: 1; min-width: 0; } #menu .ddcur { display: flex; justify-content: space-between; align-items: center; padding: 3px 8px; font-size: 11px; cursor: pointer; color: #fff; background: rgba(0, 240, 255, .12); border: 1px solid #00F0FF; }
+  #menu .ddcur i { font-style: normal; opacity: .7; margin-left: 6px; } #menu .dd.open .ddcur i { transform: rotate(180deg); }
+  #menu .dd.open .ddlist, .sppop, body.app.sp #spp, #cshot.fxin, .vin { animation: mIn .16s steps(4); }   /* the settings menu's glitch, on every menu and view */
+  .sppop.out, body.app.sp #spp.spout, #cshot.fxout { animation: mOut .16s steps(4) forwards; pointer-events: none; }
+  #menu .ddlist { display: none; flex-direction: column; gap: 2px; margin-top: 3px; max-height: 150px; overflow-y: auto; } #menu .dd.open .ddlist { display: flex; }
+  #menu .ddlist span { flex: none; text-align: left; padding: 3px 8px; }
   #menu .seg span.on { background: rgba(0, 240, 255, .22); border-color: #00F0FF; color: #fff; box-shadow: 0 0 8px rgba(0, 240, 255, .4); }
   #menu .acct { display: flex; align-items: center; gap: 6px; padding: 5px 12px 2px; font-size: 11px; color: #8fbfcf; white-space: nowrap; overflow: hidden; }
+  #menu .acct .who { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; } #menu .acct .abtn { flex: none; }   /* long emails shorten, the button stays whole */
   #menu .acct .ok { color: #1ED760; text-shadow: 0 0 5px #1ED760; } #menu .acct .no { color: #FF2E4D; }
   #menu .abtn { margin-left: auto; cursor: pointer; border: 1px solid rgba(0, 240, 255, .5); color: #00F0FF; padding: 1px 6px; font-size: 10px; letter-spacing: .08em; }
   #menu .abtn:hover { background: rgba(0, 240, 255, .2); color: #fff; }
-  #menu .keyf { display: none; padding: 4px 12px; } #menu .keyf.on { display: block; }
-  #menu .keyf input { width: 100%; box-sizing: border-box; background: rgba(0, 0, 0, .4); color: #fff; border: 1px solid #00F0FF; font: inherit; font-size: 11px; padding: 3px 6px; outline: none; }
+  /* Models page: compact, and the whole page scrolls inside the window so nothing is cut off */
+  #menu.wide { box-sizing: border-box; width: 258px; max-height: calc(100vh - 8px); overflow-y: auto; overscroll-behavior: contain; scroll-behavior: smooth; }
+  #menu.wide::-webkit-scrollbar { width: 5px; } #menu.wide::-webkit-scrollbar-track { background: rgba(0, 240, 255, .06); margin: 8px 0; }
+  #menu.wide::-webkit-scrollbar-thumb { background: linear-gradient(#00F0FF, #1E4FD8); box-shadow: 0 0 6px rgba(0, 240, 255, .6); }
+  #menu.wide::-webkit-scrollbar-thumb:hover { background: #00F0FF; } #menu.wide::-webkit-scrollbar-button { display: none; }
+  #menu .mnote { padding: 0 10px 5px; font-size: 9.5px; line-height: 1.3; color: #8fbfcf; white-space: normal; }
+  #menu .mrow { display: flex; align-items: center; gap: 5px; padding: 3px 10px; font-size: 10.5px; } #menu .mrow > div { min-width: 0; flex: 1; }
+  #menu .mrow b { display: block; color: #E6F1FF; font-weight: 600; } #menu .mrow i { display: block; font-style: normal; font-size: 9px; line-height: 1.25; opacity: .6; white-space: normal; overflow-wrap: anywhere; }
+  #menu .mrow .ok { color: #1ED760; text-shadow: 0 0 5px #1ED760; } #menu .mrow .no { color: #FF2E4D; opacity: .7; } #menu .mrow .abtn { margin-left: 2px; flex: none; padding: 1px 4px; font-size: 9px; }
+  #menu.wide .sec, #menu.wide .it { padding-left: 10px; padding-right: 10px; }
   #menu .sep { height: 1px; margin: 5px 12px; background: linear-gradient(90deg, rgba(0, 240, 255, .5), transparent); }
   #menu .chk::before { content: '☐'; } #menu .chk.on::before { content: '☑'; color: #00F0FF; }
   /* typing: glowing cyan block cursor, the newest letters arrive bright and settle */
@@ -155,24 +205,76 @@
   .dots i { font-style: normal; display: inline-block; color: #00F0FF; animation: dot 1.1s ease-in-out infinite; margin-left: 2px; }
   .dots i:nth-child(2) { animation-delay: .15s; } .dots i:nth-child(3) { animation-delay: .3s; }
   @keyframes dot { 0%, 60%, 100% { transform: translateY(0); opacity: .4; } 30% { transform: translateY(-4px); opacity: 1; text-shadow: 0 0 6px #00F0FF; } }
+  #atts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; } #atts:empty { display: none; }
+  #atts .att { position: relative; display: inline-flex; align-items: center; max-width: 180px; height: 44px; padding: 0 8px; font-size: 11px; color: #e8fbff;
+    background: rgba(0, 240, 255, .06); border: 1px solid rgba(0, 240, 255, .4); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  #atts .att img { height: 44px; max-width: 80px; margin: 0 -8px; object-fit: cover; }
+  #atts .att b { position: absolute; top: 1px; right: 2px; font-weight: normal; font-size: 10px; color: #fff; background: rgba(6, 18, 46, .85); padding: 0 3px; cursor: pointer; }
+  #atts .att b:hover { color: #FF2E4D; }
+  #clip { color: #00F0FF; opacity: .55; cursor: pointer; padding: 7px 9px 0 2px; font-size: 14px; font-weight: bold; } #clip:hover { opacity: 1; text-shadow: 0 0 6px #00F0FF; }
+  .qrep { display: flex; gap: 8px; margin: 4px 0 8px; } .qrep span { padding: 3px 9px; font-size: 11px; cursor: pointer; color: #e8fbff; border: 1px solid rgba(255, 79, 216, .55); background: rgba(255, 79, 216, .08); }
+  .qrep span:hover { background: rgba(255, 79, 216, .2); color: #fff; }
+  .say .tok { font-size: 10.5px; color: #5f8299; margin: -2px 0 8px; letter-spacing: .2px; }
+  .navon { outline: 1px solid #00F0FF !important; outline-offset: 2px; box-shadow: 0 0 10px rgba(0, 240, 255, .45) !important; }   /* keyboard navigation highlight */
+  #in.navon { outline: none !important; box-shadow: none !important; } #inrow:has(#in.navon) { box-shadow: 0 0 12px rgba(0, 240, 255, .28); border-color: rgba(0, 240, 255, .5); }   /* the text box: a very dim glow, no box */
+  #clip.navon { outline: none !important; box-shadow: none !important; opacity: 1; text-shadow: 0 0 6px #00F0FF, 0 0 12px #00F0FF; }   /* + : it glows */
   #in { caret-color: #00F0FF; } #in:focus { box-shadow: 0 0 10px rgba(0, 240, 255, .25), inset 0 0 8px rgba(0, 240, 255, .08); }
   /* Spotify now-playing strip */
-  #np { display: none; align-items: center; gap: 8px; margin: 0 0 7px; padding: 4px 6px; border: 1px solid rgba(30, 215, 96, .35);
-    background: linear-gradient(90deg, rgba(30, 215, 96, .08), transparent); }
-  #np.on { display: flex; }
+  /* always there. Nothing playing = the strip sweeps right into its Spotify logo; a song starts = it sweeps back out.
+     justify-content flex-end: while it narrows, the overflow is cut on the left, so the logo on the right stays put */
+  #np { display: flex; flex-shrink: 0; align-items: center; justify-content: flex-end; gap: 8px; margin: 0 0 7px auto; padding: 4px 6px; border: 1px solid rgba(30, 215, 96, .35);
+    background: linear-gradient(90deg, rgba(30, 215, 96, .08), transparent); width: 100%; max-width: 100%; overflow: hidden; box-sizing: border-box;
+    transition: max-width .4s cubic-bezier(.6, 0, .3, 1), padding .4s, background .4s, height .4s, margin-bottom .4s; }
+  #np > :not(.splogo) { flex-shrink: 0; transition: opacity .22s .12s; } #np > #npm { flex: 1 0 140px; }
+  /* . music commands: the button flashes; .queue: a ticker scrolls the queued song across the strip */
+  .npb.flash { animation: npflash .5s ease-out; } @keyframes npflash { 0% { opacity: 1; color: #fff; text-shadow: 0 0 10px #1ED760, 0 0 2px #fff; transform: scale(1.45); } }
+  .npb { display: inline-block; }
+  /* shuffle: dim when off, lit with a dot under it when on (like Spotify) */
+  .npsh, .spsh { position: relative; line-height: 0; } .npsh svg { width: 13px; height: 13px; } .spsh svg { width: 18px; height: 18px; }
+  .npsh:not(.on), .spsh:not(.on) { opacity: .45; } .npsh.on::after, .spsh.on::after { content: ""; position: absolute; left: 50%; bottom: -4px; width: 3px; height: 3px; margin-left: -1.5px; border-radius: 50%; background: #1ED760; }
+  #npm { position: relative; }
+  /* no box, one plain colour: the title fades out, the queued song scrolls through its spot, the title fades back */
+  #npm .tick { position: absolute; inset: -2px 0; overflow: hidden; display: flex; align-items: center; font-size: 11px; white-space: nowrap; color: #dfffe9; }
+  #npm .tick .run { display: inline-flex; align-items: center; gap: 6px; will-change: transform; }
+  #npm .tick b { font-weight: normal; font-size: 9.5px; letter-spacing: .16em; }
+  #npm .tick img { width: 16px; height: 16px; image-rendering: pixelated; }
+  #npm .tick i { font-style: normal; }
+  #npt { transition: opacity .15s; } #npm.ticking #npt { opacity: 0; }
+  #np { height: 38px; } #np + #tabs { transition: margin-right .4s; }
+  /* folded: the strip shrinks to the logo and gives its row back; the tab bar (and all below) moves up beside it, never over it */
+  #np.mini { max-width: 29px; height: 22px; margin-bottom: -22px; padding: 3px; background: transparent; } #np.mini + #tabs { margin-right: 33px; }
+  #np.mini > :not(.splogo) { opacity: 0; pointer-events: none; transition-delay: 0s; }
+  #np.mini .npb.splogo { border-left-color: transparent; margin-left: 0; padding-left: 2px; }
+  #np.mini .splogo svg { animation: nplogo .28s .36s cubic-bezier(.3, 1.6, .5, 1) backwards; }   /* little pop as the strip lands in it */
+  @keyframes nplogo { 0% { transform: scale(1.4); } 100% { transform: none; } }
   #npart { width: 28px; height: 28px; image-rendering: pixelated; border: 1px solid rgba(0, 240, 255, .4); }
   #npm { flex: 1; min-width: 0; }
   #npt { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #dfffe9; }
   #npbar { height: 2px; margin-top: 4px; background: rgba(30, 215, 96, .15); } #npbar i { display: block; height: 100%; width: 0; background: #1ED760; box-shadow: 0 0 5px #1ED760; }
   .npb { cursor: pointer; color: #1ED760; font-size: 13px; opacity: .75; padding: 0 2px; } .npb:hover { opacity: 1; text-shadow: 0 0 6px #1ED760; }
-  /* 5-hour usage gauge */
-  #gauge { display: none; align-items: center; gap: 7px; font-size: 10px; letter-spacing: .1em; color: #7fbfd0; margin: 0 0 6px; }
-  #gauge.on { display: flex; }
-  #gbar { flex: 1; height: 5px; background: rgba(0, 240, 255, .1); border: 1px solid rgba(0, 240, 255, .3); position: relative; overflow: hidden; }
-  #gfill { position: absolute; inset: 0 auto 0 0; background: repeating-linear-gradient(90deg, var(--gc) 0 4px, transparent 4px 5px);
+  /* Spotify logo: opens the Spotify panel in the big window (title-bar copy lights up while it's open) */
+  .splogo { display: inline-flex; align-items: center; justify-content: center; } .splogo svg { width: 15px; height: 15px; display: block; pointer-events: none; }
+  .npb.splogo { margin-left: 2px; padding-left: 6px; border-left: 1px solid rgba(30, 215, 96, .3); } .npb.splogo:hover svg { filter: drop-shadow(0 0 4px #1ED760); }
+  body.app #win i[data-w=max] span { display: inline-block; font-size: 19px; transform: translateY(-3px); pointer-events: none; }   /* full screen: bigger than ⧉, raised so its bottom edge lines up with the buttons beside it */
+  /* switching modes: the big window switches on like a CRT (a bright line opens into the screen) and collapses back into a line on the way out */
+  body.app.appin #bubble { animation: crtOn .42s cubic-bezier(.2, .8, .2, 1) both; } body:not(.app).goout #bubble { animation: crtOff .22s cubic-bezier(.6, 0, .8, .4) both; } body.app.appout #bubble { animation: crtOff .22s cubic-bezier(.6, 0, .8, .4) both; }
+  @keyframes crtOn { 0% { clip-path: inset(50% 12% 50% 12%); filter: brightness(2.2); } 35% { clip-path: inset(49.4% 0 49.4% 0); filter: brightness(1.8); } 100% { clip-path: inset(0); filter: none; } }
+  @keyframes crtOff { 0% { clip-path: inset(0); } 65% { clip-path: inset(49.4% 0 49.4% 0); filter: brightness(1.8); } 100% { clip-path: inset(50% 50% 50% 50%); filter: brightness(2.2); } }
+  @media (prefers-reduced-motion: reduce) { body.app.appin #bubble, body.app.appout #bubble, body.goout #bubble { animation: none; } }
+  body.app #win i.sptb { display: none; color: #1ED760; } body.app.sp #win i.sptb, body.app.cw #win i.sptb { display: inline-grid; place-items: center; height: 28px; } #win i.sptb svg { width: 15px; height: 15px; pointer-events: none; }   /* only while the hub is open */
+  body.app #win i.cllogo { color: #D97757; opacity: .9; display: inline-grid; place-items: center; height: 28px; } body.app #win i.cllogo svg { display: block; pointer-events: none; }   /* claude.ai switch: the Claude mark */
+  body.app #win span { margin-right: 6px; }
+  /* usage gauge: 5-hour + weekly rows, shown only from the 5H button */
+  #gauge { display: none; flex-shrink: 0; flex-direction: column; gap: 3px; font-size: 10px; letter-spacing: .1em; color: #7fbfd0; margin: 0 0 6px; }
+  body.app #gauge { position: absolute; right: 16px; top: 40px; width: 300px; z-index: 6; margin: 0; padding: 6px 8px; background: rgba(4, 12, 32, .9); border: 1px solid rgba(0, 240, 255, .3); -webkit-app-region: no-drag; }   /* big window: up in the header, where the claude.ai view can't cover it */
+  #gauge.on { display: flex; } #gauge .grow { display: flex; align-items: center; gap: 7px; } #gauge .grow > span:first-child { width: 16px; }
+  /* usage button: a still speedometer; it only lights up while you point at it or the bar is open (no blinking) */
+  body.app #ubtn, body.app #head span, body.app #head a { -webkit-app-region: no-drag; }   /* the big window drags by its header strip: buttons on it must still take clicks */
+  #ubtn { display: inline-flex; align-self: center; color: #00F0FF; opacity: .4; cursor: pointer; padding: 0 2px; transition: opacity .15s, filter .15s; }
+  #ubtn svg { display: block; } #ubtn:hover, #ubtn.on { opacity: 1; filter: drop-shadow(0 0 4px rgba(0, 240, 255, .8)); }
+  #gauge .gbar { flex: 1; height: 5px; background: rgba(0, 240, 255, .1); border: 1px solid rgba(0, 240, 255, .3); position: relative; overflow: hidden; }
+  #gauge .gfill { position: absolute; inset: 0 auto 0 0; background: repeating-linear-gradient(90deg, var(--gc) 0 4px, transparent 4px 5px);
     box-shadow: 0 0 6px var(--gc); transition: width .6s; }
-  #gfill::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .5), transparent);
-    animation: sweep 2.8s linear infinite; }
   @keyframes sweep { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
   .say.wiping > div { animation: wipe .26s ease-in forwards; }
   @keyframes wipe { to { opacity: 0; transform: translateY(-8px); filter: blur(2px); } }
@@ -181,13 +283,223 @@
   @keyframes sweep2 { 0% { top: 0; opacity: 0; } 15% { opacity: .9; } 85% { opacity: .9; } 100% { top: 100%; opacity: 0; } }
   #tag.flick { animation: flick .5s steps(5); } @keyframes flick { 20%, 60% { opacity: .2; } 40%, 80% { opacity: 1; text-shadow: 0 0 6px #FF2E4D; } }
   .caret { animation: b 1s steps(1) infinite; } @keyframes b { 50% { opacity: 0; } }
+  /* ===== terminal-style chat (cli.js): Claude Code's CLI feel in the companion's colours (cyan = accent, red = alerts) ===== */
+  #inrow { display: flex; align-items: flex-start; gap: 6px; flex-shrink: 0; margin-top: 8px; border: 1px solid rgba(0, 240, 255, .35); background: rgba(0, 0, 0, .35); padding-left: 8px; }
+  #inrow:has(> #in:not([style*="block"])) { display: none; }
+  #inrow:focus-within { border-color: #00F0FF; box-shadow: 0 0 10px rgba(0, 240, 255, .25), inset 0 0 8px rgba(0, 240, 255, .08); }
+  #inrow #in { margin: 0; border: 0; background: none; box-shadow: none !important; flex: 1; padding-left: 0; }
+  #prompt { color: #00F0FF; padding-top: 6px; font-weight: bold; }
+  #inrow.bash { border-color: #FF4FD8; box-shadow: 0 0 10px rgba(255, 79, 216, .3); } #inrow.bash #prompt { color: #FF4FD8; } #inrow.bash #in { caret-color: #FF4FD8; }
+  #inrow.big #in { min-height: 40vh; max-height: 60vh; }
+  /* input: readable size; drag the bar on its top edge to resize (the chat and his window grow with it) */
+  #inrow { position: relative; } #inrow #in { font-size: 14px; padding-top: 7px; }
+  #inrow:not(.big) #in { min-height: var(--inh, 84px); max-height: max(12em, var(--inh, 84px)); }
+  #inrow #prompt { font-size: 14px; padding-top: 7px; }
+  #isz { position: absolute; left: 0; right: 0; top: -5px; height: 9px; cursor: ns-resize; z-index: 2; }
+  #isz::after { content: ''; position: absolute; left: 50%; top: 3px; width: 34px; height: 3px; margin-left: -17px; background: rgba(0, 240, 255, .35); }
+  #isz:hover::after, body.sizing #isz::after { background: #00F0FF; box-shadow: 0 0 6px #00F0FF; width: 60px; margin-left: -30px; transition: width .15s, margin .15s; }
+  #isz.cap::after { background: #FF2E4D !important; box-shadow: 0 0 6px #FF2E4D !important; }   /* as tall as it goes */
+  body.sizing, body.sizing * { cursor: ns-resize !important; user-select: none; }
+  body.sizing #inrow #in { box-shadow: inset 0 0 0 1px rgba(0, 240, 255, .55), 0 0 10px rgba(0, 240, 255, .18); transition: none; }
+  /* Spotify panel (sp.js): big window only, laid out like the Spotify desktop app. Library | main | queue, player bar under them */
+  #spp { display: none; position: absolute; left: 1px; right: 1px; top: 35px; bottom: 14px; z-index: 5; padding: 8px; gap: 8px; background: linear-gradient(#061029, #040c20); border-top: 1px solid rgba(0, 240, 255, .35); color: #8fb3c9;
+    font: 13px/1.35 'Segoe UI', system-ui, sans-serif; grid-template: minmax(0, 1fr) auto / var(--lw, minmax(170px, 22%)) 8px minmax(0, 1fr) 8px var(--qw, minmax(170px, 22%)); column-gap: 0; }
+  body.app.sp #spp { display: grid; }
+  #spp ::-webkit-scrollbar { width: 10px; height: 8px; } #spp ::-webkit-scrollbar-thumb { background: rgba(0, 240, 255, .25); border: 2px solid transparent; background-clip: padding-box; border-radius: 6px; } #spp ::-webkit-scrollbar-track { background: transparent; }
+  #spp b { font-weight: 600; } #spp a { cursor: pointer; color: inherit; }
+  #spp img, .splikedart { object-fit: cover; flex: none; }
+  .splib, .spmain, .spqueue { background: rgba(0, 240, 255, .035); border: 1px solid rgba(0, 240, 255, .16); border-radius: 8px; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+  .splibh, .spqh { display: flex; align-items: center; gap: 10px; padding: 14px 16px 8px; color: #e8fbff; font-size: 15px; font-weight: 700; } .splibh svg { width: 22px; height: 22px; color: #8fb3c9; }
+  .spliblist, .spqlist { flex: 1; overflow-y: auto; padding: 0 8px 8px; }
+  .splibrow, .spqrow { display: flex; gap: 10px; align-items: center; padding: 6px 8px; border-radius: 6px; cursor: pointer; min-width: 0; }
+  .splibrow:hover, .spqrow:hover { background: rgba(0, 240, 255, .07); } .splibrow.on { background: rgba(0, 240, 255, .13); }
+  .splibrow img, .splibrow .splikedart { width: 44px; height: 44px; border-radius: 4px; } .spqrow img { width: 40px; height: 40px; border-radius: 4px; }
+  .splibrow > span, .spqrow > span { min-width: 0; } .splibrow b, .splibrow i, .spqrow b, .spqrow i { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-style: normal; }
+  .splibrow b, .spqrow b { color: #e8fbff; font-weight: 400; } .splibrow.on b, .spqrow.now b { color: #00F0FF; } .splibrow i, .spqrow i { font-size: 12px; }
+  .spqlist h3 { color: #e8fbff; font-size: 13px; margin: 10px 8px 4px; }
+  .splikedart { display: grid; place-items: center; background: linear-gradient(135deg, #0a2a6b, #00F0FF); } .splikedart svg { width: 42%; }
+  .spmain { position: relative; }
+  .spbar1 { display: flex; align-items: center; gap: 8px; padding: 10px 14px; position: absolute; top: 0; left: 0; right: 0; z-index: 2; }
+  .spnav { width: 30px; height: 30px; border-radius: 50%; background: rgba(0, 0, 0, .7); color: #e8fbff !important; display: grid; place-items: center; font-size: 22px; line-height: 1; }
+  .sphomeb { width: 40px; height: 40px; border-radius: 50%; background: rgba(0, 240, 255, .07); display: grid; place-items: center; color: #e8fbff !important; } .sphomeb svg { width: 22px; }
+  .spsearch { flex: 1; max-width: 420px; display: flex; align-items: center; gap: 8px; background: rgba(0, 240, 255, .07); border-radius: 500px; padding: 0 14px; height: 40px; border: 1px solid transparent; }
+  .spsearch:hover { background: rgba(0, 240, 255, .13); } .spsearch:focus-within { border-color: #00F0FF; box-shadow: 0 0 8px rgba(0, 240, 255, .3); } .spsearch svg { width: 18px; color: #8fb3c9; flex: none; }
+  .spq { flex: 1; min-width: 0; background: none; border: 0; outline: none; color: #e8fbff; font: inherit; font-size: 14px; }
+  .spview { flex: 1; overflow-y: auto; padding: 64px 20px 24px; background: linear-gradient(var(--tint, rgba(0, 240, 255, .14)), rgba(4, 12, 32, 0) 300px); }
+  .spmsg { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); background: rgba(4, 12, 32, .96); color: #00F0FF; border: 1px solid #00F0FF; box-shadow: 0 0 12px rgba(0, 240, 255, .35); padding: 7px 14px; border-radius: 6px; font-size: 12px; opacity: 0; pointer-events: none; transition: opacity .2s; max-width: 90%; }
+  .spmsg.on { opacity: 1; }
+  .sphi { color: #e8fbff; font-size: 26px; margin: 4px 0 16px; }
+  .sptiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; margin-bottom: 20px; }
+  .sptile { position: relative; display: flex; align-items: center; gap: 10px; height: 56px; background: rgba(0, 240, 255, .07); border-radius: 4px; overflow: hidden; cursor: pointer; transition: background .2s; }
+  .sptile:hover { background: rgba(0, 240, 255, .17); } .sptile img, .sptile .splikedart { width: 56px; height: 56px; } .sptile b { color: #e8fbff; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 48px; }
+  .sptile .spfab { right: 8px; bottom: 8px; width: 36px; height: 36px; } .sptile:hover .spfab { opacity: 1; transform: none; }
+  .spsec { margin-bottom: 22px; } .spsec h2, .sptop2 h2 { color: #e8fbff; font-size: 21px; margin: 0 0 10px; }
+  .spchips { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 18px; }
+  .spchips a { padding: 6px 13px; border-radius: 32px; background: rgba(0, 240, 255, .07); color: #e8fbff !important; font-size: 13px; } .spchips a:hover { background: rgba(0, 240, 255, .12); }
+  .spchips a.on { background: #00F0FF; color: #000 !important; }
+  .spgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px; } .spgrid.onerow { grid-auto-rows: 0; grid-template-rows: auto; overflow: hidden; row-gap: 0; }
+  .spcard { position: relative; padding: 12px; border-radius: 6px; cursor: pointer; transition: background .2s; min-width: 0; } .spcard:hover { background: rgba(0, 240, 255, .07); }
+  .spcard img, .spcard .splikedart { display: block; width: 100%; aspect-ratio: 1; height: auto; border-radius: 6px; margin-bottom: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, .5); }
+  .spcard.round img { border-radius: 50%; }
+  .spcard b, .spcard span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .spcard b { color: #e8fbff; font-weight: 400; } .spcard span { font-size: 12px; margin-top: 3px; }
+  .spfab { position: absolute; width: 46px; height: 46px; border-radius: 50%; background: #00F0FF; color: #000 !important; display: grid; place-items: center; box-shadow: 0 8px 8px rgba(0, 0, 0, .3);
+    opacity: 0; transform: translateY(8px); transition: opacity .3s, transform .3s; } .spfab svg { width: 45%; margin-left: 2px; pointer-events: none; } .spfab:hover { transform: scale(1.04) !important; background: #7ff8ff; }
+  .spcard .spfab { right: 20px; top: calc(100% - 100px); } .spcard:hover .spfab { opacity: 1; transform: none; }
+  .sptop2 { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 20px; margin-bottom: 22px; }
+  .sptopres { position: relative; padding: 20px; border-radius: 8px; background: rgba(0, 240, 255, .07); cursor: pointer; transition: background .2s; } .sptopres:hover { background: rgba(0, 240, 255, .13); }
+  .sptopres img, .sptopres .splikedart { display: block; width: 92px; height: 92px; border-radius: 6px; box-shadow: 0 8px 24px rgba(0, 0, 0, .5); } .sptopres.round img { border-radius: 50%; }
+  .sptopres h3 { color: #e8fbff; font-size: 28px; line-height: 1.15; margin: 18px 0 4px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; word-break: break-word; } .sptopres span b { color: #e8fbff; font-weight: 400; }
+  .sptopres .spfab { right: 20px; bottom: 20px; } .sptopres:hover .spfab { opacity: 1; transform: none; }
+  .sptracks { display: flex; flex-direction: column; }
+  .sptr, .sptrh { display: grid; grid-template-columns: 26px minmax(0, 1fr) 28px 46px 28px; gap: 12px; align-items: center; padding: 0 12px; height: 56px; border-radius: 4px; }
+  .sptracks.wide .sptr, .sptracks.wide .sptrh { grid-template-columns: 26px minmax(0, 4fr) minmax(0, 3fr) 28px 46px 28px; }
+  .sppl, .spmore { opacity: 0; display: grid; place-items: center; cursor: pointer; } .sppl svg, .spmore svg { width: 16px; height: 16px; }
+  .sptr:hover .sppl, .sptr:hover .spmore { opacity: .75; } .sppl:hover, .spmore:hover { opacity: 1 !important; color: #00F0FF !important; }
+  .sprz { cursor: col-resize; position: relative; } .sprz::after { content: ''; position: absolute; top: 8px; bottom: 8px; left: 3px; width: 2px; border-radius: 1px; background: transparent; transition: background .15s; }
+  .sprz:hover::after, body.sprsz .sprz::after { background: rgba(0, 240, 255, .5); } body.sprsz, body.sprsz * { cursor: col-resize !important; user-select: none !important; }
+  .splibh b { white-space: nowrap; } #spp.libmini .splibh b, #spp.libmini .splibrow > .spltx { display: none; }   /* the text only: Liked Songs' cover is a span too */ #spp.libmini .splibh, #spp.libmini .splibrow { justify-content: center; padding-left: 0; padding-right: 0; }
+  #spp.noq .spqueue { display: none; }
+  .spfind { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; padding: 4px 10px; border-radius: 4px; color: #8fb3c9; } .spfind svg { width: 15px; height: 15px; }
+  .spfind input { width: 130px; background: none; border: 0; outline: none; color: #e8fbff; font: inherit; font-size: 13px; caret-color: #00F0FF; } .spfind:focus-within { background: rgba(0, 240, 255, .08); }
+  .sprep, .spdev, .spqbtn { position: relative; opacity: .7; } .sprep.on, .spqbtn.on { color: #00F0FF; opacity: 1; } .sprep.one::after { content: '1'; position: absolute; top: -3px; right: -5px; font-size: 9px; font-weight: 700; }
+  .spvol .spdev svg, .spvol .spqbtn svg { width: 16px; height: 16px; } .spvol .spdev, .spvol .spqbtn { display: grid; place-items: center; margin-right: 10px; } .spdev:hover, .spqbtn:hover, .sprep:hover { opacity: 1; color: #e8fbff; }
+  .spcm div i { margin-left: auto; color: #5f8299; font-style: normal; font-size: 11px; }
+  .spnow .npadd svg { width: 16px; height: 16px; } .spnow .npadd { opacity: .5; display: grid; margin-left: 8px; align-self: center; } .spnow .npadd:hover { opacity: 1; color: #00F0FF; }
+  .sppop { position: absolute; display: none; z-index: 20; width: 240px; padding: 6px; background: rgba(6, 18, 46, .97); border: 1px solid rgba(0, 240, 255, .6); box-shadow: 0 0 16px rgba(0, 240, 255, .3); }
+  .sppoph { font-size: 11px; color: #8fb3c9; padding: 2px 4px 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sppop input { width: 100%; box-sizing: border-box; padding: 5px 8px; margin-bottom: 4px; font: inherit; font-size: 12px; color: #fff; background: rgba(0, 0, 0, .35); border: 1px solid rgba(0, 240, 255, .35); outline: none; caret-color: #00F0FF; }
+  .sppopl { max-height: 220px; overflow-y: auto; } .sppopl div { display: flex; align-items: center; gap: 8px; padding: 4px; cursor: pointer; font-size: 12px; color: #e8fbff; }
+  .sppopl div:hover { background: rgba(0, 240, 255, .12); } .sppopl img, .sppopl .splikedart { width: 28px; height: 28px; flex: none; } .sppopl i { display: block; padding: 6px; color: #8fb3c9; font-size: 12px; }
+  .sptrh { height: 34px; border-bottom: 1px solid rgba(0, 240, 255, .1); margin-bottom: 8px; font-size: 12px; border-radius: 0; }
+  .sptr { cursor: pointer; } .sptr:hover { background: rgba(0, 240, 255, .1); } .spn { text-align: right; font-variant-numeric: tabular-nums; } .spdur { text-align: right; font-variant-numeric: tabular-nums; font-size: 12px; }
+  .sptt { display: flex; gap: 12px; align-items: center; min-width: 0; } .sptt img { width: 40px; height: 40px; border-radius: 4px; } .sptt > span { min-width: 0; }
+  .sptt b, .sptt i, .spal { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-style: normal; } .sptt b { color: #e8fbff; font-weight: 400; font-size: 14px; } .sptt i, .spal { font-size: 12px; }
+  .sptr.now b, .sptr.now .spn { color: #00F0FF; }
+  .spadd { opacity: 0; font-size: 16px; text-align: center; } .sptr:hover .spadd { opacity: .8; } .spadd:hover { opacity: 1 !important; color: #e8fbff !important; }
+  .spbanner { display: flex; gap: 20px; align-items: flex-end; margin: 0 0 20px; } .spbanner img, .spbanner .splikedart { width: 168px; height: 168px; border-radius: 6px; box-shadow: 0 8px 40px rgba(0, 0, 0, .5); }
+  .spbanner.round img { border-radius: 50%; } .spbanner > div { min-width: 0; } .spbanner span { font-size: 13px; color: #e8fbff; }
+  .spbanner h1 { color: #e8fbff; font-size: clamp(28px, 4.2vw, 64px); font-weight: 800; letter-spacing: -.02em; line-height: 1.05; margin: 6px 0 10px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .spbanner i { font-style: normal; font-size: 13px; color: #e8fbff; opacity: .8; }
+  .spacts { display: flex; align-items: center; gap: 22px; margin: 4px 0 18px; } .spacts a { color: #8fb3c9; } .spacts a:hover { color: #e8fbff; } .spacts svg { width: 28px; height: 28px; display: block; pointer-events: none; }
+  .spbig { width: 56px; height: 56px; border-radius: 50%; background: #00F0FF; color: #000 !important; display: grid; place-items: center; transition: transform .1s; } .spbig:hover { transform: scale(1.04); background: #7ff8ff; } .spbig svg { width: 24px !important; margin-left: 2px; }
+  .spsh { position: relative; } .spsh.on { color: #00F0FF !important; } .spsh.on::after { content: ''; position: absolute; left: 50%; bottom: -6px; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: #00F0FF; }
+  .spnone { padding: 20px 8px; }
+  .spplayer { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr); align-items: center; gap: 16px; height: 64px; padding: 0 8px; }
+  .spnow { display: flex; gap: 12px; align-items: center; min-width: 0; } .spart { width: 56px; height: 56px; border-radius: 4px; } .spnow > div { min-width: 0; }
+  .spnow b, .spnow span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .spnow b { color: #e8fbff; font-weight: 400; font-size: 14px; } .spnow span { font-size: 12px; }
+  .spctr { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; }
+  .spctl { display: flex; align-items: center; gap: 20px; } .spctl a { color: #8fb3c9; display: grid; place-items: center; } .spctl a:hover { color: #e8fbff; } .spctl svg { width: 16px; height: 16px; pointer-events: none; }
+  .sppp { width: 32px; height: 32px; border-radius: 50%; background: #00F0FF; box-shadow: 0 0 10px rgba(0, 240, 255, .5); color: #000 !important; } .sppp:hover { transform: scale(1.06); } .sppp svg { width: 16px !important; }
+  .spprog { display: flex; align-items: center; gap: 8px; width: 100%; max-width: 560px; font-size: 11px; font-variant-numeric: tabular-nums; }
+  .spseek { flex: 1; height: 4px; border-radius: 2px; background: rgba(0, 240, 255, .18); cursor: pointer; } .spseek i { display: block; height: 100%; width: 0; border-radius: 2px; background: #00F0FF; box-shadow: 0 0 6px #00F0FF; } .spseek:hover i { background: #00F0FF; }
+  .spvol { display: flex; align-items: center; gap: 8px; justify-content: flex-end; } .spvol svg { width: 16px; height: 16px; }
+  .spvol input { width: 96px; accent-color: #00F0FF; } .spvol input:hover { accent-color: #00F0FF; }
+  /* one-time nudge toward the big window: ⧉ blips for as long as his line is up */
+  #pop.blip { animation: blip .7s ease-out infinite; } @keyframes blip { 0% { opacity: 1; color: #fff; text-shadow: 0 0 4px #00F0FF, 0 0 14px #00F0FF; transform: scale(1.5); } 100% { opacity: .35; transform: none; } }
+  #foot { display: flex; gap: 10px; flex-shrink: 0; min-height: 1.35em; padding: 3px 2px 0; font-size: 10.5px; color: #5f8fa0; white-space: nowrap; overflow: hidden; }
+  #bubble:has(#in:not([style*="block"])) #foot, #bubble:has(#in:not([style*="block"])) #queue { display: none; }
+  #fl { flex: 1; overflow: hidden; text-overflow: ellipsis; transition: opacity .25s; } #fr { transition: opacity .4s; }
+  #fl.mode-acceptEdits { color: #FF2E4D; } #fl.mode-bypassPermissions { color: #FF2E4D; font-weight: bold; text-shadow: 0 0 6px #FF2E4D; } #fl.mode-plan { color: #b9a6ff; } #fr.warn { color: #FFB020; } #fr.bad { color: #FF2E4D; }
+  #fl b, #fr b { font-weight: normal; color: #9fd3e3; }
+  #queue { flex-shrink: 0; font-size: 11.5px; color: #cfefff; max-height: 6.4em; overflow-y: auto; }   /* never squeezed away: up to ~4 rows, then it scrolls */
+  #queue:not(:empty) { margin-top: 6px; padding: 3px 6px; border-left: 2px solid #FF2E4D; background: rgba(255, 46, 77, .06); }
+  #queue .qh { display: block; color: #FF2E4D; font-size: 10px; letter-spacing: .14em; margin-bottom: 1px; }
+  #queue div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 1px 2px; }
+  #queue div::before { content: '↳ '; color: #FF2E4D; }
+  /* working line: spinner glyph, shimmering verb, dim stats */
+  #spin { display: none; flex-shrink: 0; margin-top: 6px; font-size: 11.5px; color: #5f8fa0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #spin.on { display: block; } #spin .g { color: #00F0FF; display: inline-block; width: 1.2em; text-shadow: 0 0 6px #00F0FF; }
+  #spin .v { background: linear-gradient(90deg, #00F0FF 0%, #00F0FF 40%, #fff 50%, #00F0FF 60%, #00F0FF 100%); background-size: 220% 100%;
+    -webkit-background-clip: text; background-clip: text; color: transparent; animation: shim 1.8s linear infinite; }
+  @keyframes shim { from { background-position: 110% 0; } to { background-position: -110% 0; } }
+  #spin .k { color: #9fd3e3; }
+  /* transcript blocks: one stream, a marker on the left of each */
+  .say > .me { background: rgba(0, 240, 255, .06); padding: 3px 6px; border-left: 2px solid #FF2E4D; }
+  .say > .him { position: relative; padding-left: 15px; } .say > .him::before { content: '⏺'; position: absolute; left: 0; top: 0; color: #00F0FF; font-size: 10px; line-height: 1.9; }
+  .say > .him.md { white-space: normal; }
+  .md p { margin: 0 0 6px; } .md p:last-child { margin-bottom: 0; } .md h1, .md h2, .md h3, .md h4 { margin: 8px 0 4px; font-size: 13px; color: #FF2E4D; letter-spacing: .06em; }
+  .md h1::before { content: '# '; } .md h2::before { content: '## '; } .md h3::before, .md h4::before { content: '### '; }
+  .md ul, .md ol { margin: 2px 0 6px; padding-left: 18px; } .md li { margin: 1px 0; } .md strong { color: #fff; } .md em { color: #d8ceff; }
+  .md code { color: #00F0FF; background: rgba(0, 240, 255, .08); padding: 0 3px; }
+  .md pre { margin: 4px 0 6px; padding: 6px 8px; background: rgba(0, 0, 0, .4); border-left: 2px solid rgba(0, 240, 255, .5); overflow-x: auto; white-space: pre; font-size: 11.5px; }
+  .md pre code { background: none; color: #cfefff; padding: 0; } .md a { color: #00F0FF; }
+  .md blockquote { margin: 4px 0; padding-left: 8px; border-left: 2px solid #FF2E4D; color: #9fd3e3; } .md hr { border: 0; border-top: 1px solid rgba(0, 240, 255, .25); }
+  .md table { border-collapse: collapse; margin: 4px 0; font-size: 11.5px; } .md td, .md th { border: 1px solid rgba(0, 240, 255, .25); padding: 2px 6px; } .md th { color: #FF2E4D; }
+  .hl-k { color: #FF2E4D; } .hl-s { color: #b9ffb0; } .hl-c { color: #5f8fa0; font-style: italic; } .hl-n { color: #FFB020; }
+  /* tool calls: ⏺ Name(args), result under ⎿, long output collapsed */
+  .say > .tl, .say .kids > .tl { margin: 0 0 6px; font-size: 11.5px; white-space: normal; }
+  .tl .hd { cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tl .bl { display: inline-block; width: 15px; color: #00F0FF; font-size: 10px; } .tl.run .bl { animation: b .8s steps(1) infinite; }
+  .tl.ok .bl { color: #1ED760; text-shadow: 0 0 5px #1ED760; } .tl.err .bl { color: #FF2E4D; text-shadow: 0 0 5px #FF2E4D; }
+  .tl .nm { font-weight: bold; color: #fff; } .tl .ar { color: #9fd3e3; }
+  .tl .rs { position: relative; margin-left: 15px; padding-left: 18px; color: #7fbfd0; white-space: pre-wrap; word-break: break-word; font-size: 11px; }
+  .tl .rs::before { content: '⎿'; position: absolute; left: 2px; color: #5f8fa0; } .tl .more { color: #5f8fa0; margin-left: 33px; font-size: 10.5px; }
+  .tl .full { display: none; margin: 2px 0 0 33px; max-height: 260px; overflow: auto; white-space: pre-wrap; word-break: break-word; font-size: 10.5px; color: #c9f6ff; border-left: 1px solid rgba(0, 240, 255, .3); padding-left: 6px; user-select: text; }
+  .tl.open > .full, body.verbose .tl > .full { display: block; } .tl.open > .more, body.verbose .tl > .more { display: none; }
+  .tl .kids { display: none; margin: 3px 0 0 12px; padding-left: 6px; border-left: 1px dashed rgba(0, 240, 255, .25); } .tl.open > .kids, body.verbose .tl > .kids { display: block; }
+  .tl.err .rs { color: #ff8a9b; }
+  /* inline diffs */
+  .df { margin: 3px 0 0 33px; font-size: 10.5px; overflow-x: auto; } .df div { white-space: pre; } .df i { font-style: normal; display: inline-block; width: 3.5em; color: #5f8fa0; text-align: right; margin-right: 8px; }
+  .df .a { background: rgba(30, 215, 96, .16); color: #c8ffd8; } .df .r { background: rgba(255, 46, 77, .18); color: #ffc8d0; }
+  .df .gap { color: #5f8fa0; }
+  /* thinking: dim, collapsed */
+  .say details.th > summary { color: #7f8fb0; font-style: italic; } body.verbose .say details.th > pre { display: block; }
+  /* todos */
+  .todo div, #todo div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .todo .d, #todo .d { text-decoration: line-through; opacity: .5; } .todo .p, #todo .p { font-weight: bold; color: #fff; }
+  .todo { margin: 2px 0 0 33px; font-size: 11px; color: #9fd3e3; }
+  #todo { display: none; flex-shrink: 0; margin-top: 6px; padding: 4px 8px; font-size: 11px; color: #9fd3e3; border: 1px solid rgba(0, 240, 255, .22); background: rgba(0, 240, 255, .04); }
+  #todo.on { display: block; } #todo .h { color: #FF2E4D; font-size: 10px; letter-spacing: .14em; margin-bottom: 2px; }
+  /* sys lines: interrupted */
+  .say > .int { color: #FF2E4D; font-size: 11px; } .say > .int::before { content: '⎿  '; color: #5f8fa0; }
+  .say > .bash { color: #ffb8f0; } .say > .bash::before { content: '! '; color: #FF4FD8; }
+  /* permission card (inline, never a modal) */
+  #ask { border: 1px solid rgba(0, 240, 255, .5); border-top: 0; border-left: 2px solid #FF2E4D; padding: 6px 9px; background: rgba(255, 46, 77, .05); }
+  #ask .t { color: #FF2E4D; font-size: 10.5px; letter-spacing: .14em; margin-bottom: 4px; }
+  #ask .pv { color: #ffd2d8; word-break: break-all; max-height: 120px; overflow-y: auto; margin-bottom: 6px; white-space: pre-wrap; font-size: 11.5px; }
+  #ask .pv.md { white-space: normal; word-break: normal; max-height: 140px; color: #cfefff; }   /* leaves room for the answer options below it */
+  #ask .q { margin-bottom: 3px; } #ask .o { cursor: pointer; padding: 1px 0 1px 14px; color: #9fd3e3; position: relative; }
+  #ask .o.on { color: #fff; } #ask .o.on::before { content: '❯'; position: absolute; left: 0; color: #00F0FF; text-shadow: 0 0 6px #00F0FF; }
+  #ask .o:hover { color: #fff; }
+  /* pickers: / commands, @ files, ctrl+r history, alt+r rewind */
+  #pick { display: none; flex-shrink: 0; margin-top: 6px; max-height: 190px; overflow-y: auto; font-size: 11.5px; border: 1px solid rgba(0, 240, 255, .3); background: rgba(4, 12, 32, .92); }
+  #pick.on { display: block; } #pick .h { color: #FF2E4D; font-size: 10px; letter-spacing: .14em; padding: 3px 8px; }
+  #pick .r { padding: 2px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+  #pick .r.on { background: linear-gradient(90deg, rgba(0, 240, 255, .2), transparent); } #pick .n { color: #00F0FF; } #pick .ds { color: #5f8fa0; margin-left: 10px; }
+  #pick .r.on .n::before { content: '❯ '; } #pick::-webkit-scrollbar { width: 4px; } #pick::-webkit-scrollbar-thumb { background: rgba(0, 240, 255, .4); }
+  /* '?' sheet: its own pop-up over the chat (never resizes it); scrolls on its own */
+  #cheat { display: none; position: absolute; inset: 6px; z-index: 8; overflow-y: auto; padding: 8px 10px; font-size: 11px; color: #7fbfd0;
+    background: rgba(4, 12, 32, .97); border: 1px solid rgba(0, 240, 255, .55); box-shadow: 0 0 14px rgba(0, 240, 255, .25);
+    grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 3px 14px; align-content: start; }
+  #cheat.on { display: grid; }
+  #cheat .ch { grid-column: 1 / -1; color: #FF2E4D; font-size: 10px; letter-spacing: .14em; margin-top: 6px; } #cheat .ch:first-child { margin-top: 0; }
+  #cheat .cx { position: sticky; top: 0; grid-column: 1 / -1; justify-self: end; height: 0; color: #00F0FF; cursor: pointer; }
+  /* every pop-up panel (shortcuts, pickers, todos, question/permission cards, queue) shrinks and scrolls so the input box never gets shoved out */
+  #todo, #ask, #pick { flex-shrink: 1; min-height: 0; overflow-y: auto; }
+  #todo, #ask, #pick, #cheat, #queue, #tabs, #menu, #askq, #ask .pv { scroll-behavior: smooth; }   /* not .say: the streaming auto-follow must stay instant */
+  :is(#todo, #ask, #cheat, #queue)::-webkit-scrollbar { width: 4px; } :is(#todo, #ask, #cheat, #queue)::-webkit-scrollbar-thumb { background: rgba(0, 240, 255, .4); } #cheat b { color: #00F0FF; font-weight: normal; }
+  #pill { display: none; position: absolute; left: 50%; transform: translateX(-50%); bottom: 96px; z-index: 6; cursor: pointer; padding: 2px 10px; font-size: 10.5px;
+    color: #0a1430; background: #00F0FF; box-shadow: 0 0 10px rgba(0, 240, 255, .6); } #pill.on { display: block; }
+  .chip { color: #0a1430; background: #7fe9ff; padding: 0 4px; cursor: pointer; } .chip.open { background: none; color: inherit; }
+  /* activity group: a run of tool calls / thinking shows only its latest line; ▾ N beside it opens the lot */
+  .say > .act { position: relative; margin: 0 0 6px; } .act > .ab > * { margin-bottom: 4px !important; } .act > .ab > :last-child { margin-bottom: 0 !important; }
+  .act:not(.open) > .ab > :not(:last-child) { display: none; } body.verbose .act > .ab > * { display: block; }
+  /* collapsed: only the latest step's one header line (results, diffs, todos, output all tucked away) */
+  body:not(.verbose) .act:not(.open) > .ab > .tl:last-child > :not(.hd) { display: none !important; }   /* ctrl+o verbose still shows everything */
+  /* opened: every step with every detail: results, diffs, full output, agent steps */
+  .act.open .tl > .full, .act.open .tl > .kids { display: block; } .act.open .tl > .more { display: none; }
+  .act > .ah { position: absolute; right: 0; top: 0; z-index: 1; cursor: pointer; font-size: 10.5px; color: #5f8fa0; padding: 0 4px; background: rgba(6, 18, 46, .9); }
+  .act > .ah:hover { color: #00F0FF; text-shadow: 0 0 6px #00F0FF; } .act.open > .ah { color: #00F0FF; }
+  .act > .ab > :last-child .hd, .act > .ab > details:last-child > summary { padding-right: 74px; }
+  /* autocomplete: the guess sits in the box as grey text; → / Tab or the arrow button takes it */
+  #sug { display: none; cursor: pointer; color: #00F0FF; padding: 5px 8px 0; opacity: .7; } #sug.on { display: block; } #sug:hover { opacity: 1; text-shadow: 0 0 6px #00F0FF; }
 </style></head>
 <body>
-<canvas id="him"></canvas><div id="menu"></div><div id="bubble"><div id="holo"></div><div id="run" title="close chat"><svg width="14" height="14" viewBox="0 0 14 14"><g class="ring" fill="none" stroke-width="1.3"><path d="M7 .8 12.4 3.9" /><path d="M12.4 6.1v4" /><path d="M7 13.2 1.6 10.1" /><path d="M1.6 7.9v-4" /></g><path class="core" d="M7 4.2 9.4 5.6v2.8L7 9.8 4.6 8.4V5.6z"/></svg></div><div id="head"><div id="tag">//SYS::ONLINE</div><div id="mdl"></div></div><div id="lock" title="lock him here, on top of everything"><svg width="11" height="12" viewBox="0 0 11 12"><path d="M2.5 5.5V3.5a3 3 0 0 1 6 0V5.5" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="1" y="5.5" width="9" height="6" fill="currentColor"/></svg></div><div id="mbtn" title="settings">☰</div><div id="pop" title="pop out as an app window / dock back">⧉</div><div id="win"><span>//XXTREMEGOKU</span><b></b><i data-w="min" title="minimise">–</i><i data-w="dock" title="dock back to the bubble">⧉</i><i class="x" data-w="off" title="close (docks back)">✕</i></div><div id="stage"></div><div id="grip"></div><div id="gauge" title="Claude 5-hour usage window (shared by all models)"><span>5H</span><div id="gbar"><div id="gfill"></div></div><span id="gtxt"></span></div><div id="np"><img id="npart" alt=""><div id="npm"><div id="npt"></div><div id="npbar"><i></i></div></div><span class="npb" data-a="prev">⏮</span><span class="npb" id="npp" data-a="toggle">▶</span><span class="npb" data-a="next">⏭</span></div><div id="tabs"></div><div id="say" class="say"></div><div id="hud"></div><div id="ask"><div id="askq"></div><button data-how="allow">[Y] Allow</button><button data-how="always">[A] Always</button><button data-how="deny" class="no">[N] Deny</button></div><input id="in" placeholder="> ask me anything"></div>
+<img id="cshot" alt="" style="position:absolute;display:none;z-index:9;pointer-events:none"><canvas id="him"></canvas><div id="cameo"></div><div id="menu"></div><div id="bubble"><div id="holo"></div><div id="run" title="close chat"><svg width="14" height="14" viewBox="0 0 14 14"><g class="ring" fill="none" stroke-width="1.3"><path d="M7 .8 12.4 3.9" /><path d="M12.4 6.1v4" /><path d="M7 13.2 1.6 10.1" /><path d="M1.6 7.9v-4" /></g><path class="core" d="M7 4.2 9.4 5.6v2.8L7 9.8 4.6 8.4V5.6z"/></svg></div><div id="head"><div id="tag">//SYS::ONLINE</div><div id="mdl"></div><span id="ubtn" title="Claude usage (5-hour + weekly): click to check"><svg viewBox="0 0 24 16" width="19" height="13"><path d="M3 14a9 9 0 0 1 18 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M5.6 7.6l1.3.9M12 4.9v1.6M18.4 7.6l-1.3.9" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><path d="M12 14l4.6-5.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="14" r="1.7" fill="currentColor"/></svg></span></div><div id="lock" title="lock him here, on top of everything"><svg width="11" height="12" viewBox="0 0 11 12"><path d="M2.5 5.5V3.5a3 3 0 0 1 6 0V5.5" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="1" y="5.5" width="9" height="6" fill="currentColor"/></svg></div><div id="mbtn" title="settings">☰</div><div id="pop" title="pop out as an app window / dock back">⧉</div><div id="win"><span>//XXTREMEGOKU</span><i id="wneed" data-w="need" title="waiting on your answer: take me there">!</i><i id="wmenu" data-w="menu" title="settings">☰</i><i data-w="spotify" class="splogo sptb" title="Spotify"></i><i data-w="claude" class="cllogo" title="claude.ai / my chat"><svg viewBox="0 0 24 24" width="15" height="15"><path fill="currentColor" d="m4.7144 15.9555 4.7174-2.6471.079-.2307-.079-.1275h-.2307l-.7893-.0486-2.6956-.0729-2.3375-.0971-2.2646-.1214-.5707-.1215-.5343-.7042.0546-.3522.4797-.3218.686.0608 1.5179.1032 2.2767.1578 1.6514.0972 2.4468.255h.3886l.0546-.1579-.1336-.0971-.1032-.0972L6.973 9.8356l-2.55-1.6879-1.3356-.9714-.7225-.4918-.3643-.4614-.1578-1.0078.6557-.7225.8803.0607.2246.0607.8925.686 1.9064 1.4754 2.4893 1.8336.3643.3035.1457-.1032.0182-.0728-.164-.2733-1.3539-2.4467-1.445-2.4893-.6435-1.032-.17-.6194c-.0607-.255-.1032-.4674-.1032-.7285L6.287.1335 6.6997 0l.9957.1336.419.3642.6192 1.4147 1.0018 2.2282 1.5543 3.0296.4553.8985.2429.8318.091.255h.1579v-.1457l.1275-1.706.2368-2.0947.2307-2.6957.0789-.7589.3764-.9107.7468-.4918.5828.2793.4797.686-.0668.4433-.2853 1.8517-.5586 2.9021-.3643 1.9429h.2125l.2429-.2429.9835-1.3053 1.6514-2.0643.7286-.8196.85-.9046.5464-.4311h1.0321l.759 1.1293-.34 1.1657-1.0625 1.3478-.8804 1.1414-1.2628 1.7-.7893 1.36.0729.1093.1882-.0183 2.8535-.607 1.5421-.2794 1.8396-.3157.8318.3886.091.3946-.3278.8075-1.967.4857-2.3072.4614-3.4364.8136-.0425.0304.0486.0607 1.5482.1457.6618.0364h1.621l3.0175.2247.7892.522.4736.6376-.079.4857-1.2142.6193-1.6393-.3886-3.825-.9107-1.3113-.3279h-.1822v.1093l1.0929 1.0686 2.0035 1.8092 2.5075 2.3314.1275.5768-.3218.4554-.34-.0486-2.2039-1.6575-.85-.7468-1.9246-1.621h-.1275v.17l.4432.6496 2.3436 3.5214.1214 1.0807-.17.3521-.6071.2125-.6679-.1214-1.3721-1.9246L14.38 17.959l-1.1414-1.9428-.1397.079-.674 7.2552-.3156.3703-.7286.2793-.6071-.4614-.3218-.7468.3218-1.4753.3886-1.9246.3157-1.53.2853-1.9004.17-.6314-.0121-.0425-.1397.0182-1.4328 1.9672-2.1796 2.9446-1.7243 1.8456-.4128.164-.7164-.3704.0667-.6618.4008-.5889 2.386-3.0357 1.4389-1.882.929-1.0868-.0062-.1579h-.0546l-6.3385 4.1164-1.1293.1457-.4857-.4554.0608-.7467.2307-.2429 1.9064-1.3114Z"/></svg></i><b></b><i data-w="min" title="minimise">–</i><i data-w="dock" title="normal mode: dock back to the bubble">⧉</i><i data-w="max" title="full screen (F11)"><span>□</span></i><i class="x" data-w="off" title="close (docks back)">✕</i></div><div id="stage"></div><div id="grip"></div><div id="gauge" title="Claude usage: 5-hour window and weekly limit"><div class="grow" data-w="5h"><span>5H</span><div class="gbar"><div class="gfill"></div></div><span class="gtxt"></span></div><div class="grow" data-w="7d"><span>7D</span><div class="gbar"><div class="gfill"></div></div><span class="gtxt"></span></div></div><div id="np"><img id="npart" alt=""><div id="npm"><div id="npt"></div><div id="npbar"><i></i></div></div><span class="npb npsh" data-a="shuffle" title="shuffle"><svg viewBox="0 0 16 16"><path d="M1 4.5h2.6l5.8 7h2.8M1 11.5h2.6l1.9-2.3M10.5 4.5h2.7M11.4 2.6l1.9 1.9-1.9 1.9M11.4 9.6l1.9 1.9-1.9 1.9M7.6 6.8l1.8-2.3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="npb" data-a="prev">⏮</span><span class="npb" id="npp" data-a="toggle">▶</span><span class="npb" data-a="next">⏭</span><span class="npb splogo" data-a="sp" title="open Spotify in the big window">SPL</span></div><div id="tabs"></div><div id="say" class="say"></div><div id="pill">↓ new output</div><div id="hud"></div><div id="todo"></div><div id="spin"></div><div id="ask"></div><div id="queue"></div><div id="pick"></div><div id="cheat"></div><div id="inrow"><div id="isz" title="drag to resize"></div><span id="prompt">&gt;</span><textarea id="in" rows="1"></textarea><span id="sug" title="use the suggestion (→ or Tab)">→</span></div><div id="foot"><span id="fl"></span><span id="fr"></span></div></div>
 <script src="walkman.js"></script>
 <script>
 addEventListener('error', e => console.log('[page error]', e.message, 'line', e.lineno));
 const bubble = document.getElementById('bubble');
+document.getElementById('grip').after(document.getElementById('head'));   // header after the stage: Chromium applies drag regions in page order, so a later drag (the big window's stage) beats the header buttons' no-drag
 let say = document.getElementById('say');   // the log of the tab whose state is loaded (see inTab)
 const hud = document.getElementById('hud'),
   tag = document.getElementById('tag'), inp = document.getElementById('in');
@@ -205,7 +517,8 @@ const atBottom = () => say.scrollHeight - say.scrollTop - say.clientHeight < 24;
 function line(cls, text) { const d = document.createElement('div'); d.className = cls; d.textContent = text; say.appendChild(d); return d; }
 function speak(t) {
   if (!cur || !placeholder) cur = line('him', '');   // a new block, unless replacing the '...' placeholder
-  placeholder = t === '...'; target = t.replace(/\*\*|__|`/g, ''); shown = 0; nextT = 0; showBubble();
+  placeholder = t === '...'; target = t.replace(/\*\*|__|`/g, ''); shown = 0; nextT = 0; if (bubble.classList.contains('show')) showBubble();   // closed chat stays closed: the '!' alert says when it's done
+  cur.raw = placeholder ? '' : t; cur.final = false; cur.tw = null;   // raw markdown: rendered once the block has typed out (cli.js md)
   if (placeholder) { cur.innerHTML = '<span class="tcur"></span><span class="dots"><i>.</i><i>.</i><i>.</i></span>'; shown = target.length; }
 }
 
@@ -226,7 +539,7 @@ function showBubble() {
 }
 function hideBubble() {                          // play the glitch-out, then really hide
   if (locked || appMode) return;                   // locked: stays until unlocked; app mode: it's a window (minimise or dock it)
-  closeMenu(); inp.style.display = 'none'; if (!busy) setMood('idle');
+  closeMenu(); endNudge(); inp.style.display = 'none'; if (!busy) setMood('idle');   // his side-line goes with the chat
   if (!bubble.classList.contains('show') || bubble.classList.contains('out')) return;
   bubble.classList.add('out'); boxFx('out', () => { if (bubble.classList.contains('out')) bubble.classList.remove('show', 'out'); });
 }
@@ -249,19 +562,43 @@ function greet() {
   let line; do line = set[Math.random() * set.length | 0]; while (line === greet.last && set.length > 1);   // never the same twice in a row
   return greet.last = line;
 }
-// feature tips live in the chat box only: now and then one shows in the hint line when the chat opens
-const TIPS = ['tip: hold Right Alt and just talk', `tip: ask "what's on my screen?"`, 'tip: "skip this song" / "pause the music"',
-  'tip: "anything new in my inbox?"', 'tip: "switch to opus" for harder questions', 'tip: Ctrl+T new tab · Ctrl+W close',
-  'tip: ☰ for provider, model and talking style', 'tip: I can run commands for you', 'tip: Esc hides me, I keep working · say "stop" to stop'];
-function openInput() {
-  if (!bubble.classList.contains('show') && !hud.textContent && !busy && Math.random() < .35) hud.textContent = TIPS[Math.random() * TIPS.length | 0];
+// feature tips: he says one now and then by his side while the chat is open (the text box only ever shows autocomplete). [neutral, cyberpunk]
+const BIG_INTRO = ['Big window extras: ♫ Spotify panel, ◐ claude.ai, more room, and I bop to your music.',
+  'Big window perks: ♫ Spotify deck, ◐ claude.ai, room to stretch, and I vibe to your tunes.'];
+const TIPS = [['Hold Right Alt and just talk to me.', 'Hold Right Alt and just talk. I\'m listenin\'.'],
+  ['⧉ opens the big window: Spotify, claude.ai and more room.', '⧉ = big window. Spotify deck, claude.ai, more room.'],
+  ['Ask me "what\'s on my screen?"', 'Ask "what\'s on my screen?" I\'ll scan it.'],
+  ['I can skip songs or pause the music.', 'Want a new track? Just say skip.'],
+  ['Ask if anything new hit your inbox.', 'I can check your inbox for anything hot.'],
+  ['Say "switch to opus" for harder questions.', 'Tough gig? Say "switch to opus".'],
+  ['Ctrl+T opens a new tab, Ctrl+W closes it.', 'Ctrl+T for a new tab. Ctrl+W to delta it.'],
+  ['☰ has provider, model and talking style.', '☰ is where the settings live, choom.'],
+  ['I can run commands on this PC for you.', 'Need somethin\' run on your deck? Just ask.'],
+  ['Esc hides me, I keep working.', 'Esc hides me. I keep workin\' in the shadows.'],
+  ['Type .skip, .pause or .queue "song": music without the AI.', '.skip, .pause, .queue "song". Straight to the deck, no AI.'],
+  ['Type .stop to interrupt me.', '.stop flatlines whatever I\'m runnin\'.'],
+  ['Press ? for every shortcut.', 'Hit ? for the full cheat chip.'],
+  ['Ctrl+G opens a bigger editor.', 'Ctrl+G for a bigger editor. More room to scheme.'],
+  ['Drag the bar on top of the text box to resize it.', 'Drag the bar over the text box to stretch it.'],
+  ['⧉ pops me out into a big window.', '⧉ pops me out into a proper window.'],
+  ['Type @ to attach a file.', '@ to jack a file into the message.'],
+  ['Start with ! to run a shell command.', 'Lead with ! for raw shell. Careful, samurai.']];
+let tipAt = performance.now();
+setInterval(() => {   // every ~45-90 s of a quiet open chat (not typing, not working, nothing else showing by him)
+  const now = performance.now();
+  if (!bubble.classList.contains('show') || busy || alertOn || cameoUntil > now || now - lastAct < 10000 || now - tipAt < 45000 || Math.random() < .5) return;
+  tipAt = now; const t = TIPS[Math.random() * TIPS.length | 0]; nudge(t[CP() ? 1 : 0], false, 5000);
+}, 15000);
+function openInput() { endCameo(); wakeLoop();
+  if (alertOn) endAlert();
   if (!tab().greeted && !busy && !tab().setup) { tab().greeted = true; cur = null; placeholder = false; speak(tab().greetLine = greet()); }   // hello once per conversation (remembered so the model knows what it said)
   showBubble(); inp.style.display = 'block'; inp.focus();
   if (!busy) { setMood('listen'); if (!target) { tag.textContent = '//LISTENING'; } }
 }
 
-let cfg = { speakAll: false }, voiceTurn = false;   // shortcut: one Kokoro voice (am_michael) until the user's own voice model exists
-cc.on('settings', s => { cfg = s; gauge(s.usage); const p = s.provider || 'claude'; document.getElementById('mdl').textContent = (p === 'claude' ? s.model || 'haiku' : (s.pmodel || {})[p] || p).toUpperCase() + ' · ' + (s.style || 'neutral').toUpperCase(); });
+let cfg = {}, voiceTurn = false;
+cc.on('settings', s => { if (appMode && s.claudeWeb && !cfg.claudeWeb) setTimeout(() => nudge(CP() ? 'claude.ai is a web page, choom: run it with your mouse. Keys go straight to the page.' : 'claude.ai is a web page: use your mouse in there. Arrow keys and WASD go to the page.', false, 5000), 400);   // switching to claude.ai: keyboard nav stops at the web page
+  cfg = s; document.body.classList.toggle('cw', !!s.claudeWeb); const p = s.provider || 'claude'; document.getElementById('mdl').textContent = (p === 'claude' ? s.model || 'haiku' : (s.pmodel || {})[p] || p).toUpperCase() + ' · ' + (s.style || 'neutral').toUpperCase(); });
 // screen vision: the menu / hotkey grabs the screen; the next question carries the screenshot's path for him to read
 let shot = null;
 // model / provider changed (menu, "switch to ...", or Claude's set_model): a small line in the chat says so
@@ -272,6 +609,24 @@ cc.on('settings', s => {
   lastModel = mk;
 });
 const dropAttachment = () => { if (shot) { shot = null; hud.textContent = ''; } };   // attachments belong to one chat: never carried into another
+cc.on('ocr-text', t => {   // cursor menu "Copy out the text": read by Windows OCR, already on the clipboard
+  if (!appMode && !bubble.classList.contains('show')) openInput();
+  line('sys', '⧉ Copied (read on this PC, no AI):\n' + t); say.scrollTop = 1e9;
+});
+cc.on('quick-ask', d => {
+  if (!appMode && !bubble.classList.contains('show')) openInput();
+  if (!d.q) { if (d.img) attachPath(d.img); if (d.add) addQuote(d.add); return inp.focus(); }   // "add to chat": attached, not sent
+  if (d.img) shot = d.img; if (!busy) tab().replace = d.paste || 0; ask(d.q);
+});
+// fix / rewrite / translate from the Alt menu: the answer can go straight back over the selected text
+function replaceBar(hwnd, text) {
+  const t = text.trim().replace(/^```[\w-]*\n?|\n?```$/g, '').replace(/^"([\s\S]*)"$/, '$1').trim(); if (!t) return;
+  const d = document.createElement('div'); d.className = 'qrep';
+  d.innerHTML = '<span data-a="put">⇄ replace selection</span><span data-a="copy">⧉ copy</span>';
+  d.onclick = async e => { const a = e.target.dataset.a; if (!a) return; if (a === 'copy') navigator.clipboard.writeText(t); else await cc.call('paste-back', { hwnd, text: t });
+    d.firstChild.textContent = a === 'copy' ? '⇄ replace selection' : '✓ replaced'; if (a === 'copy') d.lastChild.textContent = '✓ copied'; };
+  say.appendChild(d); say.scrollTop = 1e9;
+}
 cc.on('shot', f => { shot = f; openInput(); hud.textContent = '▣ screenshot attached: ask about it'; });
 // ---- chat tabs: Ctrl+T new, Ctrl+W close (only reach here while the chat window has focus), click to switch
 const tabsEl = document.getElementById('tabs'); let tabSeq = 1, tabList = [{ id: 1, title: 'new chat', el: say, greeted: false, pend: [] }], tabOn = 1, loaded = 1;
@@ -280,7 +635,7 @@ const tab = () => tabList.find(t => t.id === loaded);   // the tab whose state i
 // Switching tabs never stops a reply: it keeps landing in its own tab (marked ● until you look).
 function stash(t) { t.s = { cur, target, shown, placeholder, streaming, busy, asks }; }
 function load(t) { ({ cur, target, shown, placeholder, streaming, busy, asks } = t.s || { cur: null, target: '', shown: 0, placeholder: false, streaming: false, busy: false, asks: [] }); say = t.el; loaded = t.id; }
-const finishTyping = () => { if (cur && !placeholder && shown < target.length) { cur.textContent = target; shown = target.length; } };
+const finishTyping = () => { if (cur && !placeholder && shown < target.length) { if (cur.final) renderMd(cur); else cur.textContent = target; shown = target.length; } };
 let bg = false;                                   // true while handling an event for a tab that isn't in front (no tag/hud/voice changes)
 function inTab(id, fn) {                          // run an event handler in the tab it belongs to
   if (id == null || id === tabOn) return fn();
@@ -289,13 +644,20 @@ function inTab(id, fn) {                          // run an event handler in the
   try { fn(); finishTyping(); } finally { bg = false; stash(t); load(front); }
   t.unread = true; renderTabs();
 }
+function goNeed() {                              // jump to the waiting question: off claude.ai, menu shut, its tab in front
+  closeMenu(); cc.app('spoff'); if (cfg.claudeWeb) cc.app('claude');
+  const t = tabList.find(t => (t.id === loaded ? asks : t.s?.asks)?.length); if (t && t.id !== tabOn) switchTab(t.id);
+}
 const anyBusy = () => busy || tabList.some(t => t.id !== loaded && t.s?.busy);
 function renderTabs(fresh) {
   requestAnimationFrame(() => tabsEl.querySelector('.tb.on')?.scrollIntoView({ inline: 'nearest', block: 'nearest' }));   // the active tab is always in view
-  tabsEl.innerHTML = tabList.map(t => `<div class="tb ${t.id === tabOn ? 'on' : ''} ${t.id === fresh ? 'new' : ''} ${(t.id === loaded ? busy : t.s?.busy) ? 'busy' : ''} ${t.unread ? 'unread' : ''}" data-id="${t.id}"><span>${esc(t.title)}</span><b class="x" data-x="${t.id}">×</b></div>`).join('') + (tabList.length < MAX_TABS ? '<div class="add" title="new chat (Ctrl+T)">+</div>' : '');
+  const needs = tabList.some(t => (t.id === loaded ? asks : t.s?.asks)?.length); document.body.classList.toggle('needs', needs);
+  if (!needs && nudgeNeed) endNudge();   // a tab waits on an answer: '!' in the title bar, tabs and menu
+  tabsEl.innerHTML = tabList.map(t => `<div class="tb ${t.id === tabOn ? 'on' : ''} ${t.id === fresh ? 'new' : ''} ${(t.id === loaded ? busy : t.s?.busy) ? 'busy' : ''} ${t.unread ? 'unread' : ''} ${(t.id === loaded ? asks : t.s?.asks)?.length ? 'wait' : ''}" data-id="${t.id}"><span>${esc(t.title)}</span><b class="x" data-x="${t.id}">×</b></div>`).join('') + (tabList.length < MAX_TABS ? '<div class="add" title="new chat (Ctrl+T)">+</div>' : '');
 }
-function leaveTab() { finishTyping(); stash(tab()); say.style.display = 'none'; dropAttachment(); }
-function enterTab(t) {
+function leaveTab() { finishTyping(); stash(tab()); tab().draft = inp.value; say.style.display = 'none'; dropAttachment(); }
+function enterTab(t) {   // each tab keeps its own draft: the box never carries text into another tab
+  inp.value = t.draft || ''; inp.dispatchEvent(new Event('input'));
   tabOn = t.id; load(t); t.unread = false; say.style.display = ''; say.scrollTop = 1e9;
   tag.textContent = busy ? '//PROCESSING' : '//SYS::ONLINE'; hud.textContent = ''; showAsk();
 }
@@ -309,11 +671,12 @@ function newTab() {
 // a new tab asks which model and talking style to run before he says hello (Enter or just typing keeps the highlighted ones)
 const MODEL_NAMES = { haiku: 'Haiku · fast', sonnet: 'Sonnet', opus: 'Opus · deep' };
 const LOCAL_NAMES = { 'qwen3.5:9b': 'Qwen 9B · tools', 'qwen3.5:4b': 'Qwen 4B · fast' };   // 4B misreads tool output: 9B for PC control
-let plists = {};   // ChatGPT / Gemini model lists, as main last sent them with the ☰ menu
-cc.on('menu', m => { plists = m.plist || {}; });
-const PROV_NAMES = { claude: 'Claude', chatgpt: 'ChatGPT', gemini: 'Gemini', local: 'Local' };
+let plists = {}, appsNow = null;   // model lists and installed apps, as main last sent them
+cc.on('menu', m => { plists = m.plist || {}; appsNow = { apps: m.apps, providers: m.providers }; });
+const ALL_PROV = { claude: 'Claude', chatgpt: 'ChatGPT', gemini: 'Gemini', grok: 'Grok', copilot: 'Copilot', local: 'Local' };
+const provNames = () => appsNow?.providers || ALL_PROV;   // only what's installed, once main has said
 // models offered for a provider; ChatGPT/Gemini: their list if known, else just the one saved for it ('' = its default)
-const modelsFor = p => p === 'claude' ? MODEL_NAMES : p === 'local' ? LOCAL_NAMES
+const modelsFor = p => p === 'claude' ? MODEL_NAMES : p === 'local' ? (Object.keys(plists.local || {}).length ? plists.local : LOCAL_NAMES)
   : Object.keys(plists[p] || {}).length ? Object.fromEntries(Object.entries(plists[p]).slice(0, 4)) : { [(cfg.pmodel || {})[p] || '']: (cfg.pmodel || {})[p] || 'Default' };
 const curModel = p => p === 'claude' ? cfg.model || 'haiku' : p === 'local' ? (cfg.pmodel || {}).local || 'qwen3.5:9b' : (cfg.pmodel || {})[p] || '';
 function showPicker(t) {
@@ -321,7 +684,7 @@ function showPicker(t) {
   const d = document.createElement('div'); d.className = 'pick';
   const chips = (k, opts) => Object.entries(opts).map(([v, l]) => `<span class="c ${pick[k] === v ? 'on' : ''}" data-k="${k}" data-v="${v}">${l}</span>`).join('');
   const draw = () => d.innerHTML = '<div class="lbl">//CONFIGURE SESSION</div>' +
-    '<div class="row"><span class="lbl">PROVIDER</span>' + chips('provider', PROV_NAMES) + '</div>' +
+    '<div class="row"><span class="lbl">PROVIDER</span>' + chips('provider', provNames()) + '</div>' +
     '<div class="row"><span class="lbl">MODEL</span>' + chips('model', modelsFor(pick.provider)) + '</div>' +
     '<div class="row"><span class="lbl">STYLE</span>' + chips('style', { neutral: 'Neutral', cyberpunk: 'Cyberpunk' }) + '</div>' +
     '<div class="row"><span class="c go">▸ start</span></div><div class="hint">Enter = start · typing a message starts it too</div>';
@@ -349,7 +712,8 @@ function switchTab(id) {
 }
 function closeTab(id) {
   if (tabList.length === 1) {                            // last tab: close the chat box and the tab, so it opens as a fresh chat next time
-    hideBubble(); stopSpeech(); cc.act('fresh');           // main stops its reply and starts a new conversation (without opening the chat)
+    if (busy) tab().cut = true;                         // closing it isn't a finish: no '!' alert for this
+    hideBubble(); cc.act('fresh');           // main stops its reply and starts a new conversation (without opening the chat)
     tab().pend = []; tab().greeted = false; tab().title = 'new chat'; tab().greetLine = null; asks = []; showAsk();
     busy = false; cur = null; target = ''; shown = 0; placeholder = false; streaming = false; dropAttachment();
     setTimeout(() => { say.textContent = ''; renderTabs(); }, 360);
@@ -366,11 +730,11 @@ tabsEl.addEventListener('click', e => {
   if (e.target.closest('.add')) return newTab();
   const t = e.target.closest('.tb'); if (t) switchTab(+t.dataset.id);
 });
-tabsEl.addEventListener('wheel', e => { e.preventDefault(); tabsEl.scrollLeft += e.deltaY + e.deltaX; }, { passive: false });   // wheel scrolls the tabs sideways
+tabsEl.addEventListener('wheel', e => { e.preventDefault(); tabsEl.scrollBy({ left: e.deltaY + e.deltaX, behavior: 'smooth' }); }, { passive: false });   // wheel scrolls the tabs sideways
 tabsEl.addEventListener('auxclick', e => { const t = e.target.closest('.tb'); if (e.button === 1 && t) closeTab(+t.dataset.id); });   // middle-click closes
 addEventListener('keydown', e => {
   if (!e.ctrlKey || !bubble.classList.contains('show')) return;
-  if (e.key.toLowerCase() === 't') { e.preventDefault(); newTab(); }
+  if (e.key.toLowerCase() === 't' && !e.shiftKey) { e.preventDefault(); newTab(); }   // Ctrl+Shift+T = todo list (cli.js)
   if (e.key.toLowerCase() === 'w') { e.preventDefault(); closeTab(tabOn); }
   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {          // Ctrl+<- / -> : previous / next tab (wraps around)
     e.preventDefault(); const i = tabList.findIndex(t => t.id === tabOn), n = tabList.length;
@@ -383,17 +747,21 @@ const runEl = document.getElementById('run');
 runEl.addEventListener('click', () => hideBubble());   // the chip doubles as the close button (the conversation stays)
 setInterval(() => { runEl.classList.toggle('on', !!busy); renderTabs.busy !== (renderTabs.busy = tabList.map(t => t.id === loaded ? busy : t.s?.busy).join()) && renderTabs(); }, 150);   // follows the real working state
 
-// safeword: "stop" on its own (typed or said) stops EVERY tab's reply, the queue and his voice. "stop" inside a sentence is just a message.
-const STOP = /^\s*stop\s*[.!]*\s*$/i;
-function stopAll() {
-  cc.cancel('all'); stopSpeech(); hideAt = 0; for (const t of tabList) if (t.id === loaded ? busy : t.s?.busy) t.cut = true;
-  for (const t of tabList) { (t.pend || []).forEach(p => p[2].remove()); t.pend = []; }
-  line('sys', '■ stopped everything'); say.scrollTop = 1e9; if (!bg) { inp.value = ''; hud.textContent = ''; }
+// safeword: .stop on its own (or "stop" said out loud) stops THIS tab's reply and its queue; other tabs keep working (user 2026-12-13).
+// Nothing else interrupts (Esc doesn't: too easy to hit by accident). "stop" in lower case or inside a sentence is just a message.
+const STOP = /^\s*\.stop\s*[.!]*\s*$/i, STOP_VOICE = /^\s*stop\s*[.!]*\s*$/i;
+// .skip, .pause, .queue ["song"], .play "song", .vol 40 ... the . prefix keeps normal sentences from triggering them
+const CMD_SRC = '^\\s*\\.(SKIP|NEXT|BACK|PREV|REPLAY|PAUSE|PLAY|RESUME|QUEUE|VOL|VOLUME|DISK|RAM|CPU|BATTERY|IP|UPTIME|LOCK|OPEN)(?:\\s+[\\["\'“]*(.+?)[\\]"\'”]*)?\\s*[.!]*\\s*$';
+const CMD = new RegExp(CMD_SRC, 'i');
+function stopTab() {
+  const t = tab(); cc.cancel(tabOn); hideAt = 0; if (busy) t.cut = true;
+  (t.pend || []).forEach(p => p[2].remove()); t.pend = []; renderQueue();
+  line('sys', '■ stopped' + (tabList.length > 1 ? ' this tab' : '')); say.scrollTop = 1e9; if (!bg) { inp.value = ''; hud.textContent = ''; }
 }
-const HELP = 'Enter  send (queued if he is busy) · Ctrl+Enter  interrupt him and send now · "stop" on its own  stops every tab\n/new  new conversation in this tab\n/stop  stop this tab\'s reply\n/model haiku|sonnet|opus\n/tab  new tab\n/clear  clear this tab\'s log (the conversation stays)\nanything else starting with / goes to Claude Code (skills, custom commands)';
+const NC = /^\s*\.nc\s*[.!]*\s*$/i, CLR = /^\s*\.clear\s*[.!]*\s*$/i;   // .clear: empty this chat (the screen; he keeps the conversation)   // .nc: new chat tab (same as Ctrl+T)
 function slash(q) {                               // -> true when handled here
   const [c, a] = [q.split(/\s+/)[0].toLowerCase(), q.split(/\s+/).slice(1).join(' ')];
-  if (c === '/help' || c === '/?') { inp.value = ''; line('sys', HELP); say.scrollTop = 1e9; return true; }
+  if (c === '/help' || c === '/?') { inp.value = ''; toggleCheat(true); return true; }   // the full command list, opened tall enough to show it all
   if (c === '/new' || c === '/reset') { inp.value = ''; cc.act('reset'); return true; }
   if (c === '/stop') { inp.value = ''; if (busy) tab().cut = true; cc.cancel(tabOn); return true; }
   if (c === '/tab') { inp.value = ''; newTab(); return true; }
@@ -401,44 +769,47 @@ function slash(q) {                               // -> true when handled here
   if (c === '/model' && /^(haiku|sonnet|opus)$/i.test(a)) { inp.value = ''; cc.act('model', a.toLowerCase()); return true; }
   return false;
 }
-function ask(q, viaVoice, queued, now) {           // now: Ctrl+Enter, interrupt the running reply and send this at once
-  if (!queued && STOP.test(q)) return stopAll();
+function ask(q, viaVoice, queued, now, addTo) { endCameo();    // now: Ctrl+Enter, interrupt the running reply and send this at once; addTo: the message it adds to
+  if (!queued && (viaVoice ? STOP_VOICE : STOP).test(q)) return stopTab();
+  if (!queued && !viaVoice && NC.test(q)) { if (!bg) inp.value = ''; return newTab(); }
+  if (!queued && !viaVoice && CLR.test(q)) { if (!bg) inp.value = ''; return clearScreen(); }
+  const mc = !queued && !viaVoice && CMD.exec(q);   // .commands (typed only; user doesn't want voice ones): straight to the software, never the AI
+  if (mc) { if (!bg) inp.value = ''; say.appendChild(meEl(q));
+    cc.call('cmd', { c: mc[1].toUpperCase(), arg: (mc[2] || '').trim() }).then(r => { if (r) { line('sys', r); say.scrollTop = 1e9; } }); return; }
   if (!bg && !queued && q.startsWith('/') && slash(q.trim())) return;
   if (!bg && tab().pick) finishPicker(tab());   // spoke or typed before picking: go with the highlighted model + style
   if (busy) {                                     // like the terminal: typing while he works never interrupts him
     if (!bg) inp.value = '';
-    if (now) { tab().cut = true; tab().pend.unshift([q, viaVoice, line('me q', q)]); cc.cancel(loaded); say.scrollTop = 1e9; return; }   // jumps the queue; sent as soon as the stop lands ('done')
-    tab().pend.push([q, viaVoice, line('me q', q)]); say.scrollTop = 1e9; return;   // sent when this reply is done
+    if (now) { tab().cut = true; tab().pend.unshift([q, viaVoice, meEl(q), tab().lastQ]); cc.cancel(loaded); renderQueue(); return; }   // jumps the queue; sent as soon as the stop lands ('done'), as an addition
+    tab().pend.push([q, viaVoice, meEl(q)]); renderQueue(); return;   // sent when this reply is done; shown under the input meanwhile (↑ edits it)
   }
-  if (!bg) { stopSpeech(); voiceTurn = viaVoice; inp.value = ''; tag.textContent = '//PROCESSING'; hud.textContent = viaVoice ? '◂ voice' : ''; }
+  // a queued message going out leaves the box (your next draft) alone
+  if (!bg) { if (!queued) inp.value = ''; voiceTurn = viaVoice; tag.textContent = '//PROCESSING'; hud.textContent = viaVoice ? '◂ voice' : ''; }
   busy = true; setMood('think');
   if (tab().title === 'new chat') { tab().title = q.slice(0, 18); renderTabs(); }
   finishTyping();                                // a greeting/answer still typing out shows in full, not cut off
-  if (queued) { queued.classList.remove('q'); say.appendChild(queued); } else line('me', q + (shot ? '  [screen]' : ''));
+  const me = queued || meEl(q + (shot ? '  [screen]' : '')); say.appendChild(me); renderQueue();
+  me.anchor = { sid: tab().sid, at: tab().at };    // Alt+R rewinds to here: the conversation as it was before this message
+  tab().t0 = performance.now(); tab().down = 0;     // the working line's timer and ↓ count
   cur = null; speak('...'); say.scrollTop = 1e9;
   // the greeting is shown by this page, not the model: hand it over with the first message so a reply like "yeah, mixing" makes sense
   const g = tab().greetLine; tab().greetLine = null;
   const pre = g ? `(You opened this chat by saying: "${g}". My message is a reply to that.)
 ` : '';
-  cc.ask(pre + (shot ? q + ' (I attached a screenshot of my screen at ' + shot + ' - read that image to see what I am looking at.)' : q), loaded);
+  tab().lastQ = addTo ? addTo + '\n' + q : q;      // what Ctrl+Enter adds to next time (and the autocomplete's context)
+  const add = addTo ? `(I interrupted you to add this to my previous message, "${addTo.slice(0, 600)}". Treat it as part of that request and carry on with it, unless it's obviously a separate new request.)\n` : '';
+  const full = add + takeContext() + expandInput(q);   // pasted text / images back in full, plus any ! shell output since the last message
+  cc.ask(pre + (shot ? full + ' (I attached a screenshot of my screen at ' + shot + ' - read that image to see what I am looking at.)' : full), loaded);
   shot = null;
 }
-inp.addEventListener('keydown', e => {
-  if (e.key !== 'Enter') return;
-  if (tab().pick) { finishPicker(tab()); if (!inp.value.trim()) return; }   // new tab: Enter starts it with the highlighted model + style
-  if (inp.value.trim()) ask(inp.value.trim(), false, null, e.ctrlKey);   // Ctrl+Enter = interrupt and send now (like the terminal)
-});
-addEventListener('keydown', e => {
-  if (e.key !== 'Escape') return;
-  hideBubble();                                   // Esc only hides the chat: replies keep running in the background (the user's choice); "stop" stops them
-});
+// keys of the input box (Enter, Shift+Enter, Esc, ↑/↓, Ctrl+R/C/G/O/L/S, Shift+Tab, / @ ! ?) live in cli.js
 
-// ---- voice: push-to-talk -> local Whisper; replies -> local Kokoro, through a light radio filter ----
+// ---- voice: push-to-talk -> local Whisper (input only; replies are never spoken) ----
 const VS = 'http://127.0.0.1:8765';
 let rec = null, chunks = [], micStream = null;
 async function startRec() {
   if (rec) return;                               // while he's busy, what you say is queued like typing
-  stopSpeech(); showBubble(); setMood('listen'); tag.textContent = '//LISTENING ●'; if (!busy) hud.textContent = '';   // keep a running tool's line visible
+  showBubble(); setMood('listen'); tag.textContent = '//LISTENING ●'; if (!busy) hud.textContent = '';   // keep a running tool's line visible
   try { micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
   catch (e) { hud.textContent = '⚠ no microphone: ' + e.message; setMood('idle'); return; }
   chunks = []; rec = new MediaRecorder(micStream, { mimeType: 'audio/webm;codecs=opus' });
@@ -458,47 +829,16 @@ async function startRec() {
 function stopRec() { if (rec && rec.state === 'recording') rec.stop(); }
 cc.on('ptt', down => down ? startRec() : stopRec());
 
-const ac = new AudioContext(), an = ac.createAnalyser(); an.fftSize = 512;
-const hp = new BiquadFilterNode(ac, { type: 'highpass', frequency: 160 }), lp = new BiquadFilterNode(ac, { type: 'lowpass', frequency: 7500 }),
-  pk = new BiquadFilterNode(ac, { type: 'peaking', frequency: 2600, gain: 3 });
-hp.connect(pk).connect(lp).connect(an).connect(ac.destination);
-let queue = [], playing = null, gen = 0, mouthLvl = 0;
-function sayAloud(text) {
-  const g = gen;
-  for (const sent of text.replace(/\s+/g, ' ').match(/[^.!?]+[.!?]*/g) || []) {
-    if (!sent.trim()) continue;
-    queue.push(fetch(VS + '/tts', { method: 'POST', body: JSON.stringify({ text: sent.trim(), voice: 'am_michael' }) })
-      .then(r => r.ok ? r.arrayBuffer() : null).then(b => b && ac.decodeAudioData(b)).catch(() => null));
-  }
-  if (!playing) playNext(g);
-}
-async function playNext(g) {
-  if (g !== gen) return;
-  const p = queue.shift(); if (!p) { playing = null; if (!busy && mood === 'talk') setMood('idle'); return; }
-  const buf = await p; if (g !== gen) return;
-  if (!buf) return playNext(g);
-  await ac.resume(); setMood('talk');
-  playing = new AudioBufferSourceNode(ac, { buffer: buf }); playing.connect(hp);
-  playing.onended = () => playNext(g); playing.start();
-}
-function stopSpeech() { gen++; queue = []; if (playing) { playing.onended = null; try { playing.stop(); } catch {} playing = null; } }
-const td = new Uint8Array(512);
-function mouthOpen() {
-  if (!playing) return false;
-  an.getByteTimeDomainData(td); let e = 0; for (const v of td) e += (v - 128) ** 2;
-  mouthLvl = Math.sqrt(e / td.length) / 128; return mouthLvl > .05;
-}
-let lastMouth = false;
-// engaged = the chat bubble is open (or he's still working/speaking): the wallpaper keeps him in place (except while thinking)
+const ac = new AudioContext();   // only for the '!' chime
+// engaged = the chat bubble is open (or he's still working): the wallpaper keeps him in place (except while thinking)
 let lastEng = false, lastCopy = false;
 function report(force) {
-  const mouth = mouthOpen(), engaged = anyBusy() || !!playing || queue.length > 0 || bubble.classList.contains('show');
-  if (force || mouth !== lastMouth || engaged !== lastEng || copyOn !== lastCopy) {   // copy: the wallpaper hides him while the on-top copy shows
-    lastMouth = mouth; lastEng = engaged; lastCopy = copyOn; cc.state({ mood, mouth, engaged, copy: copyOn }); }
+  const engaged = anyBusy() || bubble.classList.contains('show');
+  if (force || engaged !== lastEng || copyOn !== lastCopy) {   // copy: the wallpaper hides him while the on-top copy shows
+    lastEng = engaged; lastCopy = copyOn; cc.state({ mood, mouth: false, engaged, copy: copyOn }); }
 }
 
 cc.on('open', openInput);
-cc.on('hotkey', k => inp.placeholder = '> ask me anything' + (k ? '   [' + k.replace('Control', 'Ctrl') + ']' : ''));
 // new conversation: old lines slide up and dissolve, a thin cyan scan line sweeps down, the tag flickers
 cc.on('reset', () => {
   tab().greeted = false; tab().title = 'new chat'; renderTabs(); dropAttachment(); target = ''; cur = null; hud.textContent = ''; busy = false; setMood('idle');
@@ -507,26 +847,24 @@ cc.on('reset', () => {
   tag.textContent = '//NEW SESSION'; tag.classList.remove('flick'); void tag.offsetWidth; tag.classList.add('flick');
 });
 // ---- permission prompts (same calls the terminal would ask about), one at a time ----
-const askBox = document.getElementById('ask'), askq = document.getElementById('askq');
-let asks = [];
+// a card like the terminal's: title, preview (command / diff / plan), "Do you want to proceed?", numbered options with a ❯ cursor
+const askBox = document.getElementById('ask');
+let asks = [], askSel = 0;
 function showAsk() {
-  const a = asks[0]; askBox.classList.toggle('show', !!a); if (!a) return;
-  showBubble(); tag.textContent = '//AUTHORIZE?';
-  const i = a.input || {}, d = i.command || i.file_path || i.url || i.query || i.pattern || JSON.stringify(i);
-  askq.textContent = a.tool.replace(/^mcp__/, '') + ': ' + String(d).slice(0, 300);
+  const a = asks[0]; askBox.classList.toggle('show', !!a); renderTabs(); if (!a) return;
+  if (bubble.classList.contains('show')) showBubble(); else alertHim();   // needs the user: chat open -> the card, closed -> the '!'
+  tag.textContent = '//AUTHORIZE?'; askBox.innerHTML = askCard(a, askSel);   // cli.js
 }
-function answerAsk(how) { const a = asks.shift(); if (!a) return; cc.answer(a.id, how); tag.textContent = '//EXECUTING'; showAsk(); }
-cc.on('approve', (a, id) => inTab(id, () => { asks.push(a); if (!bg) { showAsk(); if (voiceTurn) sayAloud('Need your OK for that.'); } }));
-askBox.addEventListener('click', e => { const how = e.target.dataset && e.target.dataset.how; if (how) answerAsk(how); });
-addEventListener('keydown', e => {
-  if (!asks.length || e.target === inp) return;
-  const how = { y: 'allow', a: 'always', n: 'deny' }[e.key.toLowerCase()]; if (how) answerAsk(how);
-});
+function answerAsk(how) {
+  const a = asks.shift(); if (!a) return; askSel = 0; cc.answer(a.id, how); tag.textContent = '//EXECUTING'; showAsk();
+  if (a.tool === 'ExitPlanMode' && how !== 'deny') setMode('default');   // plan approved: out of plan mode
+  if (how === 'deny') inp.focus();               // "No, and tell Claude what to do differently": type it now
+}
+cc.on('approve', (a, id) => inTab(id, () => { asks.push(a); if (bubble.classList.contains('show')) nudge((CP() ? 'Need your call' : 'Need your answer') + (bg ? ' · ' + tab().title : '') + (CP() ? ', choom.' : '.'), true); if (!bg) showAsk(); }));
+askBox.addEventListener('click', e => { const o = e.target.closest('.o'); if (o) answerAsk(o.dataset.how); });
 
 cc.on('tool', (t, id) => inTab(id, () => {
-  streaming = false; setMood('work'); if (bg) return; tag.textContent = '//EXECUTING';
-  const arg = t.input.command || t.input.file_path || t.input.pattern || t.input.query || t.input.url || '';
-  hud.textContent = '▸ ' + t.name.replace(/^mcp__/, '') + (arg ? ': ' + String(arg).slice(0, 80) : '');
+  streaming = false; setMood('work'); if (bg) return; tag.textContent = '//EXECUTING'; hud.textContent = '';   // the working line (cli.js) shows progress now
 }));
 // ---- the log, like the terminal: ● Tool(arg) lines that open to show their output, ✻ thinking that opens to the full thought
 const toolEls = new Map();                        // tool_use id -> its <details> (agents nest their steps inside)
@@ -534,81 +872,148 @@ function logItem(cls, head, body, parent) {
   const d = document.createElement('details'); d.className = cls;
   const sm = document.createElement('summary'); sm.textContent = head; const pre = document.createElement('pre'); pre.textContent = body || '';
   d.append(sm, pre); const host = parent && toolEls.get(parent);
-  if (host) host.appendChild(d);
-  else { const stick = atBottom(); say.appendChild(d); if (cur && placeholder) say.appendChild(cur); if (stick || bg) say.scrollTop = 1e9; }   // the '...' stays last, like a spinner
+  if (host) (host.querySelector(':scope > .kids') || host).appendChild(d);   // an agent's own steps go in its collapsed group
+  else { const stick = atBottom(); actAdd(d); if (stick || bg) say.scrollTop = 1e9; }   // into this stretch's activity group (cli.js); the '...' stays last
   return d;
 }
-cc.on('think', (t, id) => inTab(id, () => logItem('th', '✻ thinking', t.text, t.parent)));
-cc.on('tool', (t, id) => inTab(id, () => {
-  const i = t.input || {}, arg = i.command || i.description || i.file_path || i.pattern || i.query || i.url || i.prompt || '';
-  const d = logItem('tl', '● ' + t.name.replace(/^mcp__/, '') + (arg ? '(' + String(arg).replace(/\s+/g, ' ').slice(0, 90) + ')' : ''), '…', t.parent);
-  if (t.id) toolEls.set(t.id, d);
-}));
-cc.on('toolres', (r, id) => inTab(id, () => {
-  const d = toolEls.get(r.id); if (!d) return; const pre = d.querySelector(':scope > pre');
-  const txt = String(r.text || '').slice(0, 6000) || '(no output)';
-  pre.textContent = r.add ? (pre.textContent === '…' ? '' : pre.textContent + '\n') + txt : txt; d.classList.toggle('err', !!r.err);
-}));
-cc.on('text', (t, id) => inTab(id, () => { streaming = false; speak(t); setMood('think'); if (!bg && (voiceTurn || cfg.speakAll)) sayAloud(t.replace(/\*\*|__|`/g, '')); }));
-// streamed replies: words land as Claude writes them; 'said' then carries the whole block for the voice
+cc.on('think', (t, id) => inTab(id, () => logItem('th', '✻ Thinking…', t.text, t.parent)));
+// tool lines (⏺ Name(args) + ⎿ result, diffs, todos, agent groups) are drawn by cli.js: toolStart / toolResult
+cc.on('tool', (t, id) => inTab(id, () => toolStart(t)));
+cc.on('toolres', (r, id) => inTab(id, () => toolResult(r)));
+// a finished block: markdown once it has typed out (right away if it already has)
+const finalize = t => { if (!cur) return; cur.raw = t; cur.final = true; if (shown >= target.length || bg) renderMd(cur); };
+cc.on('text', (t, id) => inTab(id, () => { streaming = false; speak(t); finalize(t); setMood('think'); }));
+// streamed replies: words land as Claude writes them; 'said' then carries the whole block
 let streaming = false;
-cc.on('delta', (t, id) => inTab(id, () => { setMood('think'); if (!streaming) { streaming = true; speak(t); } else { target += t.replace(/\*\*|__|`/g, ''); if (!bg) showBubble(); } }));
-cc.on('said', (t, id) => inTab(id, () => { streaming = false; if (!bg && (voiceTurn || cfg.speakAll)) sayAloud(t.replace(/\*\*|__|`/g, '')); }));
+cc.on('delta', (t, id) => inTab(id, () => { setMood('think'); tab().down = (tab().down || 0) + t.length; if (!streaming) { streaming = true; speak(t); } else { target += t.replace(/\*\*|__|`/g, ''); cur.raw += t; if (!bg && bubble.classList.contains('show')) showBubble(); } }));
+cc.on('said', (t, id) => inTab(id, () => { streaming = false; finalize(t); }));
 cc.on('result', (r, id) => inTab(id, () => {
   if (r.denied.length && !bg) hud.textContent = '× denied: ' + [...new Set(r.denied)].join(', ');
-  if (r.error) speak('Something broke: ' + r.error);
+  if (r.error) speak((CP() ? 'Run flatlined: ' : 'Something broke: ') + r.error);
+  tab().usage = r.usage;
 }));
 cc.on('done', (d, id) => inTab(id, () => {
-  streaming = false;                             // stopped mid-stream: next reply starts its own block
+  const rep = !tab().cut && tab().replace, repText = target; tab().replace = 0;
+  streaming = false; if (!tab().cut && !bubble.classList.contains('show')) alertHim();
+  else if (!tab().cut && !tab().pend?.length && !nudgeNeed) nudge((CP() ? 'Gig done' : 'Done') + (bg ? ' · ' + tab().title : '') + '.');   // finished while the chat was closed                             // stopped mid-stream: next reply starts its own block
   if (tab().cut) {                               // interrupted: no '...' or typing cursor left behind; what he'd written shows in full
     tab().cut = false;
     if (cur && placeholder) cur.remove(); else if (cur) cur.textContent = target;
-    cur = null; placeholder = false; shown = target.length; line('sys', '⏹ interrupted');
+    cur = null; placeholder = false; shown = target.length; line('int', INTERRUPTED()); say.scrollTop = 1e9;
+    if (!bg) inp.focus();                          // everything done so far stays; straight back to typing
   }
+  for (const el of say.querySelectorAll('.tl.run')) { el.classList.remove('run'); if (!el.classList.contains('err')) el.classList.add('ok'); }   // nothing is still running once the turn ends
+  turnEnd(d);                                      // cli.js: working line off, toasts
+  if (rep) replaceBar(rep, repText);
+  const u = tab().usage; tab().usage = null;   // like Claude Code: what this prompt used, under the reply
+  if (u && (u.in || u.out)) { const s = tab().t0 ? Math.round((performance.now() - tab().t0) / 1000) : 0;
+    line('tok', `⎿ ${s ? s + 's · ' : ''}↑ ${fmtK(u.in)} in${u.cached ? ' (' + fmtK(u.cached) + ' cached)' : ''} · ↓ ${fmtK(u.out)} out · ${fmtK(u.in + u.out)} tokens`); say.scrollTop = 1e9; }
   asks = []; if (!bg) showAsk();                 // run ended (or stopped): main denies anything left
-  busy = false; if (!anyBusy() && !playing && !queue.length) setMood('idle'); if (!bg) tag.textContent = '//SYS::ONLINE';
-  if (!bg && !/^×/.test(hud.textContent)) hud.textContent = '✓ done';   // a clear end: he isn't still working on anything
-  if (d.code && d.code !== 1 && !/cancel/.test(hud.textContent)) speak('Claude Code exited (' + d.code + '). ' + (d.err || ''));
+  busy = false; if (!anyBusy()) setMood('idle'); if (!bg) tag.textContent = '//SYS::ONLINE';
+  if (d.code && d.code !== 1 && !/cancel/.test(hud.textContent)) speak((CP() ? 'Claude Code flatlined (' : 'Claude Code exited (') + d.code + '). ' + (d.err || ''));
   if (!bg) hideAt = performance.now() + 25000;
-  const next = tab().pend.shift(); if (next) ask(next[0], next[1], next[2]);   // the next message you queued while he was working
+  const next = tab().pend.shift(); if (next) ask(next[0], next[1], next[2], false, next[3]);   // the next message you queued while he was working
 }));
 
 // ---- the wallpaper character is the companion: he reports his box; clicks on him are caught only while the desktop is in front
 let deskFront = false, wbox = null, wboxT = 0;
+let homeBox = null;   // his last known spot in the small window (wallpaper home or where he was dragged): restored the moment the big window closes, so he's never 'nowhere'
 cc.on('mode', m => { deskFront = m === 'desk'; });
 let wpPose = 'lean', wpFlip = false;
-cc.on('wp-box', d => { if (appMode) return; wbox = d.box; wboxT = performance.now(); if (d.pose) { wpPose = d.pose; wpFlip = !!d.flip; } place(); });   // window coordinates
+cc.on('wp-box', d => { homeBox = d.box; if (appMode) { if (d.pose) { wpPose = d.pose; wpFlip = !!d.flip; } return; } wbox = d.box; wboxT = performance.now(); if (d.pose) { wpPose = d.pose; wpFlip = !!d.flip; } place(); });   // window coordinates
 // ---- app mode: a normal window; he stands on the stage strip at the top, the bubble fills the window
 let appMode = false;
+// claude.ai's still picture while the ☰ menu is open (main: freezeClaude); the menu (z-index 10) draws over it
+cc.on('claude-shot', s => { const im = document.getElementById('cshot'); im.classList.remove('fxin', 'fxout'); if (!s) { im.style.display = 'none'; im.removeAttribute('src'); return; }
+  im.src = s.url; Object.assign(im.style, { left: s.b.x + 'px', top: s.b.y + 'px', width: s.b.width + 'px', height: s.b.height + 'px', display: 'block' });
+  if (s.fx) { void im.offsetWidth; im.classList.add('fx' + s.fx); }
+  if (s.fx === 'out') { chatIn(); setTimeout(() => { if (im.classList.contains('fxout')) { im.style.display = 'none'; im.classList.remove('fxout'); } }, 170); } });
+function chatIn() { for (const id of ['say', 'inrow', 'tabs']) { const e = document.getElementById(id); if (!e) continue; e.classList.remove('vin'); void e.offsetWidth; e.classList.add('vin'); setTimeout(() => e.classList.remove('vin'), 200); } }
 function stageBox() {                            // his box on the stage, in window coordinates (2x art scale)
   const r = document.getElementById('stage').getBoundingClientRect(), S = 2;
   return [r.left + 22, r.bottom - 8 - 40 * S, r.left + 22 + 48 * S, r.bottom - 8];
 }
-cc.on('app', on => {
+let stageCache = null;                           // his stage box, re-measured only when the stage resizes / the mode flips
+new ResizeObserver(() => stageCache = null).observe(document.getElementById('stage'));
+// opening the big window from the small one: he teleports out, then the chat box collapses (main waits for both)
+cc.on('appgo', () => { if (copyOn) { copyGlitch = performance.now() + 300; wakeLoop(); }
+  setTimeout(() => him.style.visibility = 'hidden', 290); setTimeout(() => document.body.classList.add('goout'), 320); });
+// leaving the big window: he teleports out on the stage first, then the window collapses (main waits for both)
+cc.on('appout', () => { copyGlitch = performance.now() + 300; wakeLoop();
+  setTimeout(() => him.style.visibility = 'hidden', 290); setTimeout(() => document.body.classList.add('appout'), 320); });
+// back in the small window (docked): he teleports in at his spot, then the chat box appears
+cc.on('dockin', () => setTimeout(() => { if (appMode) return; cameoPose = 'idle'; cameoUntil = performance.now() + 900; wakeLoop();
+  setTimeout(() => { if (!appMode) openInput(); }, 420); }, 140));
+cc.on('app', on => { stageCache = null; document.body.classList.remove('appout', 'appin', 'goout');
+  // big window: it opens first (CRT-on, .42 s), then he teleports in on the stage
+  if (on) { void document.body.offsetWidth; document.body.classList.add('appin'); him.style.visibility = 'hidden';
+    setTimeout(() => { document.body.classList.remove('appin'); if (!appMode) return; stageCache = null; him.style.visibility = ''; copyGlitch = performance.now() + 300; }, 420); }   // measured fresh once the window has settled
+  else him.style.visibility = '';
   appMode = on; document.body.classList.toggle('app', on); copyGlitch = performance.now() + 300;   // he glitches into his new spot
-  if (on) { for (const k of ['left', 'right', 'top', 'bottom']) bubble.style[k] = ''; bubble.classList.remove('out', 'below'); bubble.classList.add('show'); openInput(); }
+  if (on) document.getElementById('stage').append(npEl); else document.getElementById('tabs').before(npEl);   // the mini Spotify bar: in his stage in the big window
+  if (on) { for (const k of ['left', 'right', 'top', 'bottom']) bubble.style[k] = ''; bubble.classList.remove('out', 'below', 'flip'); bubble.classList.add('show'); openInput();
+    if (!localStorage.neonBigIntro) setTimeout(() => appMode && nudge(BIG_INTRO[CP() ? 1 : 0], false, 9000) && (localStorage.neonBigIntro = 1), 700); }   // first time only: what the big window adds
   else {                                       // closed: gone at once, no glitch-out of him or the box; the wallpaper has him again
-    wbox = null; copyOn = false; copyLeave = 0; him.style.display = 'none'; closeMenu();
+    wbox = homeBox; wboxT = performance.now(); copyOn = false; copyLeave = 0; him.style.display = 'none'; closeMenu();   // straight back to his remembered spot
     bubble.classList.remove('show', 'out', 'holo-in', 'holo-out'); inp.style.display = 'none'; if (!anyBusy()) setMood('idle'); report(true); place();
   }
 });
 let beatAt = -1e9; cc.on('beat', () => beatAt = performance.now());   // app mode: he nods to the music the wallpaper hears
 cc.on('wp-pose', d => { if (d.pose) { wpPose = d.pose; wpFlip = !!d.flip; } });
 document.getElementById('pop').addEventListener('click', () => cc.app(appMode ? 'dock' : 'on'));
-document.getElementById('win').addEventListener('click', e => { const w = e.target.dataset.w; if (w) cc.app(w); });
+document.getElementById('win').addEventListener('click', e => { const w = e.target.closest('[data-w]')?.dataset.w; if (w === 'menu') return toggleMenu(); if (w === 'need') return goNeed(); if (w) cc.app(w); });
+// full screen (big window only): □ in the title bar, F11, or double-click the title bar; the icon shows which way it goes
+const maxBtn = document.querySelector('#win [data-w=max]');
+cc.on('max', on => { document.body.classList.toggle('max', !!on); maxBtn.firstChild.textContent = on ? '❐' : '□'; maxBtn.title = on ? 'back to window size (F11)' : 'full screen (F11)'; });
+document.getElementById('win').addEventListener('dblclick', e => { if (!e.target.closest('[data-w]')) cc.app('max'); });
+addEventListener('keydown', e => { if (e.key === 'F11' && appMode) { e.preventDefault(); cc.app('max'); } });
 const grip = document.getElementById('grip');
 grip.addEventListener('mousedown', e => { if (e.button === 0) { e.preventDefault(); cc.resize(true); } });
 addEventListener('mouseup', () => appMode && cc.resize(false));
 function place() {                              // bubble above him, kept on screen, tail pointing at him
   if (appMode) return;                          // app mode: CSS lays it out
   if (!wbox) { Object.assign(bubble.style, { left: 'auto', right: '24px', bottom: '182px' }); bubble.style.setProperty('--tail', '70px'); return; }
-  const cx = (wbox[0] + wbox[2]) / 2, left = Math.max(8, Math.min(innerWidth - 412, cx - 206));
-  const below = wbox[1] - 14 - bubble.offsetHeight < 8;          // dragged near the top of the screen: open under him
+  const cx = (wbox[0] + wbox[2]) / 2, left = Math.max(8, Math.min(innerWidth - 452, cx - 226));
+  // side picked from the chat's FULL size, not its current height: a growing reply or text box can't flip it back and forth.
+  // 24 px hysteresis so hovering at the border doesn't flicker either; neither side fits = the clearly roomier one, and it scrolls
+  const need = 380 + (sizeInput.g || 0) + 24, up = wbox[1] - 22, down = innerHeight - wbox[3] - 24;
+  const was = bubble.classList.contains('below'), M = 24;
+  const below = was ? !(up >= need + M || up > down + M) : up < need && down > up + M;   // leaves a side only when the other is clearly better
+  if (below !== was && bubble.classList.contains('show') && !/holo-/.test(bubble.className)) { bubble.classList.remove('flip'); void bubble.offsetWidth; bubble.classList.add('flip'); }   // fade + slide into the new side
   bubble.classList.toggle('below', below);
+  bubble.style.maxHeight = (below ? down : up) < need ? Math.max(160, (below ? down : up) - 22) + 'px' : '';   // 22: its own padding + border
   Object.assign(bubble.style, below ? { left: left + 'px', right: 'auto', bottom: 'auto', top: wbox[3] + 14 + 'px' }
     : { left: left + 'px', right: 'auto', top: 'auto', bottom: Math.min(innerHeight - wbox[1] + 14, innerHeight - 160) + 'px' });
-  bubble.style.setProperty('--tail', Math.max(16, Math.min(380, left + 404 - cx - 7)) + 'px');
+  bubble.style.setProperty('--tail', Math.max(16, Math.min(420, left + 444 - cx - 7)) + 'px');
 }
+bubble.addEventListener('animationend', e => { if (e.animationName.startsWith('bflip')) bubble.classList.remove('flip'); });   // must not linger: it would override the open/close animation
+// input size: drag the bar on top of the box. Taller box = taller chat; past what his window can hold he suggests the big window (once ever)
+const BASE_IN = 84, isz = document.getElementById('isz');
+let inH = +localStorage.neonInH || BASE_IN, sizing = false;
+function sizeInput(h, drag) {
+  const OLD_IN = 40, cap = Math.min(200, OLD_IN + Math.round(screen.availHeight * .85) - 560 - 40);   // ~8 lines max: bigger jobs belong in the big window (⧉)
+  inH = Math.max(52, Math.min(cap, Math.round(h)));
+  bubble.style.setProperty('--inh', inH + 'px');
+  const grow = Math.max(0, inH - OLD_IN);   // vs the old one-line box: the chat log keeps its full height
+  bubble.style.setProperty('--grow', grow + 'px');
+  if (grow !== sizeInput.g) cc.act('grow', sizeInput.g = grow);
+  isz.classList.toggle('cap', inH >= cap);
+  // one hint ever, held long enough to read; ⧉ blips only while he's saying it
+  if (drag && inH >= cap - 4 && !localStorage.neonBigHint && !appMode
+      && nudge(CP() ? 'Gettin\' cramped in here. Hit ⧉ up top for the big window, choom.' : 'Running out of room. The big window (⧉ up top) has more space.', false, 9000)) {
+    localStorage.neonBigHint = 1; document.getElementById('pop').classList.add('blip');
+  }
+}
+sizeInput(inH);
+isz.addEventListener('mousedown', e => {
+  if (e.button) return; e.preventDefault();
+  const y0 = e.screenY, h0 = inH; sizing = true; document.body.classList.add('sizing');   // screenY: the window itself moves up as it grows
+  let fr = 0, y = y0;
+  const mv = ev => { y = ev.screenY; fr ||= requestAnimationFrame(() => { fr = 0; sizeInput(h0 + y0 - y, true); }); };   // one resize per frame, drag up = bigger
+  addEventListener('mousemove', mv);
+  addEventListener('mouseup', () => { sizing = false; document.body.classList.remove('sizing'); cancelAnimationFrame(fr); removeEventListener('mousemove', mv); localStorage.neonInH = inH; }, { once: true });
+});
+isz.addEventListener('dblclick', () => { sizeInput(BASE_IN); localStorage.neonInH = inH; });   // double-click = default size
 place();
 
 // click-through: the window only takes the mouse over the bubble or the wallpaper character
@@ -617,61 +1022,96 @@ const overHim = e => wbox && (copyOn || (deskFront && performance.now() - wboxT 
 let lastOver = null;
 addEventListener('mousemove', e => {
   hovering = (bubble.classList.contains('show') && bubble.contains(e.target)) || (menuEl.classList.contains('show') && menuEl.contains(e.target));
-  const over = !!dragFrom || hovering || overHim(e);
+  const over = !!dragFrom || sizing || hovering || overHim(e);   // sizing: keep the mouse while the resize drag leaves the bubble
   if (over !== lastOver) { cc.mouse(over); lastOver = over; }
 });
 // with the chat open, press and drag him anywhere; a click without moving is still his teleport glitch
 let dragFrom = null;
-addEventListener('mousedown', e => { if (e.button === 0 && overHim(e) && bubble.classList.contains('show')) { dragFrom = [e.screenX, e.screenY]; cc.drag(true); } });
+const grabBox = e => !appMode && !!e.target.closest('#head, #gauge') && !e.target.closest('#run, #ubtn');   // the bubble's header strip moves him + the chat together
+addEventListener('mousedown', e => { if (e.button === 0 && (overHim(e) || grabBox(e)) && bubble.classList.contains('show')) { dragFrom = [e.screenX, e.screenY]; dragBox = grabBox(e); cc.drag(true); } });
+let dragBox = false;
 addEventListener('mouseup', e => {
   if (e.button !== 0) return;
-  if (dragFrom) { cc.drag(false); const moved = Math.hypot(e.screenX - dragFrom[0], e.screenY - dragFrom[1]) > 4; dragFrom = null; if (moved) return; }
-  if (overHim(e)) cc.teleport();
+  if (dragFrom) { cc.drag(false); const moved = Math.hypot(e.screenX - dragFrom[0], e.screenY - dragFrom[1]) > 4; dragFrom = null; if (moved || dragBox) return; }   // a click on the header isn't a teleport
+  if (overHim(e)) { if (alertOn) { endAlert(); cc.act('chat'); } else cc.teleport(); }
 });
 addEventListener('blur', () => { if (dragFrom) { dragFrom = null; cc.drag(false); } });
 addEventListener('contextmenu', e => { e.preventDefault(); if (overHim(e)) cc.act('chat'); });   // right-click him = open the chat
 // ---- the styled right-click menu (main sends the current settings; choices go back as cc.act) ----
 const menuEl = document.getElementById('menu'), mbtn = document.getElementById('mbtn');   // ☰ dropdown in the chat bubble
-mbtn.addEventListener('click', () => menuEl.classList.contains('show') ? closeMenu() : cc.menu());
+const wmenu = document.getElementById('wmenu'), anchor = () => appMode ? wmenu : mbtn;   // app mode: the title bar's ☰
+const toggleMenu = () => menuEl.classList.contains('show') ? closeMenu() : cc.menu();
+mbtn.addEventListener('click', toggleMenu);
 const up = t => t.toUpperCase();
-let lastMenu = null;
-cc.on('auth', a => { if (lastMenu && menuEl.classList.contains('show')) { lastMenu.auth = a; renderMenu(lastMenu); } });
-cc.on('menu', m => renderMenu(lastMenu = m));
+let lastMenu = null, pend = null, mview = '';   // mview: '' = settings, 'models' = the Models page   // pend: provider + model being looked at; applied only by Confirm, dropped when the menu closes
+cc.on('auth', a => { if (lastMenu && menuEl.matches('.show:not(.out)')) { lastMenu.auth = a; renderMenu(lastMenu); } });
+cc.on('menu', m => { pend = null; mview = ''; renderMenu(lastMenu = m); });
+cc.on('apps', d => { appsNow = d; if (lastMenu) { Object.assign(lastMenu, d); if (menuEl.matches('.show:not(.out)')) renderMenu(lastMenu); } });
+cc.on('note', t => { line('sys', '⬇ ' + t); say.scrollTop = 1e9; });
+const modelOf = (m, p) => p === 'claude' ? m.st.model : m.st.pmodel[p] || '';
+function renderModels(m) {
+  const u = m.updates || [], row = (dot, name, sub, btns) => `<div class="mrow"><span class="${dot ? 'ok' : 'no'}">●</span><div><b>${esc(name)}</b><i>${esc(sub)}</i></div>${btns}</div>`, btn = (act, v, l) => `<span class="abtn" data-act="${act}" data-v="${esc(v)}">${l}</span>`;
+  menuEl.innerHTML = '<div class="hd">//MODELS</div><div class="it" data-act="mback">‹ back</div>' +
+    '<div class="mnote">Runs on your own paid accounts, no API keys. Install opens a window: wait for the download, then sign in when your browser opens. Only what you install shows up in the menus.</div>' +
+    '<div class="sec">APPS</div>' + Object.entries(m.apps || {}).map(([id, a]) => row(a.installed, a.name, a.plan,
+      a.installed ? (u.includes(id) ? btn('updone', id, 'UPDATE') : '') + (id === 'local' ? '' : btn('login', id, 'SIGN IN')) : btn('install', id, 'INSTALL'))).join('') +
+    '<div class="sec">MODELS · OLLAMA</div>' + (m.apps?.local?.installed ? '<div>' + (m.dl || []).map(d => row(d.have, d.name, d.by + (d.gb ? ` · ${d.gb} GB` : ''),
+      d.have ? (u.includes('model:' + d.tag) ? btn('updone', 'local', 'UPDATE') : '') : btn('pull', d.tag, 'DOWNLOAD'))).join('') + '</div>' : '<div class="none">install Ollama above first</div>') +
+    '<div class="sep"></div>' + (u.includes('app') ? '<div class="it" data-act="updone" data-v="app">Update Neon Companion</div>' : '') +
+    (u.length ? `<div class="it" data-act="update">Update everything <span class="cnt">${u.length}</span></div>` : `<div class="it off">${m.updates ? 'everything is up to date' : 'checking for updates…'}</div>`);
+}
 function renderMenu(m) {
-  const seg = (act, opts, cur) => '<div class="seg">' + opts.map(([k, l]) => `<span data-act="${act}" data-v="${k}" class="${k === cur ? 'on' : ''}">${l}</span>`).join('') + '</div>';
+  menuEl.classList.toggle('wide', mview === 'models');
+  if (mview === 'models') { renderModels(m); return placeMenu(); }
+  pend ||= { provider: m.st.provider, model: modelOf(m, m.st.provider), style: m.st.style };
+  const p = pend.provider, restyle = pend.style !== m.st.style, changed = p !== m.st.provider || pend.model !== modelOf(m, p) || restyle;
+  const seg = (act, opts, cur) => opts.length > 4 ? `<div class="seg"><div class="dd${ddOpen === act ? ' open' : ''}" data-dd="${act}"><span class="ddcur">${(opts.find(o => o[0] === cur) || opts[0])[1]}<i>▾</i></span><div class="ddlist">` + opts.map(([k, l]) => `<span data-act="${act}" data-v="${esc(k)}" class="${k === cur ? 'on' : ''}">${l}</span>`).join('') + '</div></div></div>' : '<div class="seg">' + opts.map(([k, l]) => `<span data-act="${act}" data-v="${k}" class="${k === cur ? 'on' : ''}">${l}</span>`).join('') + '</div>';
+  const models = p === 'claude' ? Object.keys(m.models).map(k => [k, up(k)]) : Object.entries(m.plist[p] || {}).map(([k, l]) => [k, up(l)]);
   menuEl.innerHTML = '<div class="hd">//XXTREMEGOKU</div>' +
-    '<div class="it" data-act="chat">Chat</div><div class="it" data-act="look">Look at my screen</div>' +
-    '<div class="sec">PROVIDER</div>' + seg('provider', Object.entries(m.providers).map(([k, l]) => [k, up(l)]), m.st.provider) +
-    '<div class="sec">MODEL</div>' + (m.st.provider === 'claude' ? seg('model', Object.keys(m.models).map(k => [k, up(k)]), m.st.model)
-      : seg('model', Object.entries(m.plist[m.st.provider]).slice(0, 4).map(([k, l]) => [k, up(l)]), m.st.pmodel[m.st.provider] || '')) +
-    (a => '<div class="acct"><span class="' + (a && a.in ? 'ok' : 'no') + '">●</span> ' + (a ? (a.in ? 'signed in' + (a.who ? ' · ' + esc(a.who) : '') : 'not signed in') : 'checking…') +
-      (a && !a.local ? `<span class="abtn" data-act="${a.api ? (a.in ? 'delkey' : 'keyform') : a.in ? 'logout' : 'login'}">${a.api ? (a.in ? 'REMOVE KEY' : 'ADD KEY') : a.in ? 'SIGN OUT' : 'SIGN IN'}</span>` : '') + '</div>' +
-      '<div class="keyf"><input type="password" placeholder="paste API key, Enter"></div>')((m.auth || {})[m.st.provider]) +
-    (m.st.provider === 'chatgpt' || m.st.provider === 'gemini' ? `<div class="it chk ${m.st.useCli ? 'on' : ''}" data-act="cli">Use Codex / Antigravity (advanced)</div>` : '') +
-    '<div class="sec">TALKING STYLE</div>' + seg('style', m.styles.map(k => [k, up(k)]), m.st.style) +
-    '<div class="sep"></div><div class="it" data-act="reset">New conversation</div>' +
-    `<div class="it chk ${m.st.speakAll ? 'on' : ''}" data-act="speak">Speak all replies</div>` +
-    (u => u && u.length ? `<div class="it" data-act="update" title="${esc(u.join(', '))}">Update <span class="cnt">${u.length}</span></div>`
-      : `<div class="it off" title="${u ? 'everything is up to date' : 'checking for updates…'}">Update</div>`)(m.updates) + '<div class="sep"></div><div class="it quit" data-act="quit">Quit</div>';
-  menuEl.classList.add('show'); mbtn.classList.add('on');
-  const w = menuEl.offsetWidth, h = menuEl.offsetHeight, r = mbtn.getBoundingClientRect();
+    '<div class="sec">PROVIDER</div>' + seg('pprov', Object.entries(m.providers).map(([k, l]) => [k, up(l)]), p) +
+    '<div class="sec">MODEL</div>' + (models.length ? seg('pmodel', models, pend.model) : '<div class="none">no models yet: ☰ › Models to download one</div>') +
+    (a => '<div class="acct"><span class="' + (a && a.in ? 'ok' : 'no') + '">●</span> <span class="who">' + (a ? (a.in ? 'signed in' + (a.who ? ' · ' + esc(a.who) : '') : 'not signed in') : 'checking…') + '</span>' +
+      (a && !a.local ? `<span class="abtn" data-act="${a.in && !a.relogin ? 'logout' : 'login'}">${a.in && !a.relogin ? 'SIGN OUT' : 'SIGN IN'}</span>` : '') + '</div>')((m.auth || {})[p]) +
+    '<div class="sep"></div><div class="sec">TALKING STYLE</div>' + seg('pstyle', m.styles.map(k => [k, up(k)]), pend.style) +
+    (changed ? `<div class="it go" data-act="confirm">CONFIRM · ${up(m.providers[p])}${pend.model ? ' · ' + esc(up((models.find(x => x[0] === pend.model) || [, pend.model])[1])) : ''}${restyle ? ' · ' + up(pend.style) + ' STYLE' : ''}</div>` : '') +
+    '<div class="sep"></div>' +
+    `<div class="it" data-act="models">Models &amp; updates${(m.updates || []).length ? ` <span class="cnt">${m.updates.length}</span>` : ''}</div>` +
+    '<div class="it" data-act="restart">Restart</div><div class="it quit" data-act="quit">Quit</div>';
+  placeMenu();
+}
+function placeMenu() {
+  clearTimeout(menuOutT); menuEl.classList.remove('out'); menuEl.classList.add('show'); mbtn.classList.add('on');
+  const w = menuEl.offsetWidth, h = menuEl.offsetHeight, r = anchor().getBoundingClientRect();
   menuEl.style.left = Math.max(4, Math.min(innerWidth - w - 4, r.right - w + 4)) + 'px';
   menuEl.style.top = Math.max(4, Math.min(innerHeight - h - 4, r.bottom + 4)) + 'px';
 }
-const closeMenu = () => { mbtn.classList.remove('on'); if (menuEl.classList.contains('show')) menuEl.classList.remove('show'); };
-menuEl.addEventListener('click', e => { const t = e.target.closest('[data-act]'); if (!t) return;
-  if (t.dataset.act === 'keyform') { const f = menuEl.querySelector('.keyf'); f.classList.add('on'); f.querySelector('input').focus(); return; }
+let menuOutT = 0;
+function menuSwap(v) {   // settings <-> Models page: the menu glitches out, then back in as the other page
+  if (menuEl.classList.contains('swap')) return; menuEl.classList.remove('swapin'); menuEl.classList.add('swap');
+  setTimeout(() => { menuEl.classList.remove('swap'); if (!menuEl.matches('.show:not(.out)')) return; mview = v; menuEl.scrollTop = 0; renderMenu(lastMenu); void menuEl.offsetWidth; menuEl.classList.add('swapin'); setTimeout(() => menuEl.classList.remove('swapin'), 170); }, 160);
+}
+const closeMenu = () => { mbtn.classList.remove('on'); if (!menuEl.classList.contains('show') || menuEl.classList.contains('out')) return;
+  menuEl.classList.add('out'); menuOutT = setTimeout(() => { menuEl.classList.remove('show', 'out'); if (appMode) cc.app('menuclosed'); }, 160); };   // main puts claude.ai back over the chat once it's gone   // main puts claude.ai back over the chat
+let ddOpen = '';   // which drop-down is open (survives the menu redrawing)
+menuEl.addEventListener('click', e => { const dd = e.target.closest('.ddcur'); if (dd) { const k = dd.parentElement.dataset.dd; ddOpen = ddOpen === k ? '' : k; return renderMenu(lastMenu); }
+  const t = e.target.closest('[data-act]'); if (!t) return; ddOpen = '';
+  if (t.dataset.act === 'models' || t.dataset.act === 'mback') return menuSwap(t.dataset.act === 'models' ? 'models' : '');   // page swap: the menu stays open
   if (t.dataset.act === 'reset') { t.classList.add('hit'); setTimeout(() => { closeMenu(); t.classList.remove('hit'); cc.act('reset'); }, 160); return; }   // brief flash first
-  closeMenu(); cc.act(t.dataset.act, t.dataset.v); });
-menuEl.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('.keyf input') && e.target.value.trim()) {
-  const v = e.target.value; e.target.value = ''; closeMenu(); busy = true; setMood('think'); line('me', '[API key]'); cur = null; speak('...'); cc.act('addkey', v); } });
+  const a = t.dataset.act, m = lastMenu;
+  if (a === 'pprov') { pend = { ...pend, provider: t.dataset.v, model: modelOf(m, t.dataset.v) }; return renderMenu(m); }   // just look: nothing changes yet
+  if (a === 'pstyle') { pend.style = t.dataset.v; return renderMenu(m); }
+  if (a === 'pmodel') { pend.model = t.dataset.v; return renderMenu(m); }
+  closeMenu();
+  if (a === 'confirm') { if (pend.provider !== m.st.provider) cc.act('provider', pend.provider); if (pend.model) cc.act('model', pend.model);
+    if (pend.style !== m.st.style) { cfg.style = pend.style; cc.act('style', pend.style); line('sys', '⟳ talking style: ' + up(pend.style)); say.scrollTop = 1e9; } return; }   // main applies provider first, so the model lands on it
+  cc.act(a, t.dataset.v, pend?.provider); });   // sign in / out, keys and the CLI switch act on the provider shown
 addEventListener('blur', closeMenu);                       // clicked somewhere else on the PC
 addEventListener('keydown', e => { if (e.key === 'Escape') closeMenu(); });
-addEventListener('mousedown', e => { if (!menuEl.contains(e.target) && e.target !== mbtn) closeMenu(); });
+addEventListener('mousedown', e => { if (!menuEl.contains(e.target) && e.target !== mbtn && e.target !== wmenu) closeMenu(); });
 
 // tray icon = his head, cut from the sprite
-{ const f = walkmanFrame({ pose: 'idle', n: 0, k: 1, now: 0 }), ic = document.createElement('canvas'); ic.width = ic.height = 32;
-  const ix = ic.getContext('2d'); ix.imageSmoothingEnabled = false; ix.drawImage(f, 8, 0, 22, 22, 0, 0, 32, 32); cc.icon(ic.toDataURL()); }
+{ const f = walkmanFrame({ pose: 'idle', n: 0, k: 1, now: 0 }), ic = document.createElement('canvas'); ic.width = ic.height = 256;
+  const ix = ic.getContext('2d'); ix.imageSmoothingEnabled = false; ix.drawImage(f, 8, 0, 22, 22, 7, 7, 242, 242); cc.icon(ic.toDataURL()); }
 
 // ---- on-top copy: while the chat is open and windows cover the desktop, draw him above them at his wallpaper spot.
 // Animated here (Wallpaper Engine pauses behind maximised apps): pose from his mood, else the wallpaper's last pose.
@@ -689,13 +1129,93 @@ let pinned = false, locked = false;
 const lockEl = document.getElementById('lock');
 lockEl.addEventListener('click', () => cc.lock());
 cc.on('pin', p => { pinned = p.pinned; locked = p.locked; lockEl.classList.toggle('on', locked); if (locked && !bubble.classList.contains('show')) openInput(); });
+// game cameo (main sends it when Cyberpunk 2077 goes full screen): he teleports in over the game, waves, says the line, leaves
+let cameoUntil = 0, cameoPose = 'wave', alertOn = false, alertT = 0;
+// Metal Gear style '!': he pops up alone (no chat box) over his spot when a reply is done or he needs an OK. Click him = open the
+// chat, Esc (main grabs it globally for these 5 s only) or just wait = gone
+function alertHim() {
+  if (appMode) return;                           // the big window is the chat already
+  const now = performance.now(); cameoUntil = now + 5000; wakeLoop(); cameoPose = 'idle'; alertOn = true;
+  wbox ||= [innerWidth - 130, innerHeight - 104, innerWidth - 34, innerHeight - 24];
+  delete cameoEl.dataset.kind; clearTimeout(cameoT); cameoEl.textContent = '!'; cameoEl.className = 'bang on'; cameoEl.style.maxWidth = '';
+  placeLine = () => { const S = Math.max(1, Math.round((wbox[2] - wbox[0]) / 48));
+    cameoEl.style.left = ((wbox[0] + wbox[2] - cameoEl.offsetWidth) / 2) + 'px'; cameoEl.style.top = Math.max(4, wbox[1] - 10 * S - cameoEl.offsetHeight) + 'px'; }; placeLine();
+  bangSound(); cc.act('alert', 5000); clearTimeout(alertT); alertT = setTimeout(endAlert, 5000);
+}
+function endAlert() { if (!alertOn) return; alertOn = false; clearTimeout(alertT); cameoUntil = 0; cameoEl.className = ''; cc.act('alert', 0); }
+cc.on('alert-off', endAlert);
+function bangSound() {                           // the '!' chime: two soft rising sine notes, gentle attack, quiet, short tail
+  ac.resume(); const t = ac.currentTime, lp = new BiquadFilterNode(ac, { type: 'lowpass', frequency: 3200 }); lp.connect(ac.destination);
+  [[880, 0], [1318.5, .09]].forEach(([f, a]) => {
+    const o = new OscillatorNode(ac, { type: 'sine', frequency: f }), g = new GainNode(ac, { gain: 0 });
+    o.connect(g).connect(lp); g.gain.setValueAtTime(0, t + a); g.gain.linearRampToValueAtTime(.018, t + a + .012); g.gain.exponentialRampToValueAtTime(.0005, t + a + .32);
+    o.start(t + a); o.stop(t + a + .34);
+  });
+}
+const cameoEl = document.getElementById('cameo');
+// how the line on screen was placed: redone whenever he, the chat box or the window moves (mode switch, tab switch, drag), so it stays by him
+let placeLine = null, placeKey = '';
+// chat open: a short line by his side, no sound (the closed-chat '!' is the loud version). Done = a wave; needs an answer = stays until answered
+let nudgeT = 0, nudgeNeed = false;
+function nudge(t, need, hold) {
+  if (alertOn || !(wbox = appMode ? stageCache ||= stageBox() : wbox)) return false;
+  document.getElementById('pop').classList.remove('blip');   // the big-window blip belongs to its own line only
+  const ms = need ? 60000 : hold || 2600; cameoUntil = performance.now() + ms; wakeLoop(); cameoPose = need ? 'idle' : 'wave'; nudgeNeed = need;
+  delete cameoEl.dataset.kind; clearTimeout(cameoT); cameoEl.textContent = t; cameoEl.className = 'on nudge' + (need ? ' need' : '');
+  placeLine = () => { placeBeside(cameoEl); keepOnScreen(cameoEl); }; placeLine(); requestAnimationFrame(() => placeLine && placeLine());   // again once laid out
+  clearTimeout(nudgeT); nudgeT = setTimeout(endNudge, ms); return true;
+}
+// a line by his side that never covers him or the chat box: his left first, then his right, wrapped to the room there;
+// if it would touch him or the box it slides below / above the box, and if a side has no clear spot it switches sides
+// the part of this window that's actually on screen: his window can hang past the screen's edge when he stands near it
+const visRect = () => { const s = screen; return [Math.max(0, s.availLeft - screenX), Math.max(0, s.availTop - screenY),
+  Math.min(innerWidth, s.availLeft + s.availWidth - screenX), Math.min(innerHeight, s.availTop + s.availHeight - screenY)]; };
+// last check after any placement: measured where it really landed, nudged fully onto the visible screen
+function keepOnScreen(el) {
+  const V = visRect(), r = el.getBoundingClientRect(), p = 4;
+  const dx = r.left < V[0] + p ? V[0] + p - r.left : r.right > V[2] - p ? V[2] - p - r.right : 0, dy = r.top < V[1] + p ? V[1] + p - r.top : r.bottom > V[3] - p ? V[3] - p - r.bottom : 0;
+  if (dx) el.style.left = (parseFloat(el.style.left) + dx) + 'px'; if (dy) el.style.top = (parseFloat(el.style.top) + dy) + 'px';
+}
+function placeBeside(el) {
+  // beside him only (left, else right), at full width; if neither side fits it whole it wraps on the roomier side
+  const V = visRect(), gap = 6, pad = 4, body = wbox, r = bubble.classList.contains('show') ? bubble.getBoundingClientRect() : null;
+  const nb = appMode && npEl.parentElement?.id === 'stage' && npEl.getBoundingClientRect();   // the Spotify bar on his stage: lines keep above it
+  const solid = [body, r && [r.left, r.top, r.right, r.bottom], nb && [nb.left, nb.top, nb.right, nb.bottom]].filter(Boolean);
+  const hits = q => solid.some(o => q[0] < o[2] + 2 && q[2] > o[0] - 2 && q[1] < o[3] + 2 && q[3] > o[1] - 2);
+  const inside = q => q[0] >= V[0] + pad && q[2] <= V[2] - pad && q[1] >= V[1] + pad && q[3] <= V[3] - pad;
+  el.style.maxWidth = Math.min(320, V[2] - V[0] - 2 * pad) + 'px'; const w = el.offsetWidth, h = el.offsetHeight;
+  const spots = [];
+  for (const x of [body[0] - gap - w, body[2] + gap]) for (const y of [body[1] + 4, (body[1] + body[3] - h) / 2, body[3] - h]) spots.push([x, y]);   // beside him only, level with him
+  for (const [x, y] of spots) { const q = [x, y, x + w, y + h]; if (inside(q) && !hits(q)) { el.style.left = x + 'px'; el.style.top = y + 'px'; return; } }
+  const left = body[0] - gap - pad - V[0], right = V[2] - body[2] - gap - pad, room = Math.max(70, left, right);   // nowhere fits whole: wrap beside him
+  el.style.maxWidth = room + 'px'; const w2 = el.offsetWidth, h2 = el.offsetHeight;
+  el.style.left = (left >= right ? body[0] - gap - w2 : body[2] + gap) + 'px'; el.style.top = Math.max(V[1] + pad, Math.min(V[3] - h2 - pad, body[1] + 4)) + 'px';
+}
+function endNudge() { clearTimeout(nudgeT); document.getElementById('pop').classList.remove('blip'); if (alertOn || !cameoEl.classList.contains('nudge')) return; nudgeNeed = false; cameoUntil = 0; cameoEl.className = ''; }
+// app-launch cameo (Discord, Steam...): anything you do with him ends it at once, text and wave
+let cameoT = 0;
+function endCameo() { if (cameoEl.dataset.kind !== 'cameo') return; clearTimeout(cameoT); delete cameoEl.dataset.kind; cameoUntil = 0; cameoEl.className = ''; }
+addEventListener('mousedown', endCameo, true); addEventListener('keydown', endCameo, true); addEventListener('wheel', endCameo, true);   // capture: before anything else handles it
+cc.on('cameo', t => {
+  if (appMode) return;
+  const now = performance.now(); cameoUntil = now + 5000; wakeLoop(); cameoPose = 'wave'; cameoEl.dataset.kind = 'cameo';
+  wbox ||= [innerWidth - 130, innerHeight - 104, innerWidth - 34, innerHeight - 24];   // no wallpaper spot known: bottom-right of his window
+  cameoEl.textContent = t; cameoEl.classList.add('on'); cameoEl.style.maxWidth = '';
+  placeLine = () => { const S = Math.max(1, Math.round((wbox[2] - wbox[0]) / 48));
+    const V = visRect(); cameoEl.style.left = Math.max(V[0] + 4, Math.min(V[2] - cameoEl.offsetWidth - 4, (wbox[0] + wbox[2] - cameoEl.offsetWidth) / 2)) + 'px';
+    cameoEl.style.top = Math.max(V[1] + 4, wbox[1] - 8 * S - cameoEl.offsetHeight) + 'px'; keepOnScreen(cameoEl); }; placeLine();
+  clearTimeout(cameoT); cameoT = setTimeout(() => { cameoEl.classList.remove('on'); delete cameoEl.dataset.kind; }, 4700);
+});
 function drawCopy(now) {
-  if (appMode) wbox = stageBox();                // follows the layout (resizes, the gauge appearing)
+  if (appMode) wbox = stageCache ||= stageBox();   // measured once per layout change, not every frame
+  else if (wbox) homeBox = wbox;                   // keep the memory current (drags move wbox)
+  if (placeLine && wbox && cameoEl.classList.contains('on')) { const r = bubble.classList.contains('show') && bubble.getBoundingClientRect();
+    const k = wbox.join() + (r ? ',' + [r.left, r.top, r.width, r.height].join() : '') + ',' + innerWidth + ',' + innerHeight + ',' + screenX + ',' + screenY; if (k !== placeKey) { placeKey = k; placeLine(); } }
   // the chat's own open/close animation never touches him; while the chat is open he stays frozen in place
-  const want = !!wbox && (locked || bubble.classList.contains('show'));   // chat open: always drawn here, so focus changes never swap him with the wallpaper
+  const want = !!wbox && (locked || bubble.classList.contains('show') || now < cameoUntil);   // chat open: always drawn here, so focus changes never swap him with the wallpaper
   // he teleports in when the chat opens and out when it closes (his normal 300 ms glitch); after a drag he then goes home to the wallpaper
   if (!want && copyOn) {
-    if (!copyLeave) copyLeave = now + 300;
+    if (!copyLeave) copyLeave = now + 300;   // he always glitches out first; the wallpaper then glitches him back in (walkman.js handBack)
     if (now >= copyLeave) { copyLeave = 0; copyOn = false; him.style.display = 'none'; if (pinned && !locked) { pinned = false; cc.unpin(); } return; }
   } else if (want && !copyOn) { copyOn = true; copyLeave = 0; copyGlitch = now + 300; him.style.display = 'block'; }
   else if (want) copyLeave = 0;                    // reopened mid-teleport: stay
@@ -705,8 +1225,11 @@ const UP = 30;                                  // art px of headroom above him:
   const pad = 6 * S;                              // room under his feet: the round shadow reaches ~4 art px below the sprite
   if (him.width !== w || him.height !== h + top + pad) { him.width = w; him.height = h + top + pad; }
   him.style.left = wbox[0] + 'px'; him.style.top = (wbox[1] - top) + 'px';
-  const pz = MOOD_POSE[mood] || (appMode ? 'phone' : wpPose);   // app window: standing, holding one earphone
-  const spr = walkmanFrame({ pose: pz, n: appMode && pz === 'phone' && now - beatAt < 110 ? 1 : 0, k: 1, now, mouth: lastMouth });   // nod only on real beats: no music, he stands still
+  // pixel art moves in ~150 ms steps: 30 redraws/s is plenty (was every monitor frame, up to 144/s). Glitches stay full rate
+  const glitching = copyLeave > now || shootT > now || now < copyGlitch + 50;
+  if (!glitching && now - (drawCopy.t || 0) < 33) return; drawCopy.t = now;
+  const pz =now < cameoUntil - 300 ? cameoPose : MOOD_POSE[mood] || (appMode ? 'phone' : wpPose);   // app window: standing, holding one earphone
+  const spr = walkmanFrame({ pose: pz, n: appMode && pz === 'phone' && now - beatAt < 110 ? 1 : 0, k: 1, now, mouth: false });   // nod only on real beats: no music, he stands still
   hx.clearRect(0, 0, w, h + top); hx.imageSmoothingEnabled = false; hx.save(); hx.translate(0, top);
   if (wpFlip) { hx.translate(w, 0); hx.scale(-1, 1); }
   const leaving = copyLeave > now || shootT > now;
@@ -732,46 +1255,114 @@ function typeStep(now) {
   shown = Math.min(target.length, shown + 1 + (Math.random() < .5));
   const c = target[shown - 1];
   nextT = now + (/[.!?]/.test(c) ? 140 : /[,;:]/.test(c) ? 60 : 12 + Math.random() * 18);
-  if (shown >= target.length) cur.innerHTML = esc(target) + '<span class="tcur idle"></span>';
-  else { const k = Math.max(0, shown - 4), last = target[shown - 1];
-    cur.innerHTML = esc(target.slice(0, k)) + '<span class="fresh">' + esc(target.slice(k, shown - 1)) +
-      (/\s/.test(last) || Math.random() < .5 ? esc(last) : '<i>' + esc(GLYPHS[Math.random() * GLYPHS.length | 0]) + '</i>') + '</span><span class="tcur"></span>'; }
+  // settled text grows in one text node; only the last few glowing letters are redrawn (rebuilding the whole reply each frame got slow on long answers)
+  let tw = cur.tw;
+  if (!tw || tw.done.parentNode !== cur) {
+    cur.textContent = ''; tw = cur.tw = { done: document.createTextNode(''), fresh: document.createElement('span'), caret: document.createElement('span'), n: 0 };
+    tw.fresh.className = 'fresh'; cur.append(tw.done, tw.fresh, tw.caret);
+  }
+  const k = shown >= target.length ? shown : Math.max(tw.n, shown - 4);   // never re-show settled letters (more text can stream in after an idle caret)
+  if (k > tw.n) { tw.done.appendData(target.slice(tw.n, k)); tw.n = k; }
+  if (shown >= target.length) {
+    if (cur.final) { cur.tw = null; return renderMd(cur); }
+    tw.fresh.textContent = ''; tw.caret.className = 'tcur idle';
+  } else {
+    const last = target[shown - 1];
+    tw.fresh.innerHTML = esc(target.slice(k, shown - 1)) + (/\s/.test(last) || Math.random() < .5 ? esc(last) : '<i>' + esc(GLYPHS[Math.random() * GLYPHS.length | 0]) + '</i>');
+    tw.caret.className = 'tcur';
+  }
   if (stick) say.scrollTop = 1e9;
 }
 // ---- 5-hour usage gauge (fed by main from Claude Code's rate-limit events) ----
-const gaugeEl = document.getElementById('gauge'), gfill = document.getElementById('gfill'), gtxt = document.getElementById('gtxt');
+const gaugeEl = document.getElementById('gauge'), grows = { '5h': gaugeEl.querySelector('[data-w="5h"]'), '7d': gaugeEl.querySelector('[data-w="7d"]') };
+function gRow(row, u, reset, weekly) {             // one bar: % used + when it resets (time today; weekday + time for the weekly one)
+  const fill = row.querySelector('.gfill'), txt = row.querySelector('.gtxt');
+  if (typeof u !== 'number') { fill.style.width = '0'; txt.textContent = '–'; return; }
+  const past = reset && Date.now() / 1000 > reset, v = past ? 0 : u, pct = Math.round(v * 100);
+  fill.style.width = Math.max(2, pct) + '%';
+  fill.style.setProperty('--gc', v >= .9 ? '#FF2E4D' : v >= .75 ? '#FFB020' : '#00F0FF');
+  txt.textContent = pct + '%' + (reset && !past ? ' · resets ' + new Date(reset * 1000).toLocaleString('en-GB', weekly ? { weekday: 'short', hour: '2-digit', minute: '2-digit' } : { hour: '2-digit', minute: '2-digit' }) : '');
+}
 function gauge(g) {
-  gaugeEl.classList.toggle('on', !!g && (cfg.provider || 'claude') === 'claude');   // Claude's 5-hour window only
-  if (!g || !gaugeEl.classList.contains('on')) return;
-  const past = g.reset && Date.now() / 1000 > g.reset, u = past ? 0 : g.u, pct = Math.round(u * 100);
-  gfill.style.width = Math.max(2, pct) + '%';
-  gfill.style.setProperty('--gc', u >= .9 ? '#FF2E4D' : u >= .75 ? '#FFB020' : '#00F0FF');
-  gtxt.textContent = pct + '%' + (g.reset && !past ? ' · resets ' + new Date(g.reset * 1000).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '');
+  if (!g) { gRow(grows['5h']); gRow(grows['7d']); grows['5h'].querySelector('.gtxt').textContent = 'could not read usage'; return; }
+  gRow(grows['5h'], g.u, g.reset); gRow(grows['7d'], g.wu, g.wreset, true);
   gaugeEl.classList.add('on');
 }
-setInterval(() => gauge(cfg.usage), 60e3);
+// 5H button: opens the bar and fetches fresh numbers; click again to close. Nothing runs in the background.
+const ubtn = document.getElementById('ubtn');
+ubtn.addEventListener('click', async e => { e.stopPropagation();
+  if (gaugeEl.classList.contains('on')) { gaugeEl.classList.remove('on'); ubtn.classList.remove('on'); return; }
+  gaugeEl.classList.add('on'); ubtn.classList.add('on', 'wait');
+  if (cfg.usage) gauge(cfg.usage); else { gRow(grows['5h']); gRow(grows['7d']); }
+  const t5 = grows['5h'].querySelector('.gtxt'); t5.textContent = (cfg.usage ? t5.textContent + ' · ' : '') + 'checking…';
+  const g = await cc.call('usage').catch(() => null); ubtn.classList.remove('wait');
+  if (g) cfg.usage = g;
+  if (gaugeEl.classList.contains('on')) gauge(g || cfg.usage);
+});
 // ---- Spotify now-playing strip (polled only while the bubble is open) ----
 const npEl = document.getElementById('np'); let np = null, npAt = 0;
-cc.on('np', d => { np = d; npAt = performance.now(); npEl.classList.toggle('on', !!d); if (!d) return;
+// playing = full strip; stopped/paused -> sweeps into the logo ~3 s later (a quick pause-resume doesn't flicker it)
+let npMini = null; const spLogo = npEl.querySelector('.splogo');
+const setMini = m => { npEl.classList.toggle('mini', m); spLogo.title = m && !appMode ? 'play / start Spotify' : 'open the Spotify panel'; };
+setMini(true);
+cc.on('np', d => { np = d; npAt = performance.now();
+  if (d && d.playing) { clearTimeout(npMini); npMini = null; setMini(false); }
+  else if (!npEl.classList.contains('mini') && !npMini) npMini = setTimeout(() => { npMini = null; setMini(true); }, 3000);
+  if (!d) return;
   document.getElementById('npt').textContent = d.title + ' · ' + d.artist;
   const art = document.getElementById('npart'); if (d.art && art.src !== d.art) art.src = d.art;
-  document.getElementById('npp').textContent = d.playing ? '⏸' : '▶'; });
-npEl.addEventListener('click', e => { const a = e.target.dataset && e.target.dataset.a; if (!a) return;
+  document.getElementById('npp').textContent = d.playing ? '⏸' : '▶';
+  npEl.querySelector('[data-a=shuffle]').classList.toggle('on', !!d.shuffle); });
+// Spotify logo (circle + three arcs), drawn in currentColor; filled into every .splogo
+const SP_SVG = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="currentColor"/><g fill="none" stroke="#061029" stroke-linecap="round"><path d="M6 9.2c4-1.2 8.6-.8 12 1.2" stroke-width="2"/><path d="M6.7 12.6c3.3-.9 6.9-.6 9.7 1" stroke-width="1.7"/><path d="M7.3 15.8c2.6-.7 5.3-.4 7.5.8" stroke-width="1.4"/></g></svg>';
+document.querySelectorAll('.splogo').forEach(el => el.innerHTML = SP_SVG);
+const npFlash = b => { if (!b) return; b.classList.remove('flash'); void b.offsetWidth; b.classList.add('flash'); };   // same flash for a click and a . command
+npEl.addEventListener('click', e => { const b = e.target.closest('[data-a]'), a = b?.dataset.a; if (!a) return; npFlash(b);
+  if (a === 'sp') return npEl.classList.contains('mini') && !appMode ? cc.npAct('play') : cc.app('spotify');   // folded logo = play in the bubble (boots the Spotify app if it's closed); the big window always opens the panel (no title-bar Spotify button now)
   cc.npAct(a === 'toggle' ? (np && np.playing ? 'pause' : 'play') : a); });
 setInterval(() => { if (bubble.classList.contains('show')) cc.np(); }, 4000);
-setInterval(() => gauge(cfg.usage), 30e3);         // so a passed reset time drops it back to 0 without waiting for a reply
-function npTick(now) { if (!np) return;
+// a . music command landed: flash the strip button it maps to; .queue "song": a card pops up under the strip, then flies into it
+cc.on('npfx', d => {
+  if (!d) return;
+  if (d.a === 'queue') return d.t && d.t.title && queueCard(d.t);
+  const go = () => npFlash(npEl.querySelector(`[data-a="${d.a}"]`));
+  npEl.classList.contains('mini') ? setTimeout(go, 450) : go();   // folded strip: let it slide open first (.4 s)
+});
+function queueCard(t) {                          // .queue: a stock-ticker line scrolls across the strip's title space, then the title comes back
+  const m = document.getElementById('npm'); m.querySelector('.tick')?.remove();
+  const folded = npEl.classList.contains('mini'); if (folded) { clearTimeout(npMini); npMini = null; setMini(false); }   // paused strip: open it for the ticker
+  const k = document.createElement('div'); k.className = 'tick';
+  k.innerHTML = '<span class="run"><b>+ QUEUED</b><img alt=""><span class="t"></span><i>·</i><span class="a"></span></span>';
+  const img = k.querySelector('img'); if (t.art) img.src = t.art; else img.remove();
+  k.querySelector('.t').textContent = t.title; k.querySelector('.a').textContent = t.artist;
+  m.appendChild(k);
+  folded ? setTimeout(() => k.isConnected && scroll(), 420) : scroll();   // folded: wait for the strip to finish opening, so the width is right
+  function scroll() {
+  m.classList.add('ticking');                    // current title flashes out
+  const run = k.querySelector('.run'), from = m.clientWidth || 200, dist = from + (run.scrollWidth || 260), ms = Math.max(1800, dist / 130 * 1000);   // ~130 px/s: quick but readable
+  run.animate([{ transform: `translateX(${from}px)` }, { transform: `translateX(${-(run.scrollWidth || 260)}px)` }], { duration: ms, delay: 150, easing: 'linear', fill: 'both' });
+  setTimeout(() => { if (!k.isConnected) return; k.remove(); m.classList.remove('ticking'); if (folded && !(np && np.playing)) setMini(true); }, ms + 200);   // timer, not onfinish: must never get stuck
+  }
+}
+function npTick(now) { if (!np || npEl.classList.contains("mini") || !bubble.classList.contains("show")) return;   // folded or chat hidden: nothing to move
   const pos = Math.min(np.dur, np.pos + (np.playing ? now - npAt : 0));
   npEl.querySelector('#npbar i').style.width = (pos / np.dur * 100).toFixed(1) + '%'; }                 // so a passed reset time drops it back to 0
 
+const cheatOpen = document.getElementById('cheat');
 function loop(now) {                            // typewriter, bubble auto-hide, mouth state for the wallpaper, on-top copy
   if (cur && shown < target.length && now >= nextT) typeStep(now);
-  // 15 s without any use of the chat box itself -> the bubble glitches away; the conversation stays and comes back on the next open
-  if (anyBusy() || playing || queue.length || asks.length || hovering || (cur && shown < target.length) || menuEl.classList.contains('show')) lastAct = now;
-  if (bubble.classList.contains('show') && now - lastAct > 15000) hideBubble();
+  // unused chat box -> the bubble (and he) glitches away: 30 s, or 60 s once there are prompts / answers to read. Never while the ? sheet is open.
+  // The conversation stays and comes back on the next open
+  if (anyBusy() || asks.length || hovering || (cur && shown < target.length) || menuEl.classList.contains('show') || cheatOpen.classList.contains('on')) lastAct = now;
+  if (bubble.classList.contains('show') && now - lastAct > (say.querySelector('.me') ? 56000 : 26000)) hideBubble();
   report(); drawCopy(now); npTick(now);
-  requestAnimationFrame(loop);
+  // nothing of his on screen (chat closed, no on-top copy): 4 checks a second instead of every frame, so the GPU can idle
+  if (!copyOn && !bubble.classList.contains('show') && now >= cameoUntil) loopT = setTimeout(() => { loopT = 0; requestAnimationFrame(loop); }, 250); else requestAnimationFrame(loop);
 }
+let loopT = 0;
+const wakeLoop = () => { if (loopT) { clearTimeout(loopT); loopT = 0; requestAnimationFrame(loop); } };   // chat opening: no 250 ms lag
 requestAnimationFrame(loop);
 </script>
+<script src="cli.js"></script>
+<script src="sp.js"></script>
 </body></html>

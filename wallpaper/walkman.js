@@ -214,7 +214,7 @@ function note(px, py, S, now, g, col) { notes.push({ x: px, y: py, s: S, vx: (Ma
 // ---- quips: tiny speech bubble drawn above him on the wallpaper (greeting, song comments, waking up) ----
 let quipText = '', quipUntil = 0, lastQuip = -1e9;
 const quip = (t, ms = 5000) => { quipText = t; quipUntil = performance.now() + ms; lastQuip = performance.now(); };
-// pool of lines written by Haiku in the companion (time/day aware, recent work, suggestions); used now and then on teleports
+// pool of lines written by the local model in the companion (time/day aware, recent work, suggestions); used now and then on teleports
 let quipPool = [];
 const poolLine = () => quipPool.length ? quipPool.splice(Math.random() * quipPool.length | 0, 1)[0] : null;
 const pick = a => a[Math.random() * a.length | 0];
@@ -299,11 +299,12 @@ function songLine() { const t = songTitle.length > 26 ? songTitle.slice(0, 25) +
 // ---- Neon Companion link (~/neon-companion): the desktop app streams his mood over localhost (SSE) and the overlay
 // catches clicks where he stands, so he reports his box. While linked he stays on screen even without music.
 const IN_WALL = !window.cc;                            // window.cc exists only in the companion's own page
-let comp = { mood: 'idle', mouth: false, t: -1e9 }, teleportReq = false, everLinked = false;
+let comp = { mood: 'idle', mouth: false, t: -1e9 }, teleportReq = false, everLinked = false, handBack = false;   // handBack: the chat just stopped drawing him on top
 if (IN_WALL && !/still/.test(Q)) try { const es = new EventSource('http://127.0.0.1:8766/events');
   es.onmessage = e => { const d = JSON.parse(e.data); if (d.teleport) teleportReq = true;
     if (d.quips) quipPool = d.quips.slice(); if (d.tips) tips = d.tips; if (d.style) chillStyle = d.style; if (d.quip && st !== 'off' && !comp.engaged) quip(d.quip, 6500);
     if (!everLinked) { everLinked = true; quip(greeting(), 6000); }
+    if (comp.copy && !d.copy) handBack = true;
     comp = { mood: d.mood || 'idle', mouth: !!d.mouth, engaged: !!d.engaged, copy: !!d.copy, t: performance.now() }; };
 } catch (e) {}
 if (IN_WALL && window.wallpaperRegisterMediaPropertiesListener) wallpaperRegisterMediaPropertiesListener(p => {   // WE media integration
@@ -375,7 +376,7 @@ function step(now, hz, draw) {
   if (sleeping && !sleepy) quip(pick(["huh? i'm up.", "wasn't sleeping.", 'five more minutes...']), 3500);
   sleeping = sleepy;
   const op = now < waveUntil ? 'wave' : sleeping ? 'sleep' : null;   // shown on the spot, no teleport
-  if (songNew && st === 'jam' && !comp.engaged && !sleeping) {    // linked: Haiku writes a line about the actual song; else a canned one
+  if (songNew && st === 'jam' && !comp.engaged && !sleeping) {    // linked: the local model writes a line about the actual song; else a canned one
     songNew = false;
     if (linked(now)) fetch('http://127.0.0.1:8766/song', { method: 'POST', body: JSON.stringify({ title: songTitle, artist: songArtist }) }).catch(() => {});
     else if (Math.random() < .4) quip(songLine(), 5000);
@@ -387,6 +388,7 @@ function step(now, hz, draw) {
     if (!want && now - lastQuip > 50e3 && Math.random() < .55) quip(chillLine(), 6000);   // now and then a line as he lands
   }
   clicked = false; teleportReq = false;
+  if (handBack) { gEnd = Math.max(gEnd, now + 300); handBack = false; }   // the chat handed him back: he glitches in where he stands (it no longer glitches out first)
   // beat: low bins jump above their running average; a steady pulse keeps him nodding on bass-light music
   const bass = (lvl[0] + lvl[1] + lvl[2] + lvl[3]) / 4; bAvg += (bass - bAvg) * .05;
   let hit = false;

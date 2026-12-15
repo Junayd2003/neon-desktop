@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>quick</title>
+<style>
+  html, body { margin: 0; background: transparent; overflow: hidden; user-select: none; font: 12px/1.4 Consolas, 'Cascadia Mono', monospace; color: #cfefff; }
+  #q { transform-origin: 50% 50%; margin: 6px; background: rgba(6, 18, 46, .95); border: 1px solid rgba(0, 240, 255, .6); box-shadow: 0 0 16px rgba(0, 240, 255, .3); }
+  #q.gl * { color: inherit !important; text-shadow: -1px 0 rgba(255, 46, 77, .35), 1px 0 rgba(30, 79, 216, .45) !important; }   /* glitching: one flickering colour + the red/blue split */
+  #q.gone { visibility: hidden; }
+  #ctx { padding: 6px 9px 5px; border-bottom: 1px solid rgba(0, 240, 255, .25); color: #8fb3c9; font-size: 11px; }
+  #ctx q.open { display: block; max-height: 180px; overflow-y: auto; cursor: text; user-select: text; }   /* clicked: the whole selection */
+  #ctx .note { margin-top: 4px; color: #FF4FD8; font-size: 10.5px; }
+  #ctx b { color: #00F0FF; font-weight: normal; text-shadow: 0 0 6px #00F0FF; }
+  #ctx q { display: block; overflow: hidden; cursor: pointer; white-space: pre-wrap; word-break: break-word; color: #e8fbff; margin-top: 4px; padding-right: 4px; quotes: none; white-space: pre-wrap; word-break: break-word; }
+  #ask { display: block; width: calc(100% - 12px); margin: 6px; box-sizing: border-box; padding: 5px 7px; font: inherit; color: #fff; caret-color: #00F0FF;
+    background: rgba(0, 0, 0, .35); border: 1px solid rgba(0, 240, 255, .35); outline: none; }
+  #ask:focus { border-color: #00F0FF; box-shadow: 0 0 8px rgba(0, 240, 255, .25); }
+  #ops { padding: 0 4px 5px; }
+  #ops div { display: flex; gap: 8px; align-items: center; padding: 4px 6px; cursor: pointer; }
+  #ops div:hover, #ops div.sel { background: rgba(0, 240, 255, .12); color: #fff; }
+  #ops i { font-style: normal; width: 14px; text-align: center; color: #00F0FF; }
+  #ops span { flex: 1; } #ops kbd { font: inherit; font-size: 10px; color: #5f8299; }
+  #ops div.edit i { color: #FF4FD8; }
+</style></head>
+<body><div id="q"><div id="ctx"></div><input id="ask" placeholder="ask anything about this…  (Enter)"><div id="ops"></div></div>
+<script>
+// what each kind of grab offers; e: the answer can be pasted back over the selection
+const OPS = {
+  text: [['explain', '?', 'Explain'], ['summary', '≡', 'Summarise'], ['fix', '✓', 'Fix spelling & grammar', 1], ['rewrite', '✎', 'Rewrite (type how, then pick)', 1],
+    ['translate', '⇄', 'Translate to English', 1], ['search', '⌕', 'Search the web'], ['add', '+', 'Add to chat (don\'t send)']],
+  point: [['what', '?', 'What\'s this?'], ['search', '⌕', 'Search the web for it'], ['snip', '⬚', 'Snip an area of the screen'], ['screen', '▣', 'Screenshot my whole screen'], ['add', '+', 'Add to chat (don\'t send)']],
+  region: [['what', '?', 'What\'s this?'], ['text', 'T', 'Copy out the text'], ['search', '⌕', 'Find this on the web'], ['add', '+', 'Add to chat (don\'t send)']],
+};
+const $ = id => document.getElementById(id), esc = s => String(s).replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';');
+let kind = 'text', sel = 0, full = '';
+// long selections: the start … and the last word, so you can see where it ends; click it for the whole thing
+const short = t => { full = t; const w = t.trim().split(/\s+/), last = w.at(-1); return w.length <= 10 && t.length <= 300 ? t : w.length <= 10 ? t.slice(0, 120) + ' … ' + t.slice(-30) : w.slice(0, 6).join(' ') + ' … ' + (last.length > 30 ? '…' + last.slice(-30) : last); };   // a few words … the last word
+const rows = () => [...$('ops').children];
+function mark(i) { sel = (i + rows().length) % rows().length; rows().forEach((r, k) => r.classList.toggle('sel', k === sel)); }
+const pick = id => cc.pick(id, $('ask').value.trim());
+cc.on('quick', c => {
+  kind = c.kind; $('ask').value = '';
+  const where = c.proc ? `<b>${esc(c.proc)}</b>${c.name ? ' · ' + esc(c.name) : ''}` : '';
+  $('ctx').innerHTML = (c.kind === 'text' ? `selected text ${where ? '· ' + where : ''}<q>✓ “${esc(short(c.text))}”</q>` : c.kind === 'region' ? `area of the screen ${where ? '· ' + where : ''}` : `pointing at ${where || 'the screen'}`);
+  $('ops').innerHTML = OPS[kind].filter(o => !(o[0] === 'search' && kind === 'point' && !c.name)).map((o, i) =>
+    `<div data-id="${o[0]}" class="${o[3] ? 'edit' : ''}"><i>${o[1]}</i><span>${o[2]}</span><kbd>${i + 1}</kbd></div>`).join('');
+  mark(0); glitch(false, 180);
+  cc.size(document.body.scrollHeight); $('ask').focus();
+});
+cc.on('quick-note', t => { const n = document.createElement('div'); n.className = 'note'; n.textContent = '▣ ' + t; $('ctx').append(n); cc.size(document.body.scrollHeight); });
+cc.on('quick-close', () => glitch(true, 150));
+// the wallpaper's ascii glitch: characters scramble into glitch symbols, the box jitters and tears, colour flickers red / blue / grey
+const GLY = '01#%/<>_:\\'; let gT = 0;
+function glitch(out, ms) {
+  const q = $('q'), nodes = [], w = document.createTreeWalker(q, NodeFilter.SHOW_TEXT); while (w.nextNode()) nodes.push([w.currentNode, w.currentNode.nodeValue]);
+  clearInterval(gT); q.classList.remove('gone'); q.classList.add('gl'); const t0 = performance.now();
+  const step = () => { const k = Math.min(1, (performance.now() - t0) / ms), p = out ? .3 + k * .7 : 1 - k;   // share of characters scrambled
+    if (k >= 1) { clearInterval(gT); nodes.forEach(([n, s]) => n.nodeValue = s); q.style.cssText = ''; q.classList.remove('gl'); if (out) q.classList.add('gone'); return; }
+    nodes.forEach(([n, s]) => n.nodeValue = Array.from(s, c => c === ' ' || c === '\n' || Math.random() > p ? c : GLY[Math.random() * GLY.length | 0]).join(''));
+    const a = Math.random() * 60 | 0;
+    q.style.cssText = `transform: translateX(${((Math.random() - .5) * 10 * (p + .2)).toFixed(1)}px); color: ${(r => r < .12 ? '#FF2E4D' : r < .24 ? '#3A6BFF' : '#8A93A6')(Math.random())};` +
+      `opacity: ${Math.random() < .2 ? .3 : 1};${Math.random() < .45 ? `clip-path: inset(${a}% 0 ${Math.max(0, 75 - a - (Math.random() * 30 | 0))}% 0);` : ''}`;
+  };
+  step(); gT = setInterval(step, 30);
+}
+$('ctx').addEventListener('click', e => { const q = e.target.closest('q'); if (q && !q.classList.contains('open')) { q.classList.add('open'); q.textContent = '✓ “' + full + '”'; cc.size(document.body.scrollHeight); } });
+$('ops').addEventListener('click', e => { const r = e.target.closest('[data-id]'); if (r) pick(r.dataset.id); });
+$('ops').addEventListener('mousemove', e => { const r = e.target.closest('[data-id]'); if (r) mark(rows().indexOf(r)); });
+addEventListener('keydown', e => {
+  if (e.key === 'Escape') return cc.pick('');
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); return mark(sel + (e.key === 'ArrowDown' ? 1 : -1)); }
+  if (e.key === 'Enter') { e.preventDefault(); return pick($('ask').value.trim() && !e.ctrlKey ? 'ask' : rows()[sel].dataset.id); }   // typed = ask it; Ctrl+Enter = the highlighted one with your words
+  if (!$('ask').value && /^[1-9]$/.test(e.key) && rows()[e.key - 1]) { e.preventDefault(); pick(rows()[e.key - 1].dataset.id); }
+});
+</script></body></html>

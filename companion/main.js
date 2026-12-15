@@ -3,7 +3,8 @@
 // gets the user's current skills, plugins, MCPs, settings and memory, and forwards its events to a small bubble overlay.
 // Permissions work like the terminal: what settings allow just runs, anything else is asked in the bubble
 // (approve-mcp.js is the --permission-prompt-tool). One conversation per tab via --resume; "stop" / Ctrl+Enter kill the running request.
-const { app, BrowserWindow, ipcMain, globalShortcut, screen, Menu, Tray, nativeImage, desktopCapturer, dialog, safeStorage, session: ses } = require('electron');
+const { app, BrowserWindow, ipcMain, globalShortcut, screen, Menu, Tray, nativeImage, desktopCapturer, dialog, safeStorage, session: ses, WebContentsView, shell, clipboard } = require('electron');
+app.commandLine.appendSwitch('enable-smooth-scrolling');   // animated wheel scrolling everywhere, claude.ai panel included
 if (!app.requestSingleInstanceLock()) app.exit(0);       // already running: a second copy would fight over the ports
 const { spawn, execFile } = require('child_process');
 const fs = require('fs'), os = require('os'), path = require('path'), http = require('http');
@@ -25,6 +26,44 @@ function mcpFor(prompt) {
   return ['--strict-mcp-config', '--mcp-config', servers.spotify ? JSON.stringify({ mcpServers: servers }) : LIGHT];
 }
 const PERSONA = fs.readFileSync(path.join(__dirname, 'persona.md'), 'utf8');
+// ---- shared context: ONE plain-English file every model reads (Claude, Local, ChatGPT, Gemini), rewritten after every reply.
+// The chat lives here, not in a model's context window, so local models can be unloaded between turns and any model can pick up any chat.
+const CTX_FILE = path.join(__dirname, 'memory', 'CONTEXT.md'), CTX_MARK = '## Recent conversations';
+if (!fs.existsSync(CTX_FILE)) { fs.mkdirSync(path.dirname(CTX_FILE), { recursive: true }); fs.writeFileSync(CTX_FILE, `# Shared context for every model
+Read by every model the companion runs (Claude, local models, ChatGPT, Gemini). The app adds to it after every reply, in plain English.
+Edit "About the user" freely; the conversation log below it is trimmed to the newest 60 exchanges.
+
+## About the user
+- (who you are, what you are working on, how you like answers: every model reads this)
+
+${CTX_MARK} (newest last)
+`); }
+const ctxRead = (tab, n) => {                              // About the user + the last n exchanges (only this tab's if tab is given)
+  let t = ''; try { t = fs.readFileSync(CTX_FILE, 'utf8'); } catch { return ''; }
+  const i = t.indexOf(CTX_MARK), about = i < 0 ? t : t.slice(0, i).trim();
+  let ents = i < 0 ? [] : t.slice(i).split('\n### ').slice(1);
+  if (tab != null) ents = ents.filter(e => e.includes(' · tab ' + tab + ' · '));
+  return about + (ents.length ? '\n\n' + CTX_MARK + '\n### ' + ents.slice(-n).join('\n### ') : '');
+};
+const lastQ = new Map();                                    // tab -> the user's message as typed (before any app notes)
+let ctxChain = Promise.resolve();
+// shortcut: a word list, not the model, decides if a cyberpunk reply needs rewriting for the log; add words when slang slips through
+const SLANG = /\b(choom\w*|preem|nova|gonk|flatlin\w*|eddies|eddie|corpos?|netrunn\w*|ripperdoc|scavs?|chromed|merc|ganger|nomad|braindance|cyberpsycho\w*|night city|zeroed|jack(ed)? in)\b/i;
+function logTurn(tab, a) {                                  // called with each finished reply
+  const q = lastQ.get(tab); if (!q || !a) return;
+  const o = tab === tabNow ? st : tabs.get(tab) || st;
+  const who = o.provider === 'local' ? 'local ' + (o.pmodel?.local || LOCAL.chat) : o.provider === 'claude' ? 'Claude ' + o.model : PROVIDERS[o.provider];
+  const cut = (s, n) => (s = String(s).replace(/\s+/g, ' ').trim()).length > n ? s.slice(0, n) + '…' : s;
+  ctxChain = ctxChain.then(async () => {
+    // priority: plain English. A styled (slang) reply is rewritten by the small local model; without Ollama it is kept as is
+    const plain = o.style === 'neutral' || (o.style === 'cyberpunk' && !SLANG.test(a)) ? '' : await localWrite(`Rewrite this AI assistant's reply in plain, normal English with no slang or role-play voice. Keep every fact, name, number, command and file path exactly. At most 3 sentences. Output only the rewrite.\n\nReply:\n${cut(a, 2500)}`);
+    let t = ''; try { t = fs.readFileSync(CTX_FILE, 'utf8'); } catch {}
+    const i = t.indexOf(CTX_MARK); if (i < 0) return;
+    const head = t.slice(0, t.indexOf('\n', i) + 1), ents = t.slice(head.length).split(/\n?### /).filter(e => e.trim());
+    ents.push(`${new Date().toISOString().slice(0, 16).replace('T', ' ')} · tab ${tab} · ${who}\nUser: ${cut(q, 500)}\nAssistant: ${cut(plain || a, 700)}\n`);
+    fs.writeFileSync(CTX_FILE, head + ents.slice(-60).map(e => '### ' + e.trim() + '\n').join('\n'));
+  }).catch(() => {});
+}
 const MODELS = { haiku: 'Haiku (fast)', sonnet: 'Sonnet', opus: 'Opus (deep thinking)' };
 const STYLES = {
   neutral: 'Talking style: neutral. Your normal default Claude voice in plain everyday English; no character voice or slang.',
@@ -57,21 +96,24 @@ const AUTO_ALLOW = ['Bash', 'PowerShell', 'Agent', 'Task', 'TodoWrite', 'WebFetc
   'mcp__claude_ai_Gmail__search_threads', 'mcp__claude_ai_Gmail__get_thread', 'mcp__claude_ai_Gmail__get_message',
   'mcp__claude_ai_Microsoft_365__outlook_email_search', 'mcp__claude_ai_Microsoft_365__read_resource'];
 
-const OW = 440, OH = 560;                                  // overlay size: bubble + room for him below it
+const OW = 480; let OH = 560;                              // overlay size: bubble + room for him below it (OH grows with a resized chat box, see setOH)
 let win, tray = null, voiceProc = null, fgProc = null;
 const runs = new Map();                                   // tab id -> its running request (a process, or { abort } for an API call)
 const tabs = new Map(); let tabNow = 1;                   // conversations of the tabs not in front (the front one lives in st / hist)
 const tabId = () => als.getStore() ?? tabNow;
 // what each tab owns: its conversation AND its provider, model and talking style (st holds the front tab's)
-const grabTab = () => ({ session: st.session, sessions: st.sessions, hist, model: st.model, style: st.style, provider: st.provider, pmodel: st.pmodel });
-const loadTab = t => { ({ session: st.session, sessions: st.sessions, hist } = t); for (const k of ['model', 'style', 'provider', 'pmodel']) if (t[k]) st[k] = t[k]; };
+const grabTab = () => ({ session: st.session, sessions: st.sessions, hist, model: st.model, style: st.style, provider: st.provider, pmodel: st.pmodel, mode: st.mode, think: st.think });
+const loadTab = t => { ({ session: st.session, sessions: st.sessions, hist } = t); for (const k of ['model', 'style', 'provider', 'pmodel', 'mode', 'think']) if (t[k]) st[k] = t[k]; };
+// rewind (Esc Esc): the tab's next message resumes its conversation at an earlier reply, as a fork. null = from the very start
+const forks = new Map();   // tab -> { sid, at } | null
+const MODES = ['default', 'acceptEdits', 'plan', 'bypassPermissions'];   // Shift+Tab cycles these (Claude Code's --permission-mode); bypass = Claude provider only (user's call), Local runs it as default
 const isLocal = () => st.provider === 'local';
 // Claude and Local keep separate conversations (a local model's thinking blocks can't be resumed on Claude): Local's id lives in sessions.local
 const sessOf = (t, local = isLocal()) => { const o = t === tabNow ? st : tabs.get(t); return local ? o?.sessions?.local : o?.session; };
-let st = { session: null, speakAll: false, model: 'haiku', style: 'neutral', provider: 'claude', sessions: {}, pmodel: {} };
+let st = { session: null, model: 'haiku', style: 'neutral', provider: 'claude', sessions: {}, pmodel: {} };
 try { Object.assign(st, JSON.parse(fs.readFileSync(STATE, 'utf8'))); } catch {}
 if (!['neutral', 'cyberpunk'].includes(st.style)) st.style = 'neutral';
-st.sessions ||= {}; st.pmodel ||= {}; st.keys ||= {}; st.useCli ??= false;   // old saved styles (business, wild) were removed
+st.sessions ||= {}; st.pmodel ||= {}; if (st.keys) { if (!st.useCli) st.pmodel.chatgpt = st.pmodel.gemini = ''; delete st.keys; delete st.useCli; }   // API keys were dropped: every provider is its own app, signed in with your account   // old saved styles (business, wild) were removed
 const save = () => fs.writeFileSync(STATE, JSON.stringify(st));
 const saveSession = (id, local = isLocal()) => {
   const t = tabId(), o = t === tabNow ? st : tabs.get(t); if (!o) return;
@@ -81,24 +123,28 @@ const saveSession = (id, local = isLocal()) => {
 const send = (ch, data) => win && !win.isDestroyed() && win.webContents.send(ch, data, als.getStore());   // + the tab it belongs to
 
 // ---- providers: Claude (Claude Code), ChatGPT (OpenAI Codex CLI), Gemini (Google Antigravity CLI), each on the user's own account
-const PROVIDERS = { claude: 'Claude', chatgpt: 'ChatGPT', gemini: 'Gemini', local: 'Local' };
+const PROVIDERS = { claude: 'Claude', chatgpt: 'ChatGPT', gemini: 'Gemini', grok: 'Grok', copilot: 'Copilot', local: 'Local' };
 // ---- local models (Ollama, on this PC): his background writing + an offline chat option. VRAM is freed soon after use.
 const OLLAMA = 'http://127.0.0.1:11434', OLLAMA_EXE = path.join(process.env.LOCALAPPDATA, 'Programs', 'Ollama', 'ollama.exe');
-const LOCAL = { writer: 'qwen3.5:4b', chat: 'qwen3.5:9b', vision: 'gemma3:4b' };   // quips & song lines / local chat / screen glances
+const toolFix = require('./tool-fix').start(OLLAMA);   // local models' tool calls get checked against each tool's schema (tool-fix.js)
+const LOCAL = { writer: 'qwen3.5:2b', chat: 'qwen3.5:9b', vision: 'gemma3:4b' };   // quips & song lines / local chat / screen glances
 // 24k context (32k spilled 19% onto the CPU): Claude Code's instructions + tools alone are ~10k tokens (Ollama's default 4k cut the question off).
 // Flash attention + 8-bit KV cache keep qwen3.5:9b + 32k fully on the 8 GB RTX 2060 Super.
-const OLLAMA_ENV = { OLLAMA_CONTEXT_LENGTH: '24576', OLLAMA_FLASH_ATTENTION: '1', OLLAMA_KV_CACHE_TYPE: 'q8_0' };
+const OLLAMA_ENV = { OLLAMA_CONTEXT_LENGTH: '24576', OLLAMA_FLASH_ATTENTION: '1', OLLAMA_KV_CACHE_TYPE: 'q8_0', OLLAMA_MAX_LOADED_MODELS: '1', OLLAMA_KEEP_ALIVE: '2m' }   // one model in VRAM at a time, freed 2 min after use;
 const ollamaUp = () => fetch(OLLAMA + '/api/version').then(r => r.ok, () => false);
 async function localWrite(prompt) {                       // background writing on the small local model; '' if Ollama isn't there
   try {
     // chatting on Local: write with the chat model already in VRAM (8 GB can't hold both; swapping costs ~40 s per load)
-    const chat = st.provider === 'local', model = chat ? st.pmodel.local || LOCAL.chat : LOCAL.writer;
-    const r = await fetch(OLLAMA + '/api/chat', { method: 'POST', body: JSON.stringify({ model, stream: false, think: false, keep_alive: chat ? '10m' : '30s',
+    // any tab: if a bigger local chat model is already loaded, reuse it instead of squeezing the 4B in beside it
+    const loaded = ((await fetch(OLLAMA + '/api/ps').then(r => r.json()).catch(() => null))?.models || []).map(m => m.name).find(n => n !== LOCAL.writer && n !== LOCAL.vision);
+    const chat = st.provider === 'local' || !!loaded, model = loaded || (st.provider === 'local' ? st.pmodel.local || LOCAL.chat : LOCAL.writer);
+    const r = await fetch(OLLAMA + '/api/chat', { method: 'POST', body: JSON.stringify({ model, stream: false, think: false, keep_alive: chat ? '5m' : '30s', ...(chat ? {} : { options: { num_ctx: 4096 } }),   // a quip needs 4k context, not the 24k chat window (saves VRAM)
       messages: [{ role: 'user', content: prompt }] }) });
     return r.ok ? ((await r.json()).message?.content || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim() : '';
   } catch { return ''; }
 }
-const write = async prompt => (await localWrite(prompt)) || haiku(prompt);   // local first, Haiku only as a fallback
+// background writing (quips, song lines, genres, autocomplete) is local-only: no Ollama = skip it, never spend Claude usage on it
+const write = localWrite;
 const CODEX = [process.execPath.includes('electron') ? 'node' : process.execPath, path.join(process.env.APPDATA, 'npm', 'node_modules', '@openai', 'codex', 'bin', 'codex.js')];
 const AGY = path.join(process.env.LOCALAPPDATA, 'agy', 'bin', 'agy.exe');
 const AUTH = {                                        // [command, args] for status / login / logout
@@ -116,38 +162,120 @@ function authStatus(p) {
   }));
 }
 async function refreshAuth() {
-  // ChatGPT / Gemini: an API key unless the advanced CLI option is on
-  const api = p => ({ in: !!st.keys[p], who: st.keys[p] ? 'API key' : '', api: true });
-  const [c, g, m, l] = await Promise.all(['claude', 'chatgpt', 'gemini'].map(p => p === 'claude' || st.useCli ? authStatus(p) : api(p)).concat(ollamaUp()));
-  auth = { claude: c, chatgpt: g, gemini: m, local: { in: l, who: l ? 'on this PC' : 'Ollama not running', local: true } }; send('auth', auth); return auth;
+  const [c, g, m, l] = await Promise.all(['claude', 'chatgpt', 'gemini'].map(p => installed(p) ? authStatus(p) : { in: false, who: 'not installed' }).concat(ollamaUp()));
+  const nost = p => ({ in: installed(p), who: installed(p) ? '' : 'not installed', relogin: true });   // shortcut: no status command known for these, so 'installed' stands in for 'signed in'
+  auth = { claude: c, chatgpt: g, gemini: m, grok: nost('grok'), copilot: nost('copilot'), local: { in: l, who: l ? 'on this PC' : 'Ollama not running', local: true } }; send('auth', auth); return auth;
 }
 // sign-in runs in its own small console window (some of these flows ask questions there); the menu updates once it's done
 function login(p) {
-  spawn('cmd', ['/c', 'start', `Sign in to ${PROVIDERS[p]}`, 'cmd', '/c', `${AUTH[p].login} & echo. & echo Done. This window closes in a few seconds. & timeout /t 6 >nul`],
-    { windowsHide: false, detached: true }).unref();
-  let n = 0; const t = setInterval(async () => { const a = await refreshAuth(); if (a[p]?.in || ++n > 90) clearInterval(t); }, 2000);
+  if (!APPS[p]) return;
+  consoleRun('Sign in to ' + APPS[p].name, [`Sign in to ${APPS[p].name} with your ${APPS[p].plan} account.`, 'A browser window opens: sign in there, then come back.'], APPS[p].login);
+  watch(() => auth[p]?.in && !auth[p].relogin);
 }
-const logout = p => execFile(AUTH[p].logout[0], AUTH[p].logout[1], { windowsHide: true }, () => refreshAuth());
+const logout = p => AUTH[p] && execFile(AUTH[p].logout[0], AUTH[p].logout[1], { windowsHide: true }, () => refreshAuth());
+// ---- Models page: each provider's own command-line app, installed and signed in from the ☰ menu with your paid account (no API keys)
+const FRESH_PATH = "$env:Path = [Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User')";
+const WG = '--accept-package-agreements --accept-source-agreements';
+const APPS = {
+  claude: { name: 'Claude', plan: 'Claude Pro / Max', cmd: 'claude', install: 'irm https://claude.ai/install.ps1 | iex', login: 'claude auth login', update: 'claude update' },
+  chatgpt: { name: 'ChatGPT', plan: 'ChatGPT Plus / Pro (Codex)', cmd: 'codex', install: 'npm install -g @openai/codex', login: `node "${CODEX[1]}" login`, update: 'npm install -g @openai/codex@latest' },
+  gemini: { name: 'Gemini', plan: 'Google (Antigravity)', cmd: 'agy', install: 'irm https://antigravity.google/cli/install.ps1 | iex', login: `& "${AGY}" login`, update: `& "${AGY}" update` },
+  grok: { name: 'Grok', plan: 'SuperGrok / X Premium+ (Grok Build)', cmd: 'grok', install: 'irm https://x.ai/cli/install.ps1 | iex', login: 'grok', update: 'irm https://x.ai/cli/install.ps1 | iex' },   // first run asks you to sign in; the installer doubles as its updater
+  copilot: { name: 'Copilot', plan: 'GitHub, free or Pro (Claude, GPT and Gemini models)', cmd: 'copilot', install: 'winget install -e --id GitHub.Copilot ' + WG, login: 'copilot login', update: 'winget upgrade -e --id GitHub.Copilot ' + WG },
+  local: { name: 'Ollama', plan: 'free: models on this PC; an ollama.com login adds big cloud ones', cmd: 'ollama', install: 'winget install -e --id Ollama.Ollama ' + WG, login: 'ollama signin', update: 'winget upgrade -e --id Ollama.Ollama ' + WG },
+};
+// downloadable models (Ollama). Cloud ones run on Ollama's servers with a free ollama.com allowance; tags checked against the registry 2026-12-15
+const DL = [
+  ['qwen3.5:9b', 'Qwen 3.5 9B', 'Alibaba · best here for tools and PC control', 6.6], ['qwen3.5:4b', 'Qwen 3.5 4B', 'Alibaba · fast, light', 3.3],
+  ['deepseek-r1:8b', 'DeepSeek R1 8B', 'DeepSeek · reasoning', 5.2], ['deepseek-r1:14b', 'DeepSeek R1 14B', 'DeepSeek · reasoning, needs 12 GB+', 9.0],
+  ['gpt-oss:20b', 'gpt-oss 20B', 'OpenAI open model · needs 16 GB+', 13.8], ['gemma3:12b', 'Gemma 3 12B', 'Google · sees images', 8.2],
+  ['llama3.1:8b', 'Llama 3.1 8B', 'Meta', 4.9], ['mistral:7b', 'Mistral 7B', 'Mistral', 4.4], ['phi4:14b', 'Phi-4 14B', 'Microsoft', 9.1],
+  ['deepseek-v4-pro:cloud', 'DeepSeek V4 Pro', 'DeepSeek · cloud', 0], ['kimi-k2.6:cloud', 'Kimi K2.6', 'Moonshot · cloud', 0], ['kimi-k2.7-code:cloud', 'Kimi K2.7 Code', 'Moonshot · cloud, coding', 0],
+  ['glm-5.2:cloud', 'GLM 5.2', 'Zhipu · cloud', 0], ['minimax-m3:cloud', 'MiniMax M3', 'MiniMax · cloud', 0], ['gpt-oss:120b-cloud', 'gpt-oss 120B', 'OpenAI open model · cloud', 0],
+];
+let bins = {};   // command -> full path, read from the PATH Windows has now (an app installed after start-up is found without a restart)
+function findBins() {
+  const list = Object.values(APPS).map(a => "'" + a.cmd + "'").join(',');
+  return new Promise(res => execFile('powershell', ['-NoProfile', '-Command', `${FRESH_PATH}; foreach ($c in ${list}) { "$c=" + (Get-Command $c -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source }`],
+    { windowsHide: true, timeout: 20e3 }, (e, o = '') => {
+      for (const l of String(o).split(/\r?\n/)) { const i = l.indexOf('='); if (i > 0) bins[l.slice(0, i).trim()] = l.slice(i + 1).trim(); }
+      const dirs = [...new Set(Object.values(bins).filter(Boolean).map(p => path.dirname(p)))].filter(d => !process.env.PATH.includes(d));
+      if (dirs.length) process.env.PATH = dirs.join(';') + ';' + process.env.PATH;   // so 'claude' etc. spawn by name straight after an install
+      res(bins); }));
+}
+const installed = id => !!(id === 'chatgpt' ? fs.existsSync(CODEX[1]) || bins.codex : id === 'gemini' ? fs.existsSync(AGY) || bins.agy : id === 'local' ? fs.existsSync(OLLAMA_EXE) || bins.ollama : bins[APPS[id]?.cmd]);
+const appsState = () => Object.fromEntries(Object.entries(APPS).map(([id, a]) => [id, { name: a.name, plan: a.plan, installed: installed(id) }]));
+const dlState = () => DL.map(([tag, name, by, gb]) => ({ tag, name, by, gb, have: !!plist.local[tag] }));
+// a visible PowerShell window: short steps at the top, then the commands (base64, so nothing in them needs quoting)
+function consoleRun(title, steps, ps) {
+  const say = t => `Write-Host '${t.replace(/'/g, "''")}' -ForegroundColor Cyan`;
+  const script = [say(title), ...steps.map(say), "Write-Host ''", FRESH_PATH, ps, "Write-Host ''", "Write-Host 'All done. This window closes in a few seconds.' -ForegroundColor Green", 'Start-Sleep 8'].join('; ');
+  spawn('cmd', ['/c', 'start', title, 'powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')], { windowsHide: false, detached: true }).unref();
+}
+function watch(done) {   // re-check every 3 s (up to 15 min) until the install / download / sign-in shows up
+  let n = 0; const t = setInterval(async () => { await findBins(); await loadLocalModels(); await refreshAuth(); send('apps', { apps: appsState(), dl: dlState(), providers: provList() });
+    if (done() || ++n > 300) clearInterval(t); }, 3000);
+}
+const provList = () => Object.fromEntries(Object.entries(PROVIDERS).filter(([k]) => installed(k) || k === st.provider));   // menus only offer what's installed
+function installApp(id) {
+  const a = APPS[id]; if (!a) return;
+  consoleRun('Installing ' + a.name, ['1. Wait while it downloads and installs (a minute or two).', id === 'local' ? '2. That is all: then pick models to download in the Models page.' : `2. A browser opens: sign in with your ${a.plan} account.`, '3. Come back to the chat: the Models page ticks it off by itself.'],
+    a.install + (id === 'local' ? '' : '; ' + FRESH_PATH + '; ' + a.login));
+  send('note', `Installing ${a.name} in a new window: wait for the download${id === 'local' ? '' : ', then sign in when your browser opens'}.`);
+  watch(() => installed(id));
+}
+function pullModel(tag) {
+  const m = DL.find(d => d[0] === tag); if (!m || !installed('local')) return;
+  const cloud = /cloud$/.test(tag), ol = `& "${fs.existsSync(OLLAMA_EXE) ? OLLAMA_EXE : bins.ollama}"`;
+  consoleRun('Downloading ' + m[1], cloud ? ['Cloud model: it runs on Ollama\'s servers, so this is quick.', 'If a browser opens, sign in to ollama.com (free), then come back.'] : [`About ${m[3]} GB: leave this window open until it finishes.`],
+    (cloud ? ol + ' signin; ' : '') + ol + ' pull ' + tag);
+  send('note', `Downloading ${m[1]} in a new window.${cloud ? ' Sign in to ollama.com if your browser asks.' : ' Leave it open until it finishes.'}`);
+  watch(() => !!plist.local[tag]);
+}
+// Grok Build / Copilot CLI: one prompt in, plain text out (no sessions: the shared context goes with each message, as for Local)
+function askText(prompt) {
+  const p = st.provider, exe = bins[APPS[p].cmd], tab = tabId(), fail = error => { send('result', { error, denied: [] }); send('done', { code: 0, err: '' }); };
+  if (!exe) return fail(`${PROVIDERS[p]} isn't installed: ☰ menu › Models.`);
+  if (!/\.exe$/i.test(exe)) return fail(`This ${PROVIDERS[p]} install is a script (${path.basename(exe)}), which I can't run safely: reinstall it from ☰ menu › Models.`);   // shortcut: .cmd shims would need cmd.exe quoting of the prompt
+  const full = providerNote() + `Earlier context (plain English, from ${CTX_FILE}):\n${ctxRead(tab, 8)}\n\nThe user's new message:\n` + prompt;
+  const child = spawn(exe, p === 'grok' ? ['-p', full] : ['-p', full, '-s', '--allow-all-tools'], { cwd: os.homedir(), windowsHide: true }); runs.set(tab, child); child.stdin.end();
+  let out = '', err = '';
+  child.stdout.on('data', d => out += d); child.stderr.on('data', d => err += d);
+  child.on('close', code => {
+    runs.delete(tab); const t = out.trim(); if (t) { send('text', t); logTurn(tab, t); }
+    let error = t ? null : code ? (err.trim().split('\n').pop() || `${PROVIDERS[p]} stopped (${code})`) : null;
+    if (!t && /not (logged|signed) in|log ?in|sign ?in|authenticat|unauthori[sz]ed/i.test(err)) error = `Not signed in to ${PROVIDERS[p]}: ☰ menu › Models › Sign in.`;
+    send('result', { error, denied: [] }); send('done', { code: 0, err: '' });
+  });
+  child.on('error', e => { runs.delete(tab); send('done', { code: -1, err: String(e) }); });
+}
 function setProvider(p) { if (!PROVIDERS[p]) return; setSetting('provider', p); refreshAuth(); }
-const providerNote = () => 'Companion instructions (follow them for this whole conversation):\n' + PERSONA + '\n' + STYLES[st.style] +
+const ctxPointer = `Shared memory: ${CTX_FILE} is a plain-English log of the user's recent chats with every model the app runs (Claude, local models, ChatGPT, Gemini), plus notes about the user. Read it when the user refers to something from another chat, tab or model.`;
+const providerNote = () => 'Companion instructions (follow them for this whole conversation):\n' + PERSONA + '\n' + STYLES[st.style] + '\n\n' + ctxRead(null, 10) +
   '\nIgnore any mention of mcp__companion__set_model: to change provider or model the user uses the menu or says "switch to ...".\n\nThe user says:\n';
 
 function ask(prompt, retried) {
   if (runs.has(tabId())) return;
+  if (!retried) lastQ.set(tabId(), prompt);
   // "switch to gemini / chatgpt / claude": handled here, so it works whichever provider is answering
-  const sw = prompt.length < 80 && /\b(switch|change|use|go back|swap|move)\b/i.test(prompt) && prompt.match(/\b(claude|chat ?gpt|gpt|openai|codex|gemini|google|antigravity|local|offline|ollama|qwen)\b/i);
+  const sw = prompt.length < 80 && /\b(switch|change|use|go back|swap|move)\b/i.test(prompt) && prompt.match(/\b(claude|chat ?gpt|gpt|openai|codex|gemini|google|antigravity|grok|copilot|github|local|offline|ollama|qwen)\b/i);
   if (sw) {
-    const p = /claude/i.test(sw[1]) ? 'claude' : /gemini|google|antigravity/i.test(sw[1]) ? 'gemini' : /local|offline|ollama|qwen/i.test(sw[1]) ? 'local' : 'chatgpt';
+    const p = /claude/i.test(sw[1]) ? 'claude' : /grok/i.test(sw[1]) ? 'grok' : /copilot|github/i.test(sw[1]) ? 'copilot' : /gemini|google|antigravity/i.test(sw[1]) ? 'gemini' : /local|offline|ollama|qwen/i.test(sw[1]) ? 'local' : 'chatgpt';
     setProvider(p);
     send('text', `Switched to ${PROVIDERS[p]}.` + (auth[p] && !auth[p].in ? ' You need to sign in first: ☰ menu, Sign in.' : ''));
     return send('done', { code: 0, err: '' });
   }
-  if (st.provider !== 'claude' && !isLocal() && !st.useCli) return askApi(prompt);   // Local runs Claude Code itself, on Ollama (see localArgs)
+  if (restyled.delete(tabId()) && !retried) prompt = `(Note from the app: the user just changed your talking style to "${st.style}". From this reply on, use only that style${st.style === 'cyberpunk' ? '' : ' in plain, normal English, with none of the slang from your earlier replies'}.)\n\n` + prompt;
+  // Claude Code's long system prompt + tool output drowns the style after a few turns: restate it on every message (not shown in the chat)
+  if (st.style === 'cyberpunk' && !retried) prompt += '\n\n(Style reminder: reply in your cyberpunk talking style, Night City voice from the first words to the last, 2 to 4 slang terms, even after tool calls and in long answers. Code, commands and numbers stay exact.)';
+  if (isLocal()) prompt = `Earlier context (plain English, from ${CTX_FILE}):\n${ctxRead(tabId(), 8)}\n\nThe user's new message:\n` + prompt;
   if (st.provider === 'chatgpt') return askCodex(prompt);
   if (st.provider === 'gemini') return askAgy(prompt);
-  const mcp = mcpFor(prompt);
-  if (mcp.at(-1) === LIGHT && !warm?.turn && tabId() === tabNow) return askWarm(prompt);   // everyday turn: the warm process answers in ~1 s (unless another tab is using it)
-  const sid = sessOf(tabNow), args = [...claudeArgs(mcp), ...(sid ? ['--resume', sid] : [])];
+  if (st.provider === 'grok' || st.provider === 'copilot') return askText(prompt);
+  const mcp = mcpFor(prompt), fork = forks.get(tabId()); forks.delete(tabId());
+  if (fork === undefined && !isLocal() && mcp.at(-1) === LIGHT && !warm?.turn && tabId() === tabNow) return askWarm(prompt);   // never warm for Local: no process holding a model's context   // everyday turn: the warm process answers in ~1 s (unless another tab is using it)
+  const sid = isLocal() ? null : fork === undefined ? sessOf(tabNow) : fork?.sid;   // Local starts fresh each turn (context comes from CONTEXT.md)
+  const args = [...claudeArgs(mcp), ...(sid ? ['--resume', sid] : []), ...(fork ? ['--resume-session-at', fork.at, '--fork-session'] : [])];
   const tab = tabId(), child = spawn('claude', args, { cwd: os.homedir(), windowsHide: true, env: claudeEnv(tab) });
   runs.set(tab, child); child.stdin.end(prompt);
   let buf = '', err = '';
@@ -168,11 +296,13 @@ function ask(prompt, retried) {
 // Made to fit a 9B model on 8 GB: the companion persona replaces Claude Code's long coding prompt (~14k -> ~5k tokens,
 // 96 s -> 19 s for a one-tool answer), PC-control tools only, no hooks/skills, his own MCP (+ Spotify when the message is about music).
 // web_search (approve-mcp.js) stands in for Claude's WebSearch, which runs on Anthropic's servers.
-const LOCAL_TOOLS = 'PowerShell,Read,Glob,Grep,WebFetch,Agent,TodoWrite';
+// no Agent/TodoWrite (5k tokens of schema a 9B never uses well), no WebFetch (second model pass + domain check): fetch_page reads pages
 const localModel = () => st.pmodel.local || LOCAL.chat;
 const localNote = () => `You are running on ${localModel()}, a small local model on the user's own PC (through Ollama), not on Claude's servers. Keep replies short.
 RULE: never state anything about this PC, the screen, the music or the web (numbers, names, times, files, status) unless a tool you called in this turn returned it. If a tool is needed, CALL IT FIRST, then answer from its output; the style examples are tone only, never data.
-Use your tools instead of guessing: PowerShell for anything on this PC (open apps/files/URLs with Start-Process, clipboard with Set-Clipboard/Get-Clipboard, processes, settings, volume, system info); mcp__companion__web_search to search the internet, then WebFetch to read a result; mcp__companion__screenshot to see the screen; the Spotify tools for music when you have them; Agent only for a long multi-step job.
+Use your tools instead of guessing: PowerShell for anything on this PC (open apps/files/URLs with Start-Process, clipboard with Set-Clipboard/Get-Clipboard, processes, settings, volume, system info); Read / Glob / Grep for files; mcp__companion__web_search to search the internet, then mcp__companion__fetch_page {"url": "..."} to read a result; mcp__companion__screenshot to see the screen; the Spotify tools for music when you have them.
+Exact calls for common jobs: what's on my screen = mcp__companion__screenshot {} (take it yourself, never ask the user for one); open an app = PowerShell {"command": "Start-Process notepad"} (Start-Process is a command, never a tool name); what's playing = mcp__spotify__SpotifyPlayback {"action": "get"}; skip / pause / resume = SpotifyPlayback {"action": "skip"} / {"action": "pause"} / {"action": "start"}; weather = mcp__companion__fetch_page {"url": "https://wttr.in/<town>?format=3"}; list files = Glob {"pattern": "*.js", "path": "${os.homedir().replace(/\\/g, "/")}/<folder>"}.
+When you answer from a tool's output, copy names, titles and numbers from it character for character; never translate, swap or add to them. Never reply with a command for the user to run: run it yourself with PowerShell. If a call fails twice, stop and say what failed. Answer in plain text: no markdown, no emoji.
 Known-good PowerShell one-liners (Windows PowerShell 5.1). Use them as they are and read the numbers straight from the output:
 - disk: Get-PSDrive C | Select-Object @{n='FreeGB';e={[math]::Round($_.Free/1GB,1)}},@{n='TotalGB';e={[math]::Round(($_.Used+$_.Free)/1GB,1)}}
 - memory: Get-CimInstance Win32_OperatingSystem | Select-Object @{n='FreeGB';e={[math]::Round($_.FreePhysicalMemory/1MB,1)}},@{n='TotalGB';e={[math]::Round($_.TotalVisibleMemorySize/1MB,1)}}
@@ -186,48 +316,60 @@ Known-good PowerShell one-liners (Windows PowerShell 5.1). Use them as they are 
 - uptime: (Get-Date) - (Get-CimInstance Win32_OperatingSystem).LastBootUpTime
 - network: Get-NetIPAddress -AddressFamily IPv4 | Where-Object InterfaceAlias -notmatch 'Loopback' | Select-Object InterfaceAlias,IPAddress ; Test-Connection 1.1.1.1 -Count 2
 - lock the PC: rundll32.exe user32.dll,LockWorkStation`;
-const claudeEnv = tab => ({ ...process.env, COMPANION_TAB: String(tab), ...(isLocal() ? {
-  ANTHROPIC_BASE_URL: OLLAMA, ANTHROPIC_AUTH_TOKEN: 'ollama', ANTHROPIC_API_KEY: '', COMPANION_WEB: '1',   // COMPANION_WEB: approve-mcp.js offers web_search
+const claudeEnv = tab => ({ ...process.env, COMPANION_TAB: String(tab), ...(st.think ? { MAX_THINKING_TOKENS: st.think === 'on' ? '31999' : '0' } : {}), ...(isLocal() ? {   // Alt+T
+  ANTHROPIC_BASE_URL: toolFix.url || OLLAMA, ANTHROPIC_AUTH_TOKEN: 'ollama', ANTHROPIC_API_KEY: '', COMPANION_WEB: '1',   // COMPANION_WEB: approve-mcp.js offers web_search
   ANTHROPIC_DEFAULT_HAIKU_MODEL: localModel(), ANTHROPIC_DEFAULT_SONNET_MODEL: localModel(), ANTHROPIC_DEFAULT_OPUS_MODEL: localModel(), CLAUDE_CODE_SUBAGENT_MODEL: localModel(),
 } : {}) });
 // instructions go in a file, never on the command line: Defender flags a claude.exe command line holding the clipboard /
 // SendKeys / rundll32 one-liners as Trojan:Win32/ClickFix and kills it (2026-12-12)
 const promptFile = (name, text) => { const f = path.join(app.getPath('userData'), name + '.txt'); fs.writeFileSync(f, text); return f; };
 const localArgs = mcp => ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--model', localModel(),
-  '--system-prompt-file', promptFile(`prompt-local-${st.style}`, [PERSONA, STYLES[st.style], localNote()].join('\n')), '--settings', '{"disableAllHooks":true}', '--tools', LOCAL_TOOLS, '--disable-slash-commands',
-  '--permission-mode', 'default', ...(mcp.includes('--strict-mcp-config') ? mcp : ['--strict-mcp-config', '--mcp-config', LIGHT]),   // never all MCPs on a 9B
-  '--permission-prompt-tool', 'mcp__companion__approve', '--allowedTools', ...AUTO_ALLOW];
+  '--system-prompt-file', promptFile(`prompt-local-${st.style}`, [PERSONA, STYLES[st.style], localNote()].join('\n')), '--settings', '{"disableAllHooks":true,"autoMemoryEnabled":false}', '--disable-slash-commands',   // no memory index: 6k chars a 9B misreads as rules
+  '--permission-mode', st.mode === 'bypassPermissions' ? 'default' : st.mode || 'default', ...mcp,   // same MCP servers as Claude: the account's enabled ones, picked per message by mcpFor
+  '--permission-prompt-tool', 'mcp__companion__approve', '--allowedTools', ...AUTO_ALLOW, 'mcp__companion__fetch_page'];
 const claudeArgs = mcp => isLocal() ? localArgs(mcp) : ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--model', st.model,
-  '--append-system-prompt-file', promptFile(`prompt-${st.model}-${st.style}`, [PERSONA, STYLES[st.style], 'You are currently running on ' + MODELS[st.model] + '.'].join('\n')),
-  '--permission-mode', 'default', ...mcp, '--permission-prompt-tool', 'mcp__companion__approve', '--allowedTools', ...AUTO_ALLOW];
+  '--append-system-prompt-file', promptFile(`prompt-${st.model}-${st.style}`, [PERSONA, STYLES[st.style], 'You are currently running on ' + MODELS[st.model] + '.', ctxPointer].join('\n')),
+  '--permission-mode', st.mode || 'default', ...mcp, '--permission-prompt-tool', 'mcp__companion__approve', '--allowedTools', ...AUTO_ALLOW];
 function streamer() {                                       // stream-json events -> page: words as they arrive ('delta'), full blocks for voice ('said')
-  let streamed = false; const local = isLocal();   // the provider this run started on, for where its session id goes
+  let streamed = false, lastUuid = null; const local = isLocal();   // the provider this run started on, for where its session id goes
   return ev => {
     if (ev.type === 'stream_event' && !ev.parent_tool_use_id && ev.event?.type === 'content_block_delta' && ev.event.delta?.type === 'text_delta') { streamed = true; send('delta', ev.event.delta.text); }
     const sub = ev.parent_tool_use_id;                      // an agent's own steps: shown inside that agent's line, never as his answer
+    const cb = ev.type === 'stream_event' && ev.event?.type === 'content_block_start' && ev.event.content_block;
+    if (cb?.type === 'tool_use') send('tool', { id: cb.id, name: cb.name, input: {}, parent: sub, early: true });   // the line shows as the call starts; filled in below
+    if (ev.type === 'assistant' && !sub) {
+      if (ev.uuid) lastUuid = ev.uuid;                      // rewind point: this turn's last reply
+      const u = ev.message?.usage; if (u) send('ctx', (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0));   // context in use
+    }
     if (ev.type === 'assistant') { for (const c of ev.message?.content || []) {
         if (c.type === 'tool_use') send('tool', { id: c.id, name: c.name, input: c.input, parent: sub });
         else if (c.type === 'thinking' && c.thinking?.trim()) send('think', { text: c.thinking, parent: sub });   // the ✻ thinking dropdown
         else if (c.type === 'text' && c.text.trim()) sub ? send('toolres', { id: sub, text: c.text, add: true }) : send(streamed ? 'said' : 'text', c.text);
       } if (!sub) streamed = false; }
-    if (ev.type === 'user') for (const c of ev.message?.content || []) if (c.type === 'tool_result')   // a tool's output, for its dropdown
-      send('toolres', { id: c.tool_use_id, err: !!c.is_error, text: typeof c.content === 'string' ? c.content : (c.content || []).map(x => x.type === 'text' ? x.text : '[' + x.type + ']').join('\n') });
+    if (ev.type === 'user') for (const c of ev.message?.content || []) if (c.type === 'tool_result') {   // a tool's output, for its dropdown
+      const r = typeof ev.tool_use_result === 'object' && ev.tool_use_result || {};   // extras: an agent's totals, an edit's patch with line numbers
+      send('toolres', { id: c.tool_use_id, err: !!c.is_error, text: typeof c.content === 'string' ? c.content : (c.content || []).map(x => x.type === 'text' ? x.text : '[' + x.type + ']').join('\n'),
+        stats: r.totalToolUseCount != null ? { tools: r.totalToolUseCount, tokens: r.totalTokens, ms: r.totalDurationMs } : null, patch: Array.isArray(r.structuredPatch) ? r.structuredPatch : null });
+    }
     usage(ev);
-    if (ev.type === 'result' && ev.session_id && !ev.is_error) saveSession(ev.session_id, local);   // only once it has been saved to disk
-    if (ev.type === 'result') send('result', { error: ev.is_error ? (ev.result || ev.subtype) : null, denied: (ev.permission_denials || []).map(p => p.tool_name) });
+    if (ev.type === 'result' && ev.session_id && !ev.is_error) { saveSession(ev.session_id, local); send('turn', { sid: ev.session_id, at: lastUuid }); }   // only once it has been saved to disk
+    if (ev.type === 'result' && !ev.is_error && ev.result) logTurn(tabId(), ev.result);
+    if (ev.type === 'result') send('result', { error: ev.is_error ? (ev.result || ev.subtype) : null, denied: (ev.permission_denials || []).map(p => p.tool_name),
+      usage: ev.usage && { in: (ev.usage.input_tokens || 0) + (ev.usage.cache_read_input_tokens || 0) + (ev.usage.cache_creation_input_tokens || 0), cached: ev.usage.cache_read_input_tokens || 0, out: ev.usage.output_tokens || 0 } });   // the turn's real token count
   };
 }
 
 // ---- warm Claude: one process kept running with this model, style and conversation, fed messages over stdin (stream-json).
 // Skips the ~5 s CLI start on every message. Rebuilt in the background whenever model/style/conversation changes.
 let warm = null, warmIdle = null;
-const warmKey = (t = tabNow) => [isLocal() ? 'local:' + localModel() : st.model, st.style, t, sessOf(t) || ''].join('|');
+const warmKey = (t = tabNow) => [isLocal() ? 'local:' + localModel() : st.model, st.style, st.mode, st.think, t, sessOf(t) || ''].join('|');
 function stopWarm() { if (!warm) return; const p = warm.proc; warm = null; execFile('taskkill', ['/pid', String(p.pid), '/T', '/F'], { windowsHide: true }, () => {}); }
 function startWarm() {
   stopWarm();
   const proc = spawn('claude', [...claudeArgs(['--strict-mcp-config', '--mcp-config', LIGHT]), '--input-format', 'stream-json',
     ...(sessOf(tabNow) ? ['--resume', sessOf(tabNow)] : [])], { cwd: os.homedir(), windowsHide: true, env: claudeEnv(tabNow) });
-  const w = warm = { proc, tab: tabNow, key: warmKey(), turn: null, err: '' };   // warmed for the tab in front
+  const w = warm = { proc, tab: tabNow, key: warmKey(), turn: null, err: '' };
+  clearTimeout(warmIdle); warmIdle = setTimeout(stopWarm, 10 * 60e3);   // an unused warm process (~250 MB) goes after 10 min   // warmed for the tab in front
   let buf = '', onEv = streamer();
   proc.stdout.on('data', d => als.run(w.tab, () => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) {
     const l = buf.slice(0, i).trim(); buf = buf.slice(i + 1); if (!l || !w.turn) continue;
@@ -248,69 +390,14 @@ function startWarm() {
 }
 function askWarm(prompt, retried) {
   if (!warm || warm.key !== warmKey()) startWarm();   // asked from the tab in front, so warmKey() is this tab's
-  clearTimeout(warmIdle); warmIdle = setTimeout(stopWarm, 20 * 60e3);   // free the memory after 20 idle minutes
+  clearTimeout(warmIdle); warmIdle = setTimeout(stopWarm, 10 * 60e3);   // free the memory after 10 idle minutes
   warm.turn = { prompt, retried }; runs.set(warm.tab, warm.proc);   // so stopping (cancel) and the busy guard work as before
   warm.proc.stdin.write(JSON.stringify({ type: 'user', message: { role: 'user', content: prompt } }) + '\n');
 }
 let prewarmT = null;
 function prewarm() {                                         // get the next everyday reply ready (Claude only)
   clearTimeout(prewarmT);
-  prewarmT = setTimeout(() => { if ((st.provider === 'claude' || isLocal()) && !runs.has(tabNow) && !warm?.turn && (!warm || warm.key !== warmKey())) startWarm(); }, 400);
-}
-
-// ---- ChatGPT / Gemini by API key (default): plain chat over HTTPS, no installs. Gemini uses Google's OpenAI-compatible endpoint
-const API = { chatgpt: 'https://api.openai.com/v1', gemini: 'https://generativelanguage.googleapis.com/v1beta/openai', local: OLLAMA + '/v1' };
-const getKey = p => { if (p === 'local') return 'ollama'; try { return st.keys[p] && safeStorage.decryptString(Buffer.from(st.keys[p], 'base64')); } catch { return null; } };
-let hist = {};                                        // this conversation, per provider (cleared by New conversation)
-async function apiModels(p, key) {                    // -> { id: label } of chat models, newest first; null if the key is refused
-  const r = await fetch(API[p] + '/models', { headers: { Authorization: 'Bearer ' + key } }).catch(() => null);
-  if (!r || !r.ok) return null;
-  const ids = ((await r.json()).data || []).sort((a, b) => (b.created || 0) - (a.created || 0)).map(m => m.id.replace(/^models\//, ''));
-  const ok = p === 'chatgpt' ? ids.filter(i => /^(gpt|o\d)/.test(i) && !/audio|realtime|image|tts|transcribe|search|embed|instruct|\d{4}-\d\d-\d\d/.test(i))
-    : ids.filter(i => /^gemini/.test(i) && !/tts|image|embed|live|audio|exp|\d{3}$/.test(i)).sort().reverse();
-  return Object.fromEntries(ok.slice(0, 4).map(i => [i, i.replace(/^gemini-/, '')]));
-}
-async function loadApiModels() { for (const p of ['chatgpt', 'gemini']) { const k = getKey(p); const m = k && await apiModels(p, k); if (m && Object.keys(m).length) plist[p] = m; } }
-async function setKey(p, key) {
-  key = (key || '').trim();
-  const m = key && await apiModels(p, key);
-  if (!m) { send('text', `That ${PROVIDERS[p]} API key didn't work. Check it and try again.`); return send('done', { code: 0, err: '' }); }
-  st.keys[p] = safeStorage.encryptString(key).toString('base64');   // encrypted with your Windows login (DPAPI)
-  plist[p] = m; if (!m[st.pmodel[p]]) st.pmodel[p] = Object.keys(m)[0]; save(); send('settings', st); refreshAuth();
-  send('text', `${PROVIDERS[p]} key saved. Using ${st.pmodel[p]}.`); send('done', { code: 0, err: '' });
-}
-async function askApi(prompt) {
-  const p = st.provider, pm = st.pmodel, sty = st.style, key = getKey(p), tab = tabId(), h = hist, done = error => { runs.delete(tab); send('result', { error, denied: [] }); send('done', { code: 0, err: '' }); };
-  if (!key) return done(`No ${PROVIDERS[p]} API key yet: ☰ menu, Add key.`);
-  const ctrl = new AbortController(); runs.set(tab, { abort: () => ctrl.abort() });
-  // screen questions: attach a fresh screenshot (or the one the user attached) so the model can see it
-  let img = null; const shot = prompt.match(/screenshot of my screen at (.+?\.png)/);
-  try { img = shot ? fs.readFileSync(shot[1]) : /\b(screen|see this|look at this|what am i looking at)\b/i.test(prompt) ? (await capture()).toJPEG(80) : null; } catch {}
-  const user = img ? [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url: `data:image/${shot ? 'png' : 'jpeg'};base64,` + img.toString('base64') } }] : prompt;
-  const sys = PERSONA + '\n' + STYLES[sty] + `\nYou are running on ${PROVIDERS[p]} (${pm[p] || 'default model'}) through its API: you can talk and see screenshots, but you have no tools here (no shell, files, Spotify or email). If the user needs those, suggest switching to Claude.`;
-  h[p] ||= [];
-  if (p === 'local') {                                   // Ollama's own endpoint: thinking off (it can think for minutes), frees VRAM after 2 min
-    try {
-      const r = await fetch(OLLAMA + '/api/chat', { method: 'POST', signal: ctrl.signal, body: JSON.stringify({
-        model: img ? LOCAL.vision : pm.local || LOCAL.chat, stream: false, think: img ? undefined : false, keep_alive: img ? '30s' : '10m',
-        messages: [{ role: 'system', content: sys }, ...h[p], { role: 'user', content: prompt, ...(img ? { images: [img.toString('base64')] } : {}) }] }) });
-      const j = await r.json().catch(() => ({}));
-      const text = (j.message?.content || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim();
-      if (!r.ok || !text) return done(j.error || (r.ok ? 'The local model gave no answer.' : 'Ollama error ' + r.status + ' (is it running?)'));
-      h[p].push({ role: 'user', content: prompt }, { role: 'assistant', content: text });
-      send('text', text); return done(null);
-    } catch (e) { return done(e.name === 'AbortError' ? null : 'Ollama is not running. It starts with the companion; try again in a moment.'); }
-  }
-  try {
-    const r = await fetch(API[p] + '/chat/completions', { method: 'POST', signal: ctrl.signal,
-      headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model: p === 'local' ? (img ? LOCAL.vision : pm.local || LOCAL.chat) : pm[p] || Object.keys(plist[p])[0], messages: [{ role: 'system', content: sys }, ...h[p], { role: 'user', content: user }] }) });
-    const j = await r.json().catch(() => ({}));
-    const text = j.choices?.[0]?.message?.content?.replace(/<think>[\s\S]*?<\/think>/g, '').trim();
-    if (!r.ok || !text) return done(j.error?.message || j[0]?.error?.message || `${PROVIDERS[p]} error ${r.status}`);
-    h[p].push({ role: 'user', content: prompt }, { role: 'assistant', content: text });   // history keeps text only (images are big)
-    send('text', text); done(null);
-  } catch (e) { done(e.name === 'AbortError' ? null : String(e.message || e)); }
+  prewarmT = setTimeout(() => { if (st.provider === 'claude' && !runs.has(tabNow) && !warm?.turn && (!warm || warm.key !== warmKey())) startWarm(); }, 400);
 }
 
 // ChatGPT via Codex: shell commands run in its workspace-write sandbox (home folder), nothing asks (codex exec can't prompt)
@@ -321,7 +408,7 @@ function askCodex(prompt) {
     if (ev.type === 'thread.started' && ev.thread_id) { ss.chatgpt = ev.thread_id; save(); }
     const it = ev.item;
     if (ev.type === 'item.started' && it?.type === 'command_execution') send('tool', { name: 'Shell', input: { command: it.command } });
-    if (ev.type === 'item.completed' && it?.type === 'agent_message' && it.text) send('text', it.text);
+    if (ev.type === 'item.completed' && it?.type === 'agent_message' && it.text) { send('text', it.text); logTurn(tabId(), it.text); }
     if (ev.type === 'turn.failed' || ev.type === 'error') return { error: ev.error?.message || ev.message || 'Codex error' };
   });
 }
@@ -335,7 +422,7 @@ function askAgy(prompt) {
     if (id && !ss.gemini) { ss.gemini = id; save(); }
     if (ev.type === 'assistant') for (const c of ev.message?.content || []) {
       if (c.type === 'tool_use') send('tool', { name: c.name, input: c.input });
-      else if (c.type === 'text' && c.text.trim()) send('text', c.text);
+      else if (c.type === 'text' && c.text.trim()) { send('text', c.text); logTurn(tabId(), c.text); }
     }
     if (ev.type === 'result' && ev.is_error) return { error: ev.result || ev.subtype || 'Gemini error' };
   });
@@ -387,7 +474,41 @@ function cancel(tab = tabNow) {                           // stops one tab's req
 }
 
 // ---- Update everything: the AI tools he runs on, the local models and the Spotify MCP. Progress shows in his bubble.
+let alertEscT = 0;
 let updating = false, updates = null;            // updates: null = not checked yet, [] = all up to date
+// ---- the companion itself: follows the newest commit on main in the public repo. A git checkout fast-forwards (refused if it has
+// local edits); a downloaded copy fetches that commit's zip and copies companion/ over this folder, backing up every file it replaces
+const REPO = 'Junayd2003/neon-desktop', VER_FILE = path.join(__dirname, 'version.json');
+const appDev = () => fs.existsSync(path.join(__dirname, '.no-self-update'));   // a development copy: never overwritten by the published one
+const repoRoot = () => [__dirname, path.dirname(__dirname)].find(d => fs.existsSync(path.join(d, '.git'))) || null;
+const appLatest = () => fetch(`https://api.github.com/repos/${REPO}/commits/main`, { headers: { Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(15e3) })
+  .then(r => r.ok ? r.json() : null).then(j => j?.sha || null).catch(() => null);
+async function appCurrent() { const g = repoRoot(); if (g) return (await sh('git', ['-C', g, 'rev-parse', 'HEAD'], 15e3)).out.trim();
+  try { return JSON.parse(fs.readFileSync(VER_FILE, 'utf8')).sha; } catch { return null; } }   // a fresh download has no record yet: offered once
+async function appNeedsUpdate() { if (appDev()) return false; const [l, c] = await Promise.all([appLatest(), appCurrent()]); return !!l && l !== c; }
+async function updateApp() {
+  if (appDev()) return '· Neon Companion (development copy, not updated)';
+  const g = repoRoot();
+  if (g) { if ((await sh('git', ['-C', g, 'status', '--porcelain', '--untracked-files=no'], 15e3)).out) return '✗ Neon Companion (this git copy has local edits: commit or stash them first)';
+    const r = await sh('git', ['-C', g, 'pull', '--ff-only', 'origin', 'main'], 180e3); return r.ok ? '✓ Neon Companion (pulled the latest)' : '✗ Neon Companion (' + r.out.split('\n').pop().slice(0, 80) + ')'; }
+  const sha = await appLatest(); if (!sha) return '✗ Neon Companion (GitHub unreachable)';
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'neon-update-')), zip = path.join(tmp, 'src.zip');
+  try {
+    const res = await fetch(`https://codeload.github.com/${REPO}/zip/${sha}`, { signal: AbortSignal.timeout(300e3) }); if (!res.ok) return '✗ Neon Companion (download failed: ' + res.status + ')';
+    fs.writeFileSync(zip, Buffer.from(await res.arrayBuffer()));
+    const x = await sh('powershell', ['-NoProfile', '-Command', `Expand-Archive -LiteralPath '${zip}' -DestinationPath '${tmp}' -Force`], 300e3); if (!x.ok) return '✗ Neon Companion (unzip failed)';
+    const top = path.join(tmp, fs.readdirSync(tmp).find(d => d.startsWith('neon-desktop-'))), src = path.join(top, 'companion'); if (!fs.existsSync(src)) return '✗ Neon Companion (no companion folder in the download)';
+    const bak = path.join(__dirname, '.update-backup', new Date().toISOString().replace(/[:.]/g, '-')), pkgOld = fs.existsSync(path.join(__dirname, 'package.json')) ? fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8') : '';
+    const put = (a, b, bk) => { if (fs.existsSync(b)) { fs.mkdirSync(path.dirname(bk), { recursive: true }); fs.copyFileSync(b, bk); } fs.copyFileSync(a, b); };
+    const tree = (from, to, bk) => { for (const e of fs.readdirSync(from, { withFileTypes: true })) { if (['node_modules', '.git'].includes(e.name)) continue;
+      const a = path.join(from, e.name), b = path.join(to, e.name); if (e.isDirectory()) { fs.mkdirSync(b, { recursive: true }); tree(a, b, path.join(bk, e.name)); } else put(a, b, path.join(bk, e.name)); } };
+    tree(src, __dirname, bak);
+    const wk = path.join(top, 'wallpaper', 'walkman.js'); if (fs.existsSync(wk)) put(wk, path.join(__dirname, 'walkman.js'), path.join(bak, 'walkman.js'));   // he lives next to index.html too
+    if (fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8') !== pkgOld) await sh('npm.cmd', ['install'], 600e3, __dirname);
+    fs.writeFileSync(VER_FILE, JSON.stringify({ sha, at: new Date().toISOString() }));
+    return '✓ Neon Companion (updated to ' + sha.slice(0, 7) + '; replaced files backed up in .update-backup)';
+  } catch (e) { return '✗ Neon Companion (' + e.message + ')'; } finally { fs.rm(tmp, { recursive: true, force: true }, () => {}); }
+}
 // what has a newer version: Claude Code, Codex (if installed), Ollama, the local models (registry digest vs local)
 // shortcut: Antigravity and the Spotify MCP have no version check, they only update along with the rest
 async function checkUpdates() {
@@ -396,57 +517,61 @@ async function checkUpdates() {
   const get = (u, headers) => fetch(u, { headers, signal: AbortSignal.timeout(15e3) }).then(r => r.ok ? r : null).catch(() => null);
   const json = async u => (await get(u))?.json().catch(() => null);
   const out = [];
+  if (await appNeedsUpdate()) out.push('app');
   const cv = ver((await sh('claude', ['--version'], 30e3)).out), cl = (await json('https://registry.npmjs.org/@anthropic-ai/claude-code/latest'))?.version;
-  if (cv && cl && newer(cl, cv)) out.push('Claude Code');
+  if (cv && cl && newer(cl, cv)) out.push('claude');
   let xv = ''; try { xv = JSON.parse(fs.readFileSync(path.join(process.env.APPDATA, 'npm', 'node_modules', '@openai', 'codex', 'package.json'), 'utf8')).version; } catch {}
   const xl = xv && (await json('https://registry.npmjs.org/@openai/codex/latest'))?.version;
-  if (xv && xl && newer(xl, xv)) out.push('Codex CLI');
+  if (xv && xl && newer(xl, xv)) out.push('chatgpt');
   if (fs.existsSync(OLLAMA_EXE)) {
     const ov = ver((await sh(OLLAMA_EXE, ['-v'], 30e3)).out), ol = ver((await json('https://api.github.com/repos/ollama/ollama/releases/latest'))?.tag_name);
-    if (ov && ol && newer(ol, ov)) out.push('Ollama');
+    if (ov && ol && newer(ol, ov)) out.push('local');
     const tags = (await json(OLLAMA + '/api/tags'))?.models || [];
-    for (const m of [...new Set(Object.values(LOCAL))]) {
+    for (const m of tags.map(t => t.name).filter(n => !/cloud$/.test(n))) {   // models you have, not ones you never downloaded
       const [n, t] = m.split(':'), have = tags.find(x => x.name === m)?.digest;
       const d = (await get(`https://registry.ollama.ai/v2/library/${n}/manifests/${t}`, { Accept: 'application/vnd.docker.distribution.manifest.v2+json' }))?.headers.get('ollama-content-digest');
-      if (!have || (d && d !== have)) out.push('model ' + m);
+      if (have && d && d !== have) out.push('model:' + m);
     }
   }
   updates = out; console.log('[update] pending:', out.join(', ') || 'none');
   return out;
 }
-function sh(cmd, args, ms = 900e3) {
-  return new Promise(res => execFile(cmd, args, { windowsHide: true, timeout: ms, maxBuffer: 1 << 24 }, (e, out = '', err = '') =>
+function sh(cmd, args, ms = 900e3, cwd) {
+  return new Promise(res => execFile(cmd, args, { windowsHide: true, timeout: ms, maxBuffer: 1 << 24, cwd }, (e, out = '', err = '') =>
     res({ ok: !e, out: String(out + err).trim() })));
 }
-async function updateAll() {
-  if (updating) return; updating = true;
+async function updateAll(only) {   // only: one app id from the Models page ('app' = this companion); none = everything installed
+  if (updating) return; updating = true; await findBins();
   win.show(); send('open');
   const step = t => send('text', t), ver = o => (o.match(/\d+\.\d+\.\d+/) || [''])[0];
+  const ps = c => ['powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', FRESH_PATH + '; ' + c]];
   const steps = [
-    ['Claude Code', 'claude', ['update']],
-    ['Codex CLI', 'npm.cmd', ['i', '-g', '@openai/codex@latest']],
-    ['Antigravity CLI', AGY, ['update']],
-    ['Ollama', 'winget', ['upgrade', '--id', 'Ollama.Ollama', '-e', '--silent', '--accept-package-agreements', '--accept-source-agreements']],
-    ...Object.values(LOCAL).filter((m, i, a) => a.indexOf(m) === i).map(m => [`local model ${m}`, OLLAMA_EXE, ['pull', m]]),
-    ['Spotify MCP', path.join(process.env.APPDATA, 'Python', 'Python314', 'Scripts', 'uv.exe'), ['cache', 'clean', 'spotify-mcp']],
+    ...Object.entries(APPS).filter(([id]) => installed(id) && (!only || only === id)).map(([id, a]) => [a.name, ...ps(a.update)]),
+    ...(only && only !== 'local' || !installed('local') ? [] : Object.keys(plist.local).filter(m => !/cloud$/.test(m) && (updates || []).includes('model:' + m)).map(m => [`model ${m}`, OLLAMA_EXE, ['pull', m]])),
+    ...(only ? [] : [['Spotify MCP', path.join(process.env.APPDATA, 'Python', 'Python314', 'Scripts', 'uv.exe'), ['cache', 'clean', 'spotify-mcp']]]),
   ];
   const report = [];
-  step('Updating everything. This can take a few minutes...');
+  step(only ? `Updating ${only === 'app' ? 'Neon Companion' : APPS[only]?.name || only}...` : 'Updating everything. This can take a few minutes...');
+  const appLine = !only || only === 'app' ? await updateApp() : ''; if (appLine) { report.push(appLine); console.log('[update]', appLine); } const appDone = appLine.startsWith('✓');
   for (const [name, cmd, args] of steps) {
     const r = await sh(cmd, args).catch(e => ({ ok: false, out: String(e) }));
     const v = ver(r.out), line = `${r.ok ? '✓' : '✗'} ${name}${v ? ' ' + v : ''}${r.ok ? '' : ' (' + r.out.split('\n').pop().slice(0, 80) + ')'}`;
     report.push(line); console.log('[update]', line);
   }
-  step(report.join('\n') + '\nDone. Restart me from the ☰ menu or tray (Quit, then open Neon Companion) to load any new versions.');
-  send('done', { code: 0, err: '' }); updating = false; checkUpdates();
+  step(report.join('\n') + (appDone ? '\nDone. Restarting in 5 seconds to load the new version...' : '\nDone. Restart me from the ☰ menu or tray (Quit, then open Neon Companion) to load any new versions.'));
+  send('done', { code: 0, err: '' }); updating = false;
+  if (appDone) return setTimeout(() => { app.relaunch(); app.quit(); }, 5000);   // the new code only loads on a fresh start
+  checkUpdates();
 }
 
 // Quit really stops him (tray icon, bubble, voice, wallpaper link) until he is started again, so say how to get him back
+// Restart: loads new code / CLI versions. Stops every tab's reply first (will-quit cleans up the helpers)
+function restart() { for (const t of [...runs.keys()]) cancel(t); app.relaunch(); app.quit(); }
 async function confirmQuit() {
   const { response } = await dialog.showMessageBox({
     type: 'warning', buttons: ['Quit', 'Cancel'], defaultId: 1, cancelId: 1, noLink: true, title: 'Neon Companion',
     message: 'Quit the companion?',
-    detail: 'He will stop completely: no chat, no voice, and the wallpaper character goes back to only appearing with music.\n\n' +
+    detail: 'He will stop completely: no chat, no push-to-talk, and the wallpaper character goes back to only appearing with music.\n\n' +
       'To bring him back, open the Start menu and search for "Neon Companion", or restart your PC (he starts automatically when you sign in to Windows).',
   });
   if (response === 0) { cancel(); app.quit(); }
@@ -457,7 +582,7 @@ app.whenReady().then(() => {
   // fullscreen app and pauses the wallpaper (playbackfullscreen = pause), which froze it.
   const b = screen.getPrimaryDisplay().bounds;
   win = new BrowserWindow({
-    width: OW, height: OH, x: b.x + b.width - OW, y: b.y + b.height - OH,
+    width: OW, height: OH, x: st.home ? st.home.pos[0] : b.x + b.width - OW, y: st.home ? st.home.pos[1] : b.y + b.height - OH,
     transparent: true, frame: false, resizable: false, skipTaskbar: true, hasShadow: false,
     alwaysOnTop: true, focusable: true, backgroundColor: '#00000000',
     webPreferences: { preload: path.join(__dirname, 'preload.js') },
@@ -469,15 +594,17 @@ app.whenReady().then(() => {
   ses.defaultSession.setPermissionRequestHandler((_wc, perm, cb) => cb(perm === 'media'));   // microphone for push-to-talk
   startVoice(); startBridge(); watchForeground();
   ollamaUp().then(up => up || !fs.existsSync(OLLAMA_EXE) || spawn(OLLAMA_EXE, ['serve'], { windowsHide: true, stdio: 'ignore', env: { ...process.env, ...OLLAMA_ENV } }).unref());   // local models' server. NOT detached: a detached server has no console, so every llama-server it starts pops up a Terminal window and steals the keyboard
-  refreshAuth().then(a => { if (st.useCli && a.gemini?.in) loadGeminiModels(); }); loadApiModels();
-  setTimeout(prewarm, 3000);
+  findBins().then(() => { loadLocalModels(); refreshAuth().then(a => { if (a.gemini?.in) loadGeminiModels(); }); send('apps', { apps: appsState(), dl: dlState(), providers: provList() }); });
   setTimeout(checkUpdates, 60e3); setInterval(checkUpdates, 6 * 3600e3);   // keeps the Update button honest
   setTimeout(refreshQuips, 20e3); setInterval(refreshQuips, 2 * 3600e3);   // fresh lines on boot, then every 2 h (time of day moves on)
   win.webContents.on('did-finish-load', () => { send('settings', st); if (st.app) setApp(true); });
 
 
   ipcMain.on('mouse', (_, over) => st.app || win.setIgnoreMouseEvents(!over, { forward: true }));
-  ipcMain.on('app', (_, a) => a === 'min' ? win.minimize() : setApp(a === 'on', a === 'dock'));
+  ipcMain.on('app', (_, a) => a === 'min' ? win.minimize() : a === 'max' ? setMax(!st.appMax) : a === 'claude' ? (spOn ? (spOn = false, send('spview', false), setBigWin(true)) : setBigWin(!st.claudeWeb))   // ◐ from Spotify = claude.ai
+    : a === 'spotify' ? toggleSp() : a === 'spoff' ? toggleSp(false)
+    : a === 'menuclosed' ? (showClaude(st.app), send('claude-shot', null)) : setApp(a === 'on', a === 'dock'));
+  win.on('resize', fitClaude);
   let quitting = false; app.on('before-quit', () => quitting = true);   // Quit from the tray still quits
   win.on('close', e => { if (st.app && !quitting) { e.preventDefault(); setApp(false); } });   // Alt+F4 / taskbar close: close the app window, not the companion
   ipcMain.on('resize', (_, on) => {                          // app mode's corner grip: the window follows the cursor
@@ -488,7 +615,7 @@ app.whenReady().then(() => {
       Math.max(4, Math.floor(1000 / (screen.getPrimaryDisplay().displayFrequency || 60))));
   });
   let boundsT = null;
-  const keepBounds = () => { if (!st.app || win.isMinimized()) return; clearTimeout(boundsT); boundsT = setTimeout(() => { st.appBounds = win.getBounds(); save(); }, 400); };
+  const keepBounds = () => { if (!st.app || win.isMinimized() || st.appMax) return; clearTimeout(boundsT); boundsT = setTimeout(() => { st.appBounds = win.getBounds(); save(); }, 400); };
   win.on('move', keepBounds); win.on('resize', keepBounds);
   ipcMain.on('ask', (_, p, tab) => als.run(tab ?? tabNow, () => {
     if (tab == null || tab === tabNow) return ask(p);
@@ -502,7 +629,6 @@ app.whenReady().then(() => {
   ipcMain.on('state', (_, s) => { comp = s; push(); });
   ipcMain.on('warm', () => {                                 // chat opened: have the model ready before you've finished typing
     prewarm();
-    if (st.provider === 'local') fetch(OLLAMA + '/api/generate', { method: 'POST', body: JSON.stringify({ model: st.pmodel.local || LOCAL.chat, keep_alive: '10m' }) }).catch(() => {});
   });
   // the page has played his teleport-out at the dragged spot: forget it and let the wallpaper teleport him in at home
   ipcMain.on('unpin', () => { if (st.lock) return; pin = null; comp.copy = false; send('pin', pinInfo()); push({ teleport: 1 }); });
@@ -532,10 +658,11 @@ app.whenReady().then(() => {
     if (st.lock && !pin && lastBox) pin = { pos: win.getPosition(), box: lastBox };
     st.pin = st.lock ? pin : null; save(); send('pin', pinInfo());
   });
-  win.webContents.on('did-finish-load', () => { send('pin', pinInfo()); if (pin) send('wp-box', { box: pin.box }); });
+  if (!lastBox && st.home) { lastBox = st.home.box; lastPos = st.home.pos; }       // until the wallpaper reports in after a restart
+  win.webContents.on('did-finish-load', () => { send('pin', pinInfo()); if (pin || lastBox) send('wp-box', { box: pin ? pin.box : lastBox }); });
   ipcMain.on('teleport', () => push({ teleport: 1 }));
   // right-click on him: the styled menu drawn in the overlay page (the tray keeps the native menu)
-  ipcMain.on('menu', () => { win.focus(); send('menu', { models: MODELS, providers: PROVIDERS, plist: st.useCli ? { chatgpt: { '': 'Default' }, gemini: { '': 'Default' } } : plist, styles: Object.keys(STYLES), st, auth, updates }); refreshAuth(); });
+  ipcMain.on('menu', async () => { await Promise.all([freezeClaude(), loadLocalModels()]); win.focus(); win.webContents.focus(); send('menu', { models: MODELS, providers: provList(), plist, styles: Object.keys(STYLES), st, auth, updates, apps: appsState(), dl: dlState() }); refreshAuth(); });
   // chat tabs: each tab keeps its own Claude session, other providers' sessions and API history
   ipcMain.on('tab', (_, { act, id }) => {               // a running reply keeps going in its own tab (see als)
     // each tab keeps its own conversation AND its own model + talking style (picked when the tab opens)
@@ -549,17 +676,25 @@ app.whenReady().then(() => {
   ipcMain.on('np', () => nowPlaying());
   ipcMain.on('np-act', (_, a) => spControl(a));
   ipcMain.on('menu-act', (_, a) => ({
-    chat: () => { win.focus(); send('open'); }, look: lookAtScreen, provider: () => setProvider(a.v), login: () => login(st.provider), logout: () => logout(st.provider),
-    addkey: () => setKey(st.provider, a.v), delkey: () => { delete st.keys[st.provider]; save(); refreshAuth(); },
-    cli: () => { st.useCli = !st.useCli; save(); send('settings', st); refreshAuth(); },
+    chat: () => { win.focus(); send('open'); }, look: lookAtScreen, provider: () => setProvider(a.v), login: () => login(APPS[a.v] ? a.v : a.p || st.provider), logout: () => logout(a.p || st.provider),
+    install: () => installApp(a.v), pull: () => pullModel(a.v), updone: () => updateAll(a.v),
     model: () => st.provider === 'claude' ? setSetting('model', a.v) : (st.pmodel[st.provider] = a.v, setSetting('pmodel', st.pmodel)), style: () => setSetting('style', a.v),
-    update: updateAll,
+    update: () => updateAll(), bigwin: () => setBigWin(a.v === 'web'), grow: () => setOH(560 + (+a.v || 0)),
+    alert: () => {                                         // the '!' pop-up: Esc dismisses it, so hold Esc globally for its 5 s only
+      clearTimeout(alertEscT); globalShortcut.unregister('Escape');
+      if (a.v > 0 && globalShortcut.register('Escape', () => { globalShortcut.unregister('Escape'); send('alert-off'); })) alertEscT = setTimeout(() => globalShortcut.unregister('Escape'), a.v + 200);
+    },
+    mode: () => MODES.includes(a.v) && setSetting('mode', a.v), think: () => setSetting('think', a.v === 'on' ? 'on' : 'off'),   // Shift+Tab / Alt+T
     fresh: () => { cancel(); saveSession(null); st.sessions = {}; hist = {}; save(); prewarm(); },   // last tab closed: next open is a new chat
-    reset: () => { cancel(); saveSession(null); st.sessions = {}; hist = {}; save(); win.show(); win.focus(); send('reset'); prewarm(); }, speak: () => setSetting('speakAll', !st.speakAll), quit: confirmQuit,
+    reset: () => { cancel(); saveSession(null); st.sessions = {}; hist = {}; save(); win.show(); win.focus(); send('reset'); prewarm(); }, quit: confirmQuit, restart,
   })[a.act]?.());
   ipcMain.on('icon', (_, url) => {
     if (tray) return;
-    tray = new Tray(nativeImage.createFromDataURL(url)); tray.setToolTip('xxtremegoku');
+    const img = nativeImage.createFromDataURL(url); win.setIcon(img);   // his head: window / taskbar / Alt+Tab
+    // icon.ico for the Start menu + startup shortcuts: one 256 px PNG entry (Vista+ reads PNG inside ICO)
+    const png = img.toPNG(), hd = Buffer.alloc(22); hd.writeUInt16LE(1, 2); hd.writeUInt16LE(1, 4); hd.writeUInt16LE(1, 10); hd.writeUInt16LE(32, 12); hd.writeUInt32LE(png.length, 14); hd.writeUInt32LE(22, 18);
+    fs.writeFile(path.join(__dirname, 'icon.ico'), Buffer.concat([hd, png]), () => {});
+    tray = new Tray(img.resize({ width: 32, height: 32 })); tray.setToolTip('xxtremegoku');
     tray.on('click', () => tray.popUpContextMenu(menu())); tray.on('right-click', () => tray.popUpContextMenu(menu()));
   });
 
@@ -567,6 +702,7 @@ app.whenReady().then(() => {
   const open = () => { if (win.isMinimized()) win.restore(); win.show(); win.focus(); win.webContents.focus(); send('open'); };
   const key = ['Control+Alt+Space', 'Control+Shift+Space', 'Alt+`', 'Control+Alt+Q'].find(k => globalShortcut.register(k, open));
   const shotKey = ['Control+Shift+Alt+S', 'Control+Alt+S', 'Control+Shift+X'].find(k => globalShortcut.register(k, lookAtScreen));
+  startHook();
   // first words when he spawns (shown on the wallpaper after his greeting): the real hotkey he got, and what he can do
   const keyName = k => (k || '').replace('Control', 'ctrl').replace('Shift', 'shift').replace('Alt', 'alt').replace('Space', 'space');
   const chat = key ? keyName(key) : 'right-click me';
@@ -587,19 +723,147 @@ async function capture() {
   finally { win.setOpacity(1); send('show-fx'); }
 }
 // menu / hotkey: save it and attach it to the next question
+const attachShot = f => { if (win.isMinimized()) win.restore(); win.show(); win.focus(); win.webContents.focus(); send('quick-ask', { q: null, img: f }); };
 async function lookAtScreen() {
   const file = path.join(os.tmpdir(), 'neon-companion-screen.png');
   fs.writeFileSync(file, (await capture()).toPNG());
   win.show(); win.focus(); win.webContents.focus(); send('shot', file);
 }
+// ---- Alt + cursor: Alt+right-click anything, or Alt+drag over text or an area -> a menu at the cursor; what you pick goes to the open chat
+// tools/althook.exe watches the mouse (and only the left Alt key); coordinates are physical pixels of the primary screen
+let hook = null, quick = null, qctx = null, quickEsc = false; const hookWait = {};
+function startHook() {
+  const exe = path.join(__dirname, 'tools', 'althook.exe'); if (hook) return;
+  if (!fs.existsSync(exe)) { const F = path.join(process.env.WINDIR || 'C:\\Windows', 'Microsoft.NET', 'Framework64', 'v4.0.30319'), cs = path.join(__dirname, 'tools', 'althook.cs');
+    if (startHook.built || !fs.existsSync(cs) || !fs.existsSync(path.join(F, 'csc.exe'))) return; startHook.built = true;
+    return execFile(path.join(F, 'csc.exe'), ['-nologo', '-target:winexe', '-out:' + exe, ...['UIAutomationClient', 'UIAutomationTypes', 'WindowsBase'].map(d => '-r:' + path.join(F, 'WPF', d + '.dll')), cs],
+      { windowsHide: true, timeout: 120e3 }, () => fs.existsSync(exe) && startHook()); }
+  hook = spawn(exe, [], { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] }); let buf = '';
+  hook.stdout.on('data', d => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { const l = buf.slice(0, i).trim(); buf = buf.slice(i + 1); onHook(l.split('\t')); } });
+  hook.on('error', () => {}); hook.on('exit', () => { hook = null; if (!quitting) setTimeout(startHook, 3000); });
+}
+const hookCmd = (c, done) => new Promise(r => { if (!hook) return r(); hookWait[done] = r; hook.stdin.write(c + '\n'); setTimeout(r, 1500); });
+// read the selection by copying it, then put the user's clipboard back as it was
+// shortcut: this Electron only has readText/writeText, so only copied text survives the grab (a copied image or file is lost)
+async function grabSelection() {
+  const old = await clipboard.readText();   // this Electron's clipboard reads are promises
+  await clipboard.clear(); await hookCmd('copy', 'C'); let t = '';
+  for (let i = 0; i < 12 && !(t = await clipboard.readText()); i++) await new Promise(r => setTimeout(r, 40));
+  if (old) await clipboard.writeText(old); else await clipboard.clear();
+  return t;
+}
+// shortcut: debug log of the Alt gestures (kinds and lengths only, never the text), remove once Alt+drag is confirmed working
+const hookLog = m => fs.appendFile(path.join(app.getPath('userData'), 'althook.log'), new Date().toISOString().slice(11, 23) + ' ' + m + '\n', () => {});
+const ocrFile = img => new Promise(r => execFile('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'tools', 'ocr.ps1'), img],
+  { windowsHide: true, timeout: 20e3, encoding: 'utf8' }, (e, o) => r(String(o || '').trim())));
+async function shotRect(r, px = 14, py = 22) {   // r: [x, y, w, h] in screen pixels; padded so a one-line selection still has its full height
+  const d = screen.getPrimaryDisplay(), img = (await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: Math.round(d.size.width * d.scaleFactor), height: Math.round(d.size.height * d.scaleFactor) } }))[0].thumbnail;
+  const sz = img.getSize(), x = Math.max(0, r[0] - px), y = Math.max(0, r[1] - py), box = { x, y, width: Math.max(8, Math.min(sz.width - x, r[2] + 2 * px)), height: Math.max(8, Math.min(sz.height - y, r[3] + 2 * py)) };
+  const f = path.join(os.tmpdir(), `neon-grab-${Date.now()}.png`); fs.writeFileSync(f, img.crop(box).toPNG()); return f;
+}
+// did the copy miss things the screen shows (maths, symbols, pictures of text)? Code decides; the AI only sees the picture when it did
+const nonSpace = s => (s || '').replace(/\s+/g, '').length;
+const copyMissed = (text, ocr) => !text || /[\uFFFD\uE000-\uF8FF]/.test(text) || nonSpace(ocr) > nonSpace(text) * 1.3 + 6;
+async function onHook([k, ...a]) {
+  hookLog(k + (k === 'S' || k === 'R' ? ' ' + a.slice(0, 4).join(',') + ' ' + (a[k === 'S' ? 5 : 3] || '') : ''));
+  if (k === 'C' || k === 'V') return hookWait[k]?.();
+  if (k === 'R') { const [x, y, hwnd, proc, title, name] = a; qctx = { img: null, kind: 'point', x: +x, y: +y, hwnd, proc, title, name: (name || '').replace(/^[A-Za-z]+: $/, '') }; return showQuick(); }
+  if (k === 'S') try { const [x1, y1, x2, y2, hwnd, proc, title] = a.map((v, i) => i < 4 ? +v : v), rect = [Math.min(x1, x2), Math.min(y1, y2), Math.abs(x2 - x1), Math.abs(y2 - y1)];
+    const [t0, img] = await Promise.all([grabSelection(), shotRect(rect).catch(() => null)]), text = t0.trim();   // the copy and a picture of the highlight, together
+    hookLog('grabbed ' + text.length + ' chars -> ' + (text ? 'text' : 'region'));
+    qctx = { kind: text ? 'text' : 'region', text: text.slice(0, 20000), x: x2, y: y2, rect, hwnd, proc, title, img };
+    if (text && img) { const c = qctx; c.ocrP = ocrFile(img).then(o => { c.ocr = o; c.odd = copyMissed(text, o);   // read the picture in the background while the menu is up
+      if (c.odd && qctx === c && quick?.isVisible()) quick.webContents.send('quick-note', 'some of it didn\'t copy (maths / symbols): a snapshot of the highlight goes along'); return c.odd; }); }
+    showQuick(); } catch (e) { hookLog('error ' + e.message); }
+}
+// closing plays its switch-off first (quick.html), then the window goes
+function closeQuick() { if (!quick || quick.isDestroyed() || !quick.isVisible() || closeQuick.t) return;
+  quick.webContents.send('quick-close'); closeQuick.t = setTimeout(() => { closeQuick.t = 0; quick.hide(); }, 170); }
+function showQuick() {
+  clearTimeout(closeQuick.t); closeQuick.t = 0;
+  if (!quick || quick.isDestroyed()) {
+    quick = new BrowserWindow({ width: 300, height: 260, show: false, transparent: true, frame: false, resizable: false, skipTaskbar: true, hasShadow: false,
+      alwaysOnTop: true, backgroundColor: '#00000000', webPreferences: { preload: path.join(__dirname, 'preload.js') } });
+    quick.setAlwaysOnTop(true, 'screen-saver'); quick.loadFile('quick.html'); quick.on('blur', closeQuick);
+    quick.on('hide', () => globalShortcut.isRegistered('Escape') && quickEsc && (globalShortcut.unregister('Escape'), quickEsc = false));
+    quick.webContents.once('did-finish-load', showQuick); return;
+  }
+  const p = screen.screenToDipPoint({ x: qctx.x, y: qctx.y }), wa = screen.getDisplayNearestPoint(p).workArea;
+  quick.setBounds({ x: Math.max(wa.x, Math.min(wa.x + wa.width - 300, p.x + 6)), y: Math.max(wa.y, Math.min(wa.y + wa.height - 300, p.y + 6)), width: 300, height: 260 });
+  quick.show(); quick.focus();   // shown first (still switched off from last time), then it switches on where you can see it
+  quick.webContents.send('quick', { kind: qctx.kind, text: qctx.text, proc: qctx.proc, name: qctx.name });
+  if (!globalShortcut.isRegistered('Escape')) quickEsc = globalShortcut.register('Escape', closeQuick);   // Esc closes it even when Windows kept the keyboard on the other app
+}
+ipcMain.on('quick-size', (_, h) => { if (!quick) return; const b = quick.getBounds(), wa = screen.getDisplayMatching(b).workArea, H = Math.ceil(h);
+  quick.setBounds({ ...b, y: Math.max(wa.y, Math.min(b.y, wa.y + wa.height - H)), height: H }); });   // taller with a long selection: keep it on screen
+ipcMain.on('quick-pick', async (_, id, t) => {
+  closeQuick(); const c = qctx; if (!id || !c) return;
+  if (id === 'snip') return startSnip();
+  const app_ = c.proc ? `${c.proc}${c.title ? ' ("' + c.title.slice(0, 80) + '")' : ''}` : 'an app';
+  const quote = (c.text ? '\n"""\n' + c.text + '\n"""' : '') + (c.kind === 'text' && c.odd ? `\n(Some of it didn't copy as text, e.g. maths or symbols. The attached image shows exactly what I highlighted; Windows OCR read it as:\n"""\n${c.ocr || ''}\n"""\nUse the image to fill in anything the copied text is missing.)` : '');
+  let img = null;
+  if (c.kind === 'text' && c.ocrP) await c.ocrP;   // usually done long before you pick
+  if (c.img && id !== 'screen' && (c.kind !== 'text' || c.odd)) img = c.img;   // a snip / area, or a highlight the copy didn't fully catch
+  else if (c.kind !== 'text' && id !== 'search' || id === 'screen') {   // the picture: the dragged area, or ~800x500 around the cursor, or the whole screen
+    const shot = await capture(), sz = shot.getSize(), f = path.join(os.tmpdir(), `neon-grab-${Date.now()}.png`);
+    const r = id === 'screen' ? null : c.kind === 'region' ? c.rect : [c.x - 400, c.y - 250, 800, 500];
+    const box = r && { x: Math.max(0, r[0]), y: Math.max(0, r[1]) }; if (box) { box.width = Math.max(8, Math.min(sz.width - box.x, r[2])); box.height = Math.max(8, Math.min(sz.height - box.y, r[3])); }
+    fs.writeFileSync(f, (box ? shot.crop(box) : shot).toPNG()); img = f;
+  }
+  if (id === 'text' && img) {
+    const t = await ocrFile(img);
+    if (t) { await clipboard.writeText(t); if (win.isMinimized()) win.restore(); win.show(); send('ocr-text', t); return; }   // read on this PC: no tokens
+  }
+  const el = c.name ? `the "${c.name}" under my cursor in ${app_}` : `what's under my cursor in ${app_}`;
+  const ask = (t || '').trim(), only = ' Reply with only the new text, nothing else (no quotes, no comments).';
+  const Q = {
+    text: { ask: `${ask}\n\nAbout this text I selected in ${app_}:${quote}`, explain: `Explain this text I selected in ${app_}:${quote}`,
+      summary: `Summarise this text I selected in ${app_}:${quote}`, fix: `Fix the spelling and grammar of this text, keeping its meaning and tone.${only}${quote}`,
+      rewrite: `Rewrite this text${ask ? ': ' + ask : ' so it reads better'}.${only}${quote}`, translate: `Translate this into English (if it is already English, into the language I'd most likely want).${only}${quote}`,
+      search: `${ask ? ask + ' - ' : ''}Search the web about this and tell me what you find:${quote}` },
+    point: { ask: `${ask} (About ${el}: it's at the centre of the attached image.)`, what: `What's this? I'm pointing at ${el}: it's at the centre of the attached image.${ask ? ' ' + ask : ''}`,
+      search: `Search the web for "${c.name}" (${el}) and tell me what you find.${ask ? ' ' + ask : ''}`, screen: ask || `Look at my screen: I'm in ${app_}. What's going on, and anything useful to know?` },
+    region: { ask: `${ask} (About the area of my screen in the attached image, from ${app_}.)`, what: `What's this? It's an area of my screen from ${app_} (attached image).${ask ? ' ' + ask : ''}`,
+      text: 'Copy out all the text in the attached image exactly as written, nothing else.', search: `Work out what's in the attached image (from ${app_}) and search the web for it.${ask ? ' ' + ask : ''}` },
+  }[c.kind];
+  if (id === 'screen') return attachShot(img);
+  const q = id === 'add' ? null : Q[id] || Q.ask;
+  if (win.isMinimized()) win.restore(); win.show(); win.focus(); win.webContents.focus();
+  send('quick-ask', { q, img, add: id === 'add' ? (c.kind === 'text' ? c.text : '') : null, paste: ['fix', 'rewrite', 'translate'].includes(id) ? c.hwnd : 0 });
+});
+// "Snip an area": the screen freezes in a full-screen window, you drag a box, the menu comes back with the area options
+let snipWin = null, snipShot = null;
+async function startSnip() {
+  if (snipWin) return; snipShot = await capture();
+  const d = screen.getPrimaryDisplay(), f = path.join(os.tmpdir(), 'neon-snip.png'); fs.writeFileSync(f, snipShot.toPNG());
+  snipWin = new BrowserWindow({ ...d.bounds, frame: false, resizable: false, movable: false, skipTaskbar: true, show: false, backgroundColor: '#000000',
+    webPreferences: { preload: path.join(__dirname, 'preload.js') } });
+  snipWin.setAlwaysOnTop(true, 'screen-saver'); snipWin.on('closed', () => snipWin = null);
+  await snipWin.loadFile('snip.html'); snipWin.webContents.send('snip', f + '?' + Date.now()); snipWin.show(); snipWin.focus();
+}
+ipcMain.on('snip-done', (_, r) => {
+  snipWin?.close(); if (!r || !snipShot) return;
+  const sf = screen.getPrimaryDisplay().scaleFactor, sz = snipShot.getSize(), x = Math.max(0, Math.round(r[0] * sf)), y = Math.max(0, Math.round(r[1] * sf));
+  const box = { x, y, width: Math.max(8, Math.min(sz.width - x, Math.round(r[2] * sf))), height: Math.max(8, Math.min(sz.height - y, Math.round(r[3] * sf))) };
+  const f = path.join(os.tmpdir(), `neon-grab-${Date.now()}.png`); fs.writeFileSync(f, snipShot.crop(box).toPNG()); snipShot = null;
+  attachShot(f);
+});
+// "replace selection": the answer goes back where the text was selected
+async function pasteBack({ hwnd, text }) {
+  const old = await clipboard.readText(); await clipboard.writeText(text);
+  await hookCmd('paste ' + (+hwnd || 0), 'V'); setTimeout(() => old ? clipboard.writeText(old) : clipboard.clear(), 400); return true;
+}
 // model lists for ChatGPT / Gemini ('' = that CLI's own default); Gemini's comes from `agy models` once signed in
-const plist = { chatgpt: {}, gemini: {}, local: { [LOCAL.chat]: 'qwen 9b', [LOCAL.writer]: 'qwen 4b' } };
+const plist = { chatgpt: { '': 'Default' }, gemini: { '': 'Default' }, grok: { '': 'Default' }, copilot: { '': 'Default' }, local: {} };   // local: only what Ollama really has
+// every model installed in Ollama is offered (smallest = least RAM/VRAM); refreshed when the menu opens
+const loadLocalModels = () => fetch(OLLAMA + '/api/tags').then(r => r.json()).then(j => { for (const m of j.models || []) if (m.name !== LOCAL.vision) plist.local[m.name] = m.name.replace(':', ' ') + ' (' + (m.size / 1e9).toFixed(1) + ' GB)'; }).catch(() => {});
 function loadGeminiModels() {
   execFile(AGY, ['models'], { windowsHide: true, timeout: 20000 }, (e, out = '') => {
     for (const m of out.match(/\b[a-z][\w.-]*gemini[\w.-]*|\bgemini-[\w.-]+/gi) || []) plist.gemini[m] = m.replace(/^gemini-/, '');
   });
 }
-const setSetting = (k, v) => { st[k] = v; if (tabId() !== tabNow) return; save(); send('settings', st); prewarm(); if (k === 'style') { push({ style: v }); refreshQuips(); } };
+const restyled = new Set();   // tabs whose next message carries a one-off 'style changed' note
+const setSetting = (k, v) => { st[k] = v; if (k === 'style') restyled.add(tabId()); if (tabId() !== tabNow) return; save(); send('settings', st); prewarm(); if (k === 'style') { push({ style: v }); refreshQuips(); } };
 const menu = () => Menu.buildFromTemplate([
   { label: 'Chat', click: () => { win.focus(); send('open'); } },
   { label: 'Pop out / dock the chat', click: () => setApp(!st.app) },
@@ -608,10 +872,9 @@ const menu = () => Menu.buildFromTemplate([
   { label: 'Model', submenu: Object.entries(MODELS).map(([k, label]) => ({ label, type: 'radio', checked: st.model === k, click: () => setSetting('model', k) })) },
   { label: 'Talking style', submenu: Object.keys(STYLES).map(k => ({ label: k[0].toUpperCase() + k.slice(1), type: 'radio', checked: st.style === k, click: () => setSetting('style', k) })) },
   { label: 'New conversation', click: () => { cancel(); saveSession(null); st.sessions = {}; hist = {}; save(); win.show(); win.focus(); send('reset'); } },
-  { label: 'Speak all replies (not just voice ones)', type: 'checkbox', checked: st.speakAll,
-    click: m => { st.speakAll = m.checked; save(); send('settings', st); } },
   { type: 'separator' },
   { label: 'Update', click: () => (updates && !updates.length ? (win.show(), send('open'), send('text', 'Everything is up to date.'), send('done', { code: 0, err: '' })) : updateAll()) },
+  { label: 'Restart', click: restart },
   { label: 'Quit', click: confirmQuit },
 ]);
 
@@ -619,28 +882,114 @@ const menu = () => Menu.buildFromTemplate([
 // put the window just above his feet, centred on him, and tell the page where he is inside it
 // Only one wallpaper page drives this: Wallpaper Engine can run a second instance (e.g. its preview), which used to
 // make the overlay jump between two characters. Take full-screen pages only, and stick with one until it goes quiet.
-let wallId = null, wallSeen = 0, lastBox = null, dragT = null;
+let wallId = null, wallSeen = 0, lastBox = null, lastPos = null, dragT = null;   // lastPos: where the small window sits for his home spot (kept current even in the big window)
 let pin = st.lock && st.pin && Array.isArray(st.pin.pos) ? st.pin : null;     // { pos: window [x, y], box: him inside the window }
 const pinInfo = () => ({ pinned: !!pin, locked: !!st.lock });
 // ---- app mode (☰ / the ⧉ button): the chat pops out as a normal desktop window (taskbar, not on top, takes the mouse)
 // with him standing inside it; the wallpaper hides its own him meanwhile. ⧉ / ✕ docks it back to the bubble.
 // shortcut: one window for both modes, so app mode is resized by our own grip (transparent windows can't use the frame's edges)
-function setApp(on, reopen) {                             // reopen: dock back into the bubble with the chat open; else close it
+// big window full screen: fills the screen (taskbar stays), □ / F11 / double-click the title bar toggle it; the normal size is kept
+function setMax(on) {
+  st.appMax = !!on; save(); send('max', st.appMax); if (!st.app) return;
+  win.setBounds(on ? screen.getDisplayMatching(win.getBounds()).workArea : st.appBounds || win.getBounds()); fitClaude();
+}
+function setApp(on, reopen, now) {                        // reopen: dock back into the bubble with the chat open; else close it. now: skip the collapse
+  if (!on && st.app && !now) {                            // leaving: the page plays its CRT-off collapse first (claude.ai's native view can't animate, so it goes now)
+    if (setApp.out) return;                               // already on its way out (a second click)
+    setApp.out = true; send('appout');                    // the page: he teleports out, then the window collapses
+    setTimeout(() => showClaude(false), 320);            // claude.ai's native view goes as the collapse starts (it can't animate)
+    return setTimeout(() => { setApp.out = false; setApp(on, reopen, true); }, 580);
+  }
+  if (on && !st.app && !now) {                            // opening from the small window: he teleports out, the chat box collapses, then the big window opens
+    if (setApp.go) return;
+    setApp.go = true; send('appgo'); return setTimeout(() => { setApp.go = false; setApp(true, reopen, true); }, 540);
+  }
   st.app = !!on; save(); clearInterval(dragT); dragT = null;
   if (on) {
     const wa = screen.getPrimaryDisplay().workArea, b = st.appBounds || { width: 520, height: 720, x: wa.x + Math.round((wa.width - 520) / 2), y: wa.y + Math.round((wa.height - 720) / 2) };
     win.setAlwaysOnTop(false); win.setSkipTaskbar(false); win.setIgnoreMouseEvents(false); win.setBounds(b); win.show(); win.focus();
-    return send('app', true);
+    send('app', true); if (st.appMax) setMax(true); return setTimeout(() => st.app && showClaude(true), 400);   // claude.ai's view after the CRT-on opening
   }
+  if (spOn) { spOn = false; send('spview', false); }   // docking closes the Spotify panel too
+  showClaude(false);
   // closing: hidden while it turns back into the overlay, so nothing flashes; he goes home to the wallpaper (teleport in)
   win.hide(); if (pin && !st.lock) pin = null;
   win.setSkipTaskbar(true); win.setAlwaysOnTop(true, 'screen-saver'); win.setIgnoreMouseEvents(true, { forward: true });
-  win.setBounds({ ...win.getBounds(), width: OW, height: OH }); if (pin) win.setPosition(...pin.pos);
-  send('app', false); send('pin', pinInfo()); push({ teleport: 1 });
+  const at = pin ? pin.pos : lastPos || st.home?.pos;   // remembered spot: where the small window belongs next to him
+  win.setBounds(at ? { x: at[0], y: at[1], width: OW, height: OH } : { ...win.getBounds(), width: OW, height: OH });
+  // docking back: the chat opens in the same step, so he never 'leaves' (the page plays one teleport where he lands);
+  // closing: he goes home and the wallpaper teleports him in
+  send('app', false); send('pin', pinInfo()); if (pin || lastBox) send('wp-box', { box: pin ? pin.box : lastBox });   // his spot with the switch, not after it
+  if (reopen) send('dockin'); else push({ teleport: 1 });   // dockin: the page teleports him in, then opens the chat
   setTimeout(() => {
-    if (reopen) { win.show(); win.focus(); send('open'); } else win.showInactive();   // the overlay stays up (click-through) so clicks on him still work
+    if (reopen) { win.show(); win.focus(); } else win.showInactive();   // the overlay stays up (click-through) so clicks on him still work
     if (lastBox) send('wp-box', { box: pin ? pin.box : lastBox });
-  }, 250);
+  }, 100);   // a few frames for the page to lay out the small window before it shows
+}
+// app mode shows the real claude.ai (chats, projects, artifacts, uploads) under his stage; the ◐ title-bar button flips to his own chat
+let claudeView = null;
+const CLAUDE_TOP = 162, GRIP = 14;                        // index.html app mode: 34 title bar + 128 stage; leave the resize grip uncovered
+function fitClaude() { const [w, h] = win.getContentSize(); claudeView && claudeView.setBounds({ x: 1, y: CLAUDE_TOP, width: w - 2, height: h - CLAUDE_TOP - GRIP }); }
+const claudeCss = () => fs.readFileSync(path.join(__dirname, 'claude-theme.css'), 'utf8');   // read each load: edits show on reload
+ipcMain.on('claude-css', e => { e.returnValue = claudeCss(); });
+// on = app mode is showing: claude.ai under his stage if that setting is on, else his chat. The Spotify panel (sp.js) is page-drawn, so it hides the web view
+function showClaude(on) {
+  const want = on && !spOn && st.claudeWeb ? (makeClaude(), claudeView) : null;
+  if (claudeView && claudeView !== want) win.contentView.removeChildView(claudeView);
+  if (want) { win.contentView.addChildView(want); fitClaude(); }
+}
+const webShown = () => claudeView && win.contentView.children.includes(claudeView) ? claudeView : null;
+// the ☰ menu is drawn in the page, under the web view: swap the view for a still picture of it while the menu is open,
+// so it seems to stay put (taking the view away showed his chat underneath). closeMenu -> 'menuclosed' puts it back
+async function freezeClaude() {
+  const v = webShown(); if (!v) return;
+  const img = await v.webContents.capturePage().catch(() => null);
+  if (img && !img.isEmpty()) send('claude-shot', { url: img.toDataURL(), b: v.getBounds() });
+  showClaude(false);
+}
+// Spotify panel in the big window (sp.js, drawn in the page over the Web API; audio plays in the Spotify app via Connect). Not persisted.
+let spOn = false;
+function toggleSp(on = !spOn) {
+  spOn = on; send('spview', spOn);
+  if (on && !st.app) return setApp(true);             // from the bubble: pop out, then setApp shows the panel
+  showClaudeFx(st.app);
+}
+function makeClaude() {                                  // also run at boot when the setting is on, so it's loaded before you pop out
+  if (!claudeView) {
+    claudeView = new WebContentsView({ webPreferences: { partition: 'persist:claude', preload: path.join(__dirname, 'claude-preload.js') } });   // own cookie jar, so the sign-in sticks
+    claudeView.setBackgroundColor('#061029');            // navy, never a white flash
+    const wc = claudeView.webContents;
+    wc.setUserAgent(wc.getUserAgent().replace(/\s(Electron|neon-companion)\/\S+/g, ''));   // plain Chrome UA: some sign-in pages refuse Electron
+    wc.setWindowOpenHandler(({ url }) => /^https:\/\/([\w-]+\.)?(claude\.ai|anthropic\.com|google\.com)\//.test(url) ? { action: 'allow' } : (shell.openExternal(url), { action: 'deny' }));
+    wc.on('dom-ready', () => wc.insertCSS(claudeCss(), { cssOrigin: 'user' }).catch(() => {}));   // backup in case the preload's copy didn't take
+    wc.loadURL('https://claude.ai');
+  }
+}
+// ☰ BIG WINDOW setting (off by default = his Claude Code chat); saved, and applied at once if the window is open
+let lastShot = null;
+async function showClaudeFx(on) {
+  const cur = webShown(), want = on && !spOn && st.claudeWeb;
+  if (cur && !want) { const img = await cur.webContents.capturePage().catch(() => null);
+    if (img && !img.isEmpty()) { lastShot = { url: img.toDataURL(), b: cur.getBounds() }; send('claude-shot', { ...lastShot, fx: 'out' }); } return showClaude(on); }
+  if (!cur && want && lastShot) { makeClaude(); send('claude-shot', { ...lastShot, fx: 'in' }); await new Promise(r => setTimeout(r, 160)); showClaude(on); return setTimeout(() => send('claude-shot', null), 120); }
+  showClaude(on);
+}
+function setBigWin(web) { st.claudeWeb = web; save(); send('settings', st); if (web) makeClaude(); showClaudeFx(st.app); }
+// chat box resized: the overlay grows upward so his feet stay put. Never screen-sized (WE pauses the wallpaper for "fullscreen" windows)
+function setOH(h) {
+  h = Math.round(Math.min(screen.getPrimaryDisplay().workArea.height * .85, h)); const d = h - OH; if (!d) return; OH = h;
+  if (st.app) return;
+  const [x, y] = win.getPosition(), ny = Math.max(screen.getPrimaryDisplay().workArea.y, y - d), m = y - ny, sh = b => b && [b[0], b[1] + m, b[2], b[3] + m];
+  win.setBounds({ x, y: ny, width: OW, height: OH });
+  if (pin) { pin.box = sh(pin.box); pin.pos = [x, ny]; } lastBox = sh(lastBox);
+  send('wp-box', { box: pin ? pin.box : lastBox });   // follow() re-clamps on the wallpaper's next box post
+}
+// the small window's spot for his wallpaper box (screen-wide page coords), and his box inside that window
+function homeFor(box, W) {
+  const b = screen.getPrimaryDisplay().bounds, k = b.width / (W || b.width), bx = box.map(v => v * k);
+  const x = Math.round(Math.max(b.x, Math.min(b.x + b.width - OW, b.x + (bx[0] + bx[2]) / 2 - OW / 2)));
+  const y = Math.round(Math.max(b.y, Math.min(b.y + b.height - OH, b.y + bx[3] + 30 - OH)));   // 30 px under his feet so his shadow isn't clipped
+  return { x, y, box: [bx[0] + b.x - x, bx[1] + b.y - y, bx[2] + b.x - x, bx[3] + b.y - y] };
 }
 function follow(d) {
   const b0 = screen.getPrimaryDisplay().bounds, now = Date.now();
@@ -648,15 +997,13 @@ function follow(d) {
   if (!wallId || now - wallSeen > 5000) wallId = d.id;
   if (d.id !== wallId) return;
   wallSeen = now;
+  const home = d.box && homeFor(d.box, d.W);
+  if (home && !pin) { lastPos = [home.x, home.y]; lastBox = home.box; }   // remember his home window spot always, big window or not
   if (st.app) return send('wp-pose', { pose: d.pose, flip: d.flip });   // app mode: the window is yours to move, he lives inside it
   if (pin) return send('wp-box', { box: pin.box, pose: d.pose, flip: d.flip });   // dragged / locked: stay put, keep his live pose
-  if (!d.box) return send('wp-box', { box: null });
-  const b = screen.getPrimaryDisplay().bounds, k = b.width / (d.W || b.width), bx = d.box.map(v => v * k);
-  const x = Math.round(Math.max(b.x, Math.min(b.x + b.width - OW, b.x + (bx[0] + bx[2]) / 2 - OW / 2)));
-  const y = Math.round(Math.max(b.y, Math.min(b.y + b.height - OH, b.y + bx[3] + 30 - OH)));   // 30 px under his feet so his shadow isn't clipped
-  const [cx, cy] = win.getPosition();
-  if (cx !== x || cy !== y) win.setPosition(x, y);
-  lastBox = [bx[0] + b.x - x, bx[1] + b.y - y, bx[2] + b.x - x, bx[3] + b.y - y];
+  if (!home) return send('wp-box', { box: null });
+  const { x, y } = home, [cx, cy] = win.getPosition();
+  if (cx !== x || cy !== y) { win.setPosition(x, y); st.home = { pos: [x, y], box: lastBox }; save(); }   // where he was: next boot starts there
   send('wp-box', { box: lastBox, pose: d.pose, flip: d.flip });
 }
 const clients = new Set(); let comp = { mood: 'idle', mouth: false };
@@ -695,6 +1042,10 @@ function startBridge() {
       return capture().then(img => res.end((img.getSize().width > 1600 ? img.resize({ width: 1600 }) : img).toJPEG(80).toString('base64')))
         .catch(() => res.end(''));
     }
+    if (req.url === '/claude-shot' && req.method === 'POST') {    // dev: a picture of just the claude.ai panel (my screenshot hides the whole window). Local, Node-only
+      req.resume(); const v = webShown() || claudeView; if (!v) return res.end('');   // the panel on show (Spotify or claude.ai)
+      return v.webContents.capturePage().then(img => res.end(img.isEmpty() ? '' : img.toPNG().toString('base64'))).catch(() => res.end(''));
+    }
     if (req.url === '/beat' && req.method === 'POST') { req.resume(); res.end(); if (st.app) send('beat'); return; }   // music beat from the wallpaper   // music beat from the wallpaper
     if (req.url === '/box' && req.method === 'POST') {
       let body = ''; req.on('data', d => { if (body.length < 4096) body += d; });
@@ -705,15 +1056,28 @@ function startBridge() {
   setInterval(push, 1000);                               // heartbeat: the wallpaper treats 4 s of silence as "companion gone"
 }
 
+// app-launch cameo lines (fg.ps1 keys): [cyberpunk, neutral]
+const CAMEO = {
+  cyberpunk: ['Good luck in Night City, samurai.', 'Good luck in Night City.'],
+  dmc5: ['Jackpot. Go get that SSS, samurai.', 'Go get that SSS rank.'],
+  discord: ['Jackin\' into the group chat, yeah?', 'Catching up with the group chat?'],
+  steam: ['Steam\'s up. Pick your gig, merc.', 'Steam\'s open. What are we playing?'],
+  fl: ['FL\'s booted. Cook somethin\' preem.', 'FL Studio\'s up. Go cook something good.'],
+};
+const cameoSeen = new Set();   // apps he has already greeted since the companion started (relaunching an app stays quiet)
 // desktop in front? Only then are clicks on the wallpaper character caught (otherwise an app window covers him)
 function watchForeground() {
-  fgProc = spawn('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'fg.ps1')], { windowsHide: true });
+  // stderr ignored: left unread, its pipe filled up and blocked the poller (push-to-talk, desktop mode, cameos all froze)
+  fgProc = spawn('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'fg.ps1')], { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
+  const me = fgProc; me.on('exit', () => { if (fgProc === me && !quitting) setTimeout(watchForeground, 2000); });   // died: start it again
   let buf = '';
   fgProc.stdout.on('data', d => {
     buf += d; const lines = buf.split(/\r?\n/); buf = lines.pop();
     for (const l of lines) {
       const [tag, pid, cls] = l.trim().split(' ');
       if (tag === 'KEY') { send('ptt', pid === '1'); continue; }   // push-to-talk: hold Right Alt (AltGr) anywhere
+      // a known app/game just came up: he pops up over it, waves, says his line. Never focus: the app keeps the keyboard
+      if (tag === 'GAME') { const l = CAMEO[pid]; if (l && !st.app && !cameoSeen.has(pid)) { cameoSeen.add(pid); win.showInactive(); send('cameo', l[st.style === 'cyberpunk' ? 0 : 1]); } continue; }   // only the app's first launch this session
       if (!cls || +pid === process.pid || /^Shell_(Secondary)?TrayWnd$/.test(cls)) continue;   // our own window / taskbar: keep the mode
       const desk = /^(Progman|WorkerW)$/.test(cls);
       send('mode', desk ? 'desk' : 'app');
@@ -737,38 +1101,105 @@ async function spToken() {
   return t.access_token;
 }
 const spApi = async (method, p) => fetch('https://api.spotify.com/v1' + p, { method, headers: { Authorization: 'Bearer ' + await spToken() } });
+let lastNp = null;
 async function nowPlaying() {
   try {
-    const r = await spApi('GET', '/me/player/currently-playing');
+    const r = await spApi('GET', '/me/player');   // not /currently-playing: this one also has shuffle_state
     const d = r.status === 200 ? await r.json() : null, it = d && d.item;
-    send('np', it ? { title: it.name, artist: (it.artists || []).map(a => a.name).join(', '), art: it.album?.images?.at(-1)?.url,
-      playing: d.is_playing, pos: d.progress_ms, dur: it.duration_ms } : null);
+    lastNp = it ? { title: it.name, artist: (it.artists || []).map(a => a.name).join(', '), art: it.album?.images?.at(-1)?.url,
+      playing: d.is_playing, pos: d.progress_ms, dur: it.duration_ms, shuffle: !!d.shuffle_state, repeat: d.repeat_state, uri: it.uri, vol: d.device?.volume_percent } : null;
+    send('np', lastNp);
   } catch { send('np', null); }
 }
+// sp.js -> Web API (api.spotify.com/v1 paths only). Play with no active device: wake the Spotify app and hand playback to it
+async function spCall({ m = 'GET', p, body } = {}) {
+  if (!/^\/[\w\/?=&%.,:+'()!*~-]*$/.test(String(p))) return { status: 400 };   // what encodeURIComponent leaves as-is (Don't, (Remix), !)
+  const go = async q => { const r = await fetch('https://api.spotify.com/v1' + q, { method: m, headers: { Authorization: 'Bearer ' + await spToken(), 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) });
+    const t = await r.text(); let j = null; try { j = JSON.parse(t); } catch {} return { status: r.status, json: j }; };
+  let r = await go(p);
+  if (r.status === 404 && m === 'PUT' && p.startsWith('/me/player/play')) {
+    let dev; for (let i = 0; i < 8 && !dev; i++) {
+      const d = await fetch('https://api.spotify.com/v1/me/player/devices', { headers: { Authorization: 'Bearer ' + await spToken() } }).then(x => x.json()).catch(() => null);
+      dev = d?.devices?.find(v => v.type === 'Computer') || d?.devices?.[0];
+      if (!dev) { if (!i) shell.openExternal('spotify:'); await new Promise(z => setTimeout(z, 1500)); }
+    }
+    if (dev) r = await go(p + (p.includes('?') ? '&' : '?') + 'device_id=' + dev.id);
+  }
+  if (m !== 'GET') setTimeout(nowPlaying, 500);
+  return r;
+}
+// command words (any provider/model, no AI): SKIP NEXT BACK PREV REPLAY PAUSE PLAY RESUME, PLAY/QUEUE <song>, VOL <0-100>.
+// Success also sends 'npfx' so the page flashes the matching strip button / shows the queued song flying into the strip
+// A song name goes through Spotify's own search (closest match = its top result), then the real API call
+// ---- . system commands: straight answers from this PC, no AI (the model used to run these same one-liners)
+const SYS_CMDS = ['DISK', 'RAM', 'CPU', 'BATTERY', 'IP', 'UPTIME', 'LOCK', 'OPEN'];
+const psOut = cmd => new Promise(r => execFile('powershell', ['-NoProfile', '-Command', cmd], { windowsHide: true, timeout: 15e3 }, (e, o) => r(String(o || '').trim())));
+async function sysCmd({ c, arg }) {
+  const L = (cp, n) => st.style === 'cyberpunk' ? cp : n, gb = b => (b / 2 ** 30).toFixed(1) + ' GB';
+  try {
+    if (c === 'DISK') { const s = await fs.promises.statfs('C:\\'); const t = `C: ${gb(s.bavail * s.bsize)} free of ${gb(s.blocks * s.bsize)}`; return '💾 ' + L(t + (s.bavail / s.blocks > .2 ? '. Plenty of room for loot.' : '. Getting tight, choom.'), t + '.'); }
+    if (c === 'RAM') { const t = `RAM: ${gb(os.freemem())} free of ${gb(os.totalmem())}`; return '🧠 ' + t + '.'; }
+    if (c === 'CPU') { const p = await psOut('(Get-CimInstance Win32_Processor | Measure-Object LoadPercentage -Average).Average'); return `⚙ CPU at ${p || '?'}% · ${os.cpus()[0]?.model.trim()}`; }
+    if (c === 'BATTERY') { const b = await psOut('$b = Get-CimInstance Win32_Battery | Select-Object -First 1; if ($b) { "$($b.EstimatedChargeRemaining)|$($b.BatteryStatus)" }');
+      if (!b) return L('No battery. This rig runs on the wall, choom.', 'No battery found (desktop PC).'); const [n, s] = b.split('|'); return `🔋 ${n}%${s === '2' ? ' · plugged in' : ''}`; }
+    if (c === 'IP') { const ips = Object.entries(os.networkInterfaces()).flatMap(([n, a]) => a.filter(x => x.family === 'IPv4' && !x.internal).map(x => n + ': ' + x.address)); return '🌐 ' + (ips.join(' · ') || 'no network'); }
+    if (c === 'UPTIME') { const m = Math.round(os.uptime() / 60); return `⏱ Up ${Math.floor(m / 1440) ? Math.floor(m / 1440) + 'd ' : ''}${Math.floor(m / 60) % 24}h ${m % 60}m`; }
+    if (c === 'LOCK') { execFile('rundll32.exe', ['user32.dll,LockWorkStation']); return '🔒 ' + L('Locking the deck.', 'Locked.'); }
+    if (c === 'OPEN') {
+      if (!arg) return L('Open what, choom? Try .open notepad', 'Open what? Try .open notepad or .open spotify');
+      if (/^https?:\/\//i.test(arg)) { shell.openExternal(arg); return '↗ ' + arg; }
+      const q = arg.replace(/['‘’‚‛]/g, "''");   // the user's own words, quoted for PowerShell (it treats curly quotes as quotes too)
+      const hit = await psOut(`$a = Get-StartApps | Where-Object Name -like '*${q}*' | Select-Object -First 1; if ($a) { Start-Process ("shell:AppsFolder\\" + $a.AppID); $a.Name } else { try { Start-Process '${q}' -ErrorAction Stop; '${q}' } catch { } }`);
+      return hit ? '↗ ' + L('Booting ' + hit + '.', 'Opening ' + hit + '.') : L(`Can't find "${arg}" on this rig.`, `Couldn't find an app called "${arg}".`);
+    }
+  } catch (e) { return 'Error: ' + e.message; }
+}
+async function musicCmd({ c, arg }) {
+  const L = (cp, n) => st.style === 'cyberpunk' ? cp : n;
+  const why = r => r.status === 404 ? L('No Spotify runnin\'. Boot the app, choom.', 'Spotify isn\'t open on any device.')
+    : r.status === 401 || r.status === 403 ? L('Spotify bounced the login.', 'Spotify refused the login (needs re-linking).')
+    : r.status === 429 ? L('Spotify says chill a sec.', 'Spotify is rate-limiting, try again in a moment.') : 'Spotify error ' + (r.status || r.error);
+  let fx = null;   // set by each command; sent only if Spotify accepted it
+  const say = (r, cp, n) => r.status < 300 ? (fx && send('npfx', fx), L(cp, n)) : why(r);
+  const card = t => ({ title: t.name, artist: (t.artists || []).map(a => a.name).join(', '), art: (t.album?.images || []).slice(-2)[0]?.url || '' });
+  const find = async q => (await spCall({ p: '/search?type=track&limit=1&q=' + encodeURIComponent(q.replace(/\s+by\s+/i, ' ')) })).json?.tracks?.items?.[0];   // "song by artist" searches better as "song artist"
+  const label = t => t.name + ' · ' + (t.artists || []).map(a => a.name).join(', ');
+  try {
+    if (c === 'SKIP' || c === 'NEXT') return fx = { a: 'next' }, say(await spCall({ m: 'POST', p: '/me/player/next' }), '⏭ Skipped.', '⏭ Skipped.');
+    if (c === 'BACK' || c === 'PREV') return fx = { a: 'prev' }, say(await spCall({ m: 'POST', p: '/me/player/previous' }), '⏮ Rewound the deck.', '⏮ Previous track.');
+    if (c === 'REPLAY') return fx = { a: 'prev' }, say(await spCall({ m: 'PUT', p: '/me/player/seek?position_ms=0' }), '↺ Runnin\' it back.', '↺ Replaying from the start.');
+    if (c === 'PAUSE') return fx = { a: 'toggle' }, say(await spCall({ m: 'PUT', p: '/me/player/pause' }), '⏸ Paused.', '⏸ Paused.');
+    if (c === 'VOL' || c === 'VOLUME') { const v = Math.max(0, Math.min(100, Math.round(+arg)));
+      if (!arg || isNaN(v)) return L('VOL needs a number, like VOL 40.', 'Usage: VOL 0-100');
+      return say(await spCall({ m: 'PUT', p: '/me/player/volume?volume_percent=' + v }), '🔊 Volume ' + v + '.', '🔊 Volume ' + v + '%.'); }
+    if ((c === 'PLAY' || c === 'RESUME') && !arg) return fx = { a: 'toggle' }, say(await spCall({ m: 'PUT', p: '/me/player/play' }), '▶ Playin\'.', '▶ Playing.');
+    if (c === 'PLAY' || c === 'QUEUE') {
+      if (!arg) return L('QUEUE what? Try QUEUE "song name".', 'Usage: QUEUE "song name"');
+      const t = await find(arg); fx = { a: c === 'PLAY' ? 'toggle' : 'queue', t: card(t || {}) }; if (!t) return L('Couldn\'t find "' + arg + '" on Spotify.', 'No Spotify match for "' + arg + '".');
+      return c === 'PLAY' ? say(await spCall({ m: 'PUT', p: '/me/player/play', body: { uris: [t.uri] } }), '▶ ' + label(t), '▶ Playing ' + label(t))
+        : say(await spCall({ m: 'POST', p: '/me/player/queue?uri=' + encodeURIComponent(t.uri) }), '＋ Queued ' + label(t), '＋ Queued: ' + label(t));
+    }
+  } catch (e) { return why({ status: 0, error: e.message }); }
+  return '';
+}
 async function spControl(a) {
-  const ep = { prev: ['POST', '/me/player/previous'], next: ['POST', '/me/player/next'], play: ['PUT', '/me/player/play'], pause: ['PUT', '/me/player/pause'] }[a];
+  const ep = { prev: ['POST', '/me/player/previous'], next: ['POST', '/me/player/next'], play: ['PUT', '/me/player/play'], pause: ['PUT', '/me/player/pause'],
+    shuffle: ['PUT', '/me/player/shuffle?state=' + !lastNp?.shuffle] }[a];
   if (!ep) return;
+  if (a === 'play') return spCall({ m: 'PUT', p: '/me/player/play' }).catch(() => {});   // no device -> spCall opens the Spotify app and resumes there
   try { await spApi(...ep); } catch {}
   setTimeout(nowPlaying, 400);
+  if (a === 'shuffle') setTimeout(nowPlaying, 1500);   // Spotify reports a shuffle flip late (0.4 s still shows the old state); the panel's queue refresh keys off this
 }
 
 // 5-hour usage window, as Claude Code reports it with every reply (rate_limit_event) -> gauge at the top of the bubble
+const readUsage = ev => { const W = ev.type === 'rate_limit_event' && ev.rate_limit_info?.unifiedWindows, h = W?.five_hour, d = W?.seven_day;
+  return h && typeof h.utilization === 'number' ? { u: h.utilization, reset: h.resetsAt, wu: d?.utilization, wreset: d?.resetsAt, at: Date.now() } : null; };   // 5-hour + weekly
 function usage(ev) {
-  const w = ev.type === 'rate_limit_event' && ev.rate_limit_info?.unifiedWindows?.five_hour;
-  if (w && typeof w.utilization === 'number') { st.usage = { u: w.utilization, reset: w.resetsAt }; save(); send('settings', st); }   // no prewarm: the gauge isn't a setting change
+  const g = readUsage(ev);
+  if (g) { st.usage = g; save(); send('settings', st); }   // no prewarm: the gauge isn't a setting change
 }
-// ---- quips for the wallpaper, written by Haiku in a throwaway session (no tools, no MCPs, not saved, not in the chat) ----
-function haiku(prompt) {
-  return new Promise(res => {
-    const p = spawn('claude', ['-p', '--model', 'haiku', '--no-session-persistence', '--tools', '', '--strict-mcp-config',
-      '--mcp-config', '{"mcpServers":{}}', '--output-format', 'stream-json', '--verbose'], { cwd: os.tmpdir(), windowsHide: true });
-    let out = ''; p.stdout.on('data', d => out += d); p.on('error', () => res(''));
-    p.on('close', () => { let r = '';                     // stream-json so the usage gauge also updates from these calls
-      for (const l of out.split('\n')) { try { const ev = JSON.parse(l); usage(ev); if (ev.type === 'result') r = ev.result || ''; } catch {} }
-      res(r.trim()); });
-    p.stdin.end(prompt);
-  });
-}
+// ---- quips for the wallpaper: written by the small local model (localWrite)
 const nowText = () => { const d = new Date();
   return d.toLocaleString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) +
     (d.getDay() % 6 === 0 ? ' (weekend)' : ' (weekday)'); };
@@ -808,7 +1239,7 @@ const MUSIC = JSON.parse(fs.readFileSync(path.join(__dirname, 'music-lines.json'
 const GENRE_FILE = path.join(__dirname, 'music-genres.json');
 let GENRES = {}; try { GENRES = JSON.parse(fs.readFileSync(GENRE_FILE, 'utf8')); } catch {}
 const pickOne = a => a[Math.random() * a.length | 0];
-async function classify(artist) {                         // a new artist: Haiku sorts it into a genre once, saved for next time
+async function classify(artist) {                         // a new artist: the local model sorts it into a genre once, saved for next time
   const keys = Object.keys(MUSIC.genre);
   const g = (await write(`Which ONE of these genre keys fits the music artist "${artist}"? Keys: ${keys.join(', ')}. Answer with the key only.`)).trim().toLowerCase();
   if (keys.includes(g)) { GENRES[artist] = g; fs.writeFile(GENRE_FILE, JSON.stringify(GENRES), () => {}); }
@@ -820,7 +1251,7 @@ async function songQuip(s) {                               // at most one commen
   const artist = (s.artist || '').split(/,|&| feat\.?| x /i)[0].trim(), g = GENRES[artist];
   if (artist && !g) classify(artist);
   let line;
-  if (Math.random() < .15) {                               // now and then a fresh one from Haiku, so it never gets stale
+  if (Math.random() < .15) {                               // now and then a fresh one from the local model, so it never gets stale
     line = (await write(`One short, dry, slightly funny line, never corny (max 55 characters) xxtremegoku, a cyberpunk pixel-art desktop companion, says about the song that just started: "${s.title}"${artist ? ' by ' + artist : ''}${g ? ' (genre: ' + g + ')' : ''}.
 Mention something specific and true about the song or artist only if you are sure; otherwise keep it vague. Lowercase, no emojis, no quotation marks. ${styleHint()} Output only the line.`)).split('\n')[0].replace(/^["']|["']$/g, '');
   } else {
@@ -839,6 +1270,87 @@ function startVoice() {
   voiceProc.stderr.on('data', d => console.log('[voice]', String(d).trim()));
   voiceProc.on('close', c => { console.log('[voice] exited', c); voiceProc = null; });
 }
-app.on('will-quit', () => { globalShortcut.unregisterAll(); cancel();
+// ---- helpers for the terminal-style chat box (cli.js): / menu, @ files, ! shell, pasted images, rewind ----
+const HOME = os.homedir();
+async function walk(root, maxDepth, keep, skip, cap = 30000) {   // -> paths under root (forward slashes), breadth-first
+  const out = [], q = [[root, 0]];
+  while (q.length && out.length < cap) {
+    const [d, n] = q.shift(); let ents; try { ents = await fs.promises.readdir(d, { withFileTypes: true }); } catch { continue; }
+    for (const e of ents) { const p = path.join(d, e.name);
+      if (e.isDirectory()) { if (n < maxDepth && !skip(e.name)) q.push([p, n + 1]); } else if (keep(e.name, p)) out.push(p.replace(/\\/g, '/')); }
+  }
+  return out;
+}
+const SKIP = n => n.startsWith('.') || /^(node_modules|AppData|__pycache__|venv|site-packages|dist|build|out|cache|Cache|Program Files.*)$/.test(n);
+let skillCache = null, fileCache = null;
+async function listSkills() {                              // the user's skills + custom commands (plugins' too), for the / menu
+  if (skillCache) return skillCache;
+  const C = path.join(HOME, '.claude'), out = [];
+  const fm = f => { try { const t = fs.readFileSync(f, 'utf8').slice(0, 2000); const g = k => (t.match(new RegExp('^' + k + ':\\s*(.+)$', 'm')) || [])[1]?.replace(/^["']|["']$/g, '') || '';
+    let desc = g('description'); if (/^[>|][-+]?$/.test(desc)) desc = ((t.split(/^description:.*$/m)[1] || '').replace(/^\r?\n/, '').match(/^((?:[ \t]+\S.*\n?)+)/) || ['', ''])[1].replace(/\s+/g, ' ').trim();   // YAML > / | block
+    return { name: g('name'), desc }; } catch { return {}; } };
+  for (const f of await walk(path.join(C, 'skills'), 2, n => n === 'SKILL.md', () => false)) { const m = fm(f); out.push({ name: m.name || path.basename(path.dirname(f)), desc: m.desc }); }
+  for (const f of await walk(path.join(C, 'commands'), 3, n => n.endsWith('.md'), () => false)) out.push({ name: path.basename(f, '.md'), desc: fm(f).desc });
+  let inst = {}, on = {};                                  // installed + enabled plugins only (not the whole marketplace catalogue)
+  try { const j = JSON.parse(fs.readFileSync(path.join(C, 'plugins', 'installed_plugins.json'), 'utf8')); inst = j.plugins || j; } catch {}
+  try { on = JSON.parse(fs.readFileSync(path.join(C, 'settings.json'), 'utf8')).enabledPlugins || {}; } catch {}
+  for (const [key, v] of Object.entries(inst)) {
+    if (on[key] === false) continue; const plug = key.split('@')[0], dir = [].concat(v)[0]?.installPath; if (!dir) continue;
+    for (const f of await walk(path.join(dir, 'skills'), 2, n => n === 'SKILL.md', () => false)) { const m = fm(f); out.push({ name: plug + ':' + (m.name || path.basename(path.dirname(f))), desc: m.desc }); }
+    for (const f of await walk(path.join(dir, 'commands'), 2, n => n.endsWith('.md'), () => false)) out.push({ name: plug + ':' + path.basename(f, '.md'), desc: fm(f).desc });
+  }
+  const seen = new Set(); skillCache = out.filter(s => s.name && !seen.has(s.name) && seen.add(s.name)).map(s => ({ ...s, desc: s.desc.slice(0, 90) }));
+  setTimeout(() => skillCache = null, 5 * 60e3); return skillCache;
+}
+async function listFiles() {                               // home folder, 4 levels, no dot/vendor folders: the @ picker filters this
+  if (!fileCache) { fileCache = walk(HOME, 4, () => true, SKIP).then(a => a.map(p => p.slice(HOME.length + 1))); setTimeout(() => fileCache = null, 2 * 60e3); }
+  return fileCache;
+}
+ipcMain.handle('call', async (e, name, a) => {
+  if (name === 'paste-back') return pasteBack(a);
+  if (name === 'pick-files') return (await dialog.showOpenDialog(win, { properties: ['openFile', 'multiSelections'] })).filePaths;
+  if (name === 'skills') return listSkills();
+  if (name === 'cmd') return (SYS_CMDS.includes(a?.c) ? sysCmd : musicCmd)(a || {});
+  if (name === 'sp') return spCall(a).catch(e => ({ status: 0, error: String(e.message) }));
+  if (name === 'files') return listFiles();
+  if (name === 'bash') return new Promise(res => execFile('powershell', ['-NoProfile', '-Command', String(a)], { cwd: HOME, windowsHide: true, timeout: 120e3, maxBuffer: 1 << 23 },
+    (err, out = '', er = '') => res({ out: String(out + er).trim().slice(-20000), code: err ? err.code ?? 1 : 0 })));   // ! bash mode (the user's own command, like the terminal)
+  if (name === 'image') { const f = path.join(app.getPath('temp'), `neon-paste-${Date.now()}.png`);   // pasted/dropped image -> file he can Read
+    fs.writeFileSync(f, Buffer.from(String(a).split(',')[1] || '', 'base64')); return f; }
+  if (name === 'suggest') {                                // autocomplete: guess the user's next message from the last exchange (any provider)
+    const fun = Math.random() < .12;                        // now and then a playful one is welcome (user, 2026-12-13)
+    const earlier = (Array.isArray(a.earlier) ? a.earlier : []).map(m => '- ' + String(m).slice(0, 200)).join('\n');
+    const out = await write(`You write the grey autocomplete text in an AI assistant's chat box: a guess at the user's next message. Most of the time the right answer is NONE.
+Suggest something ONLY when this chat is a workflow with a predictable next step: build -> test -> fix -> commit, render -> review -> re-render, draft -> shorten -> send, a fix -> run it, a plan with steps left -> the next step, a choice the assistant just offered -> accepting it.
+For normal conversation, questions, banter, advice or a finished one-off answer, reply NONE. No generic follow-ups ("tell me more", "thanks", "explain that").
+Judge only this chat; earlier chats had other purposes.
+${earlier ? `The user's earlier messages in this chat (oldest first):\n${earlier}\n` : ''}Their last message: "${String(a.q || '').slice(0, 800)}"
+The assistant's reply: "${String(a.a || '').slice(0, 1500)}"
+Reply with ONLY that message as the user would type it (under 12 words, no quotes, no explanation), or NONE.`).catch(() => '');
+    const clean = o => { const g = String(o || '').trim().split('\n')[0].replace(/^["'>\-\s]+|["'\s]+$/g, '').trim(); return /^none\b/i.test(g) || g.length < 3 || g.length > 120 ? '' : g; };
+    const g = clean(out); if (g || !fun) return g;
+    // separate ask: one prompt doing both confused the small local model (it dropped the workflow steps)
+    return clean(await write(`A user is chatting with their AI assistant. Their last message: "${String(a.q || '').slice(0, 400)}"
+The reply: "${String(a.a || '').slice(0, 600)}"
+Write one short, playful message the user might send next: a fun twist on this exact topic, never random. Under 10 words. Reply with ONLY the message.`).catch(() => ''));
+  }
+  if (name === 'usage' && st.usage?.at && Date.now() - st.usage.at < 5 * 60e3) return st.usage;   // every reply refreshes it: a fresh reading needs no ping
+  if (name === 'usage') return new Promise(res => {      // the 5H button: one tiny Haiku turn; its reply carries the current 5-hour + weekly usage
+    const p = spawn('claude', ['-p', '--model', 'haiku', '--no-session-persistence', '--tools', '', '--system-prompt', 'Reply with ok.', '--strict-mcp-config', '--mcp-config', '{"mcpServers":{}}',
+      '--output-format', 'stream-json', '--verbose', '--max-turns', '1'], { cwd: os.tmpdir(), windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });   // stderr unread would block it
+    let buf = '', got = null;
+    p.stdout.on('data', d => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { const l = buf.slice(0, i); buf = buf.slice(i + 1);
+      try { const g = readUsage(JSON.parse(l)); if (g) { got = g; st.usage = g; save(); } } catch {} } });
+    p.on('close', () => res(got)); p.on('error', () => res(null));
+    setTimeout(() => { try { p.kill(); } catch {} }, 60e3);
+    p.stdin.end('Reply with just: ok');
+  });
+  if (name === 'open') { if (/^(https?:\/\/|spotify:[a-z:A-Z0-9]*$)/.test(a)) shell.openExternal(a); return true; }   // a link in a reply: the user's browser
+  if (name === 'fork') { forks.set(a.tab, a.at && a.sid ? { sid: a.sid, at: a.at } : null); return true; }
+});
+let quitting = false;
+app.on('will-quit', () => { quitting = true; globalShortcut.unregisterAll(); cancel(); hook?.kill();
   if (fgProc) fgProc.kill();
-  if (voiceProc) execFile('taskkill', ['/pid', String(voiceProc.pid), '/T', '/F'], { windowsHide: true }, () => {}); });
+  stopWarm();
+  // sync: on Restart the new copy must find port 8765 free
+  if (voiceProc) try { require('child_process').execFileSync('taskkill', ['/pid', String(voiceProc.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }); } catch {} });

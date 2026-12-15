@@ -1,4 +1,4 @@
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 contextBridge.exposeInMainWorld('cc', {
   ask: (p, tab) => ipcRenderer.send('ask', p, tab),
   cancel: tab => ipcRenderer.send('cancel', tab),
@@ -7,7 +7,7 @@ contextBridge.exposeInMainWorld('cc', {
   np: () => ipcRenderer.send('np'),
   tab: (act, id) => ipcRenderer.send('tab', { act, id }),
   npAct: a => ipcRenderer.send('np-act', a),
-  act: (act, v) => ipcRenderer.send('menu-act', { act, v }),
+  act: (act, v, p) => ipcRenderer.send('menu-act', { act, v, p }),   // p: the provider the ☰ menu is showing
   state: st => ipcRenderer.send('state', st),
   teleport: () => ipcRenderer.send('teleport'),
   drag: on => ipcRenderer.send('drag', on),
@@ -17,6 +17,11 @@ contextBridge.exposeInMainWorld('cc', {
   unpin: () => ipcRenderer.send('unpin'),
   warm: () => ipcRenderer.send('warm'),
   icon: url => ipcRenderer.send('icon', url),
+  pick: (id, t) => ipcRenderer.send('quick-pick', id, t),   // the Alt + cursor menu (quick.html)
+  size: h => ipcRenderer.send('quick-size', h),
+  snipped: r => ipcRenderer.send('snip-done', r),            // snip.html: the dragged box, or null
+  pathOf: f => webUtils.getPathForFile(f),                // a dropped / pasted file's real path
+  call: (name, arg) => ipcRenderer.invoke('call', name, arg),   // skills / files / bash / image / fork
   answer: (id, how) => ipcRenderer.send('approve-answer', { id, how }),
   on: (ch, fn) => ipcRenderer.on(ch, (_, d, tab) => fn(d, tab)),   // tab: the chat tab a reply's events belong to
 });

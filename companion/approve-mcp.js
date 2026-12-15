@@ -32,7 +32,18 @@ async function webSearch(q) {
     out.push(`${out.length + 1}. ${unhtml(a[2])}\n   ${realUrl(a[1])}\n   ${p ? unhtml(p[1]).slice(0, 260) : ''}`);
     if (out.length >= 6) break;
   }
-  return out.length ? out.join('\n') + '\n\nUse WebFetch on a result to read it.' : 'No results.';
+  return out.length ? out.join('\n') + '\n\nUse mcp__companion__fetch_page on a result URL to read it.' : 'No results.';
+}
+// fetch_page: local models' page reader. WebFetch needs a second model pass over the page (slow on a 9B) and Claude Code's
+// domain check refuses sites like bbc.com when it can't reach Anthropic; this returns the page's own text, trimmed.
+async function fetchPage(url) {
+  if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
+  const r = await fetch(url, { headers: UA, redirect: 'follow', signal: AbortSignal.timeout(15000) });
+  const t = await r.text();
+  if (!r.ok) return { text: `HTTP ${r.status} from ${url}. Try another result.`, err: true };
+  const title = (t.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1];
+  const body = /<html|<body|<div/i.test(t) ? unhtml(t.replace(/<(script|style|noscript|svg|nav|footer|header)\b[\s\S]*?<\/\1>/gi, ' ')) : t;
+  return { text: (title ? unhtml(title) + '\n' : '') + url + '\n\n' + body.slice(0, 4000) + (body.length > 4000 ? '\n[...cut]' : '') };
 }
 
 require('readline').createInterface({ input: process.stdin }).on('line', line => {
@@ -47,7 +58,9 @@ require('readline').createInterface({ input: process.stdin }).on('line', line =>
     { name: 'screenshot', description: "Take a screenshot of the user's screen (your own bubble is hidden for it) and see it. Use for \"what's on my screen\" and similar questions.",
       inputSchema: { type: 'object', properties: {} } },
     ...(process.env.COMPANION_WEB ? [{ name: 'web_search', description: 'Search the web (Bing). Returns the top results: title, URL, snippet. Then use WebFetch on a URL to read the page. Use for news, weather, prices, facts you are unsure of, anything current.',
-      inputSchema: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] } }] : [])] });
+      inputSchema: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] } },
+      { name: 'fetch_page', description: 'Read a web page: returns its title and visible text (first 4000 characters). Use on a URL from web_search.',
+        inputSchema: { type: 'object', properties: { url: { type: 'string' } }, required: ['url'] } }] : [])].filter(t => !(process.env.COMPANION_WEB && t.name === 'set_model')) });   // local: set_model only knows Claude models
   if (m.method === 'tools/call' && m.params.name === 'screenshot') {
     return post('/screenshot', {}).then(b64 => reply(m.id, b64
       ? { content: [{ type: 'image', data: b64, mimeType: 'image/jpeg' }] }
@@ -56,6 +69,10 @@ require('readline').createInterface({ input: process.stdin }).on('line', line =>
   if (m.method === 'tools/call' && m.params.name === 'web_search') {
     return webSearch(String((m.params.arguments || {}).query || '')).then(t => reply(m.id, { content: [{ type: 'text', text: t }] }),
       e => reply(m.id, { content: [{ type: 'text', text: 'Search failed: ' + e.message }], isError: true }));
+  }
+  if (m.method === 'tools/call' && m.params.name === 'fetch_page') {
+    return fetchPage(String((m.params.arguments || {}).url || '')).then(r => reply(m.id, { content: [{ type: 'text', text: r.text }], ...(r.err ? { isError: true } : {}) }),
+      e => reply(m.id, { content: [{ type: 'text', text: 'Fetch failed: ' + e.message }], isError: true }));
   }
   if (m.method === 'tools/call' && m.params.name === 'set_model') {
     const model = (m.params.arguments || {}).model;

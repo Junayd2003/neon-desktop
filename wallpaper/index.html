@@ -39,6 +39,11 @@ function musicLike(a){let tot=0,side=0,bass=0;
  for(let i=0;i<64;i++){tot+=a[i]+a[i+64];side+=Math.abs(a[i]-a[i+64]);if(i<4)bass+=a[i]+a[i+64];}
  return tot>.05&&(side/tot>.06||bass/tot>.12);}
 let gate=0,env=.4,mediaPlaying=false;
+// loudness -> how tall the song's peaks are drawn, in decibels like a volume slider: steep through the quiet half
+// (DB dB of range below full), flattening toward PLAT (peaks ~.84 of the EQ height) so loud songs never fill it
+const PLAT=.7,DB=55,eqTarget=e=>{const x=Math.min(1,Math.max(0,(20*Math.log10(Math.max(e,1e-4))+DB)/DB));return PLAT*(1-(1-x)**2);};
+// per-bar soft ceiling: above .8 a spike only creeps toward the top, so the EQ never turns into a solid block
+const softTop=v=>v<.8?v:.8+.17*Math.tanh((v-.8)/.17);
 // a media player (Spotify, browser video...) reporting PLAYING means it's music for sure: keep the gate open.
 // The stereo/bass guess above only decides when nothing is playing, so centred, thin songs (Radiohead - Idioteque) aren't cut
 if(window.wallpaperRegisterMediaPlaybackListener)wallpaperRegisterMediaPlaybackListener(e=>{mediaPlaying=e.state===(window.wallpaperMediaIntegration?wallpaperMediaIntegration.PLAYBACK_PLAYING:1);});
@@ -47,7 +52,7 @@ if(window.wallpaperRegisterAudioListener)wallpaperRegisterAudioListener(a=>{
  // auto-gain: track the loudest bin (rise ~1s, fall ~10s) so every source fills the same height,
  // and the clip (.995) and bass-kick (.55) thresholds mean the same thing for Spotify, YouTube, games
  let pk=0;for(let i=0;i<64;i++)pk=Math.max(pk,(a[i]+a[i+64])*.5);
- env+=(pk-env)*(pk>env?.05:.003);const gain=Math.min(4,Math.max(.6,.75/Math.max(env,.05)));
+ env+=(pk-env)*(pk>env?.05:.006);const gain=Math.min(20,eqTarget(env)/Math.max(env,.003));   // env falls over ~5 s
  const m=[];for(let i=0;i<64;i++){const v=(a[i]+a[i+64])*.5*gain*gate;m.push(v,v);}audio=m;lastAudio=performance.now();});
 let t=0,glitchUntil=0,nextGlitch=performance.now()+4000;
 function frame(now){
@@ -92,11 +97,11 @@ function frame(now){
  const live=now-lastAudio<1500, N=64, bw=W*.6/N, x0=W*.2;
  for(let i=0;i<N;i++){
   // Lively sends 128 bins; average pairs. Browser preview: simulated bars
-  const v=live?Math.min(1,((audio[2*i]||0)+(audio[2*i+1]||0))*.6)
+  const v=live?softTop(((audio[2*i]||0)+(audio[2*i+1]||0))*.6)
    :Math.max(0,.35+.3*Math.sin(t*2.1+i*.35)*Math.sin(t*.7+i*.11)+.15*Math.sin(t*5+i)) * (1-i/N*.5);
   lvl[i]=Math.max(v,lvl[i]*.9); peak[i]=Math.max(lvl[i],peak[i]-.006);
   const h=lvl[i]*H*.22, bx=x0+i*bw;
-  if(v>=.995&&now>clipCool[i]){clipT[i]=now+150+Math.random()*150;clipCool[i]=now+700;}   // bar hit max: glitch just this bar
+  if(v>=.95&&now>clipCool[i]){clipT[i]=now+150+Math.random()*150;clipCool[i]=now+700;}   // bar hit max: glitch just this bar
   const clip=now<clipT[i];
   if(clip){x.fillStyle='rgba(255,46,77,.45)';x.fillRect(bx-2,hz-h,bw-2,h);x.fillStyle='rgba(58,107,255,.45)';x.fillRect(bx+2,hz-h,bw-2,h);}
   x.fillStyle=clip?(Math.random()<.5?'rgba(140,250,255,.9)':'rgba(0,240,255,.9)'):'rgba(0,240,255,.75)';x.fillRect(bx,hz-h,bw-2,h);   // clip: bar flickers brighter
