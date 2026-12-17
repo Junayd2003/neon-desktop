@@ -5,7 +5,9 @@
 // (approve-mcp.js is the --permission-prompt-tool). One conversation per tab via --resume; "stop" / Ctrl+Enter kill the running request.
 const { app, BrowserWindow, ipcMain, globalShortcut, screen, Menu, Tray, nativeImage, desktopCapturer, dialog, safeStorage, session: ses, WebContentsView, shell, clipboard } = require('electron');
 app.commandLine.appendSwitch('enable-smooth-scrolling');   // animated wheel scrolling everywhere, claude.ai panel included
-if (!app.requestSingleInstanceLock()) app.exit(0);       // already running: a second copy would fight over the ports
+if (!app.requestSingleInstanceLock()) app.exit(0);
+// a stray error in a callback must not pop Electron's "A JavaScript error occurred" dialog: log it and keep running
+for (const ev of ['uncaughtException', 'unhandledRejection']) process.on(ev, e => require('fs').appendFile(require('path').join(app.getPath('userData'), 'main-error.log'), `${new Date().toISOString()} ${ev} ${e?.stack || e}\n`, () => {}));       // already running: a second copy would fight over the ports
 const { spawn, execFile } = require('child_process');
 const fs = require('fs'), os = require('os'), path = require('path'), http = require('http');
 // which chat tab a request belongs to: every event, session id and permission prompt of that run is routed to it,
@@ -96,10 +98,11 @@ const AUTO_ALLOW = ['Bash', 'PowerShell', 'Agent', 'Task', 'TodoWrite', 'WebFetc
   'mcp__claude_ai_Gmail__search_threads', 'mcp__claude_ai_Gmail__get_thread', 'mcp__claude_ai_Gmail__get_message',
   'mcp__claude_ai_Microsoft_365__outlook_email_search', 'mcp__claude_ai_Microsoft_365__read_resource'];
 
-const OW = 480; let OH = 560;                              // overlay size: bubble + room for him below it (OH grows with a resized chat box, see setOH)
+const OW = 480; let OH = 560;                              // overlay size: bubble + room for him below it. Set once at boot to fit the tallest chat box:
+// resizing the window per drag frame moved him and the chat a frame out of step (the shake)
 let win, tray = null, voiceProc = null, fgProc = null;
 const runs = new Map();                                   // tab id -> its running request (a process, or { abort } for an API call)
-const tabs = new Map(); let tabNow = 1;                   // conversations of the tabs not in front (the front one lives in st / hist)
+const tabs = new Map(); let tabNow = 1, hist = {};   // hist's declaration went missing on 2026-12-15: every tab action threw 'hist is not defined'                   // conversations of the tabs not in front (the front one lives in st / hist)
 const tabId = () => als.getStore() ?? tabNow;
 // what each tab owns: its conversation AND its provider, model and talking style (st holds the front tab's)
 const grabTab = () => ({ session: st.session, sessions: st.sessions, hist, model: st.model, style: st.style, provider: st.provider, pmodel: st.pmodel, mode: st.mode, think: st.think });
@@ -132,7 +135,28 @@ const LOCAL = { writer: 'qwen3.5:2b', chat: 'qwen3.5:9b', vision: 'gemma3:4b' };
 // Flash attention + 8-bit KV cache keep qwen3.5:9b + 32k fully on the 8 GB RTX 2060 Super.
 const OLLAMA_ENV = { OLLAMA_CONTEXT_LENGTH: '24576', OLLAMA_FLASH_ATTENTION: '1', OLLAMA_KV_CACHE_TYPE: 'q8_0', OLLAMA_MAX_LOADED_MODELS: '1', OLLAMA_KEEP_ALIVE: '2m' }   // one model in VRAM at a time, freed 2 min after use;
 const ollamaUp = () => fetch(OLLAMA + '/api/version').then(r => r.ok, () => false);
+// ---- game mode: a full-screen app (games) or a busy CPU switches local models off; . commands keep working
+// st.game: 'auto' (default) | 'on' | 'off', set with .GAME
+const busy = { full: false, cpu: false }, cpuLoad = [];
+const gameMode = () => st.game === 'on' || (st.game !== 'off' && (busy.full || busy.cpu));
+let wasGame = false;
+function gameCheck() {
+  const g = gameMode(); if (g === wasGame) return; wasGame = g;
+  if (g) fetch(OLLAMA + '/api/ps').then(r => r.json()).then(j => (j.models || []).forEach(m =>   // free the VRAM now, not after keep_alive
+    fetch(OLLAMA + '/api/generate', { method: 'POST', body: JSON.stringify({ model: m.name, keep_alive: 0 }) }).catch(() => {}))).catch(() => {});
+  send('note', g ? '🎮 Game mode: local models off, . commands still work.' : 'Game mode off: local models back on.');
+}
+let cpuPrev = os.cpus();
+setInterval(() => {                                        // CPU busy = over 85% averaged across 15 s; calm again under 60%
+  const now = os.cpus(), t = (c, k) => Object.values(c.times).reduce((a, b) => a + b) - (k ? c.times.idle : 0);
+  const used = now.reduce((a, c, i) => a + t(c, 1) - t(cpuPrev[i], 1), 0), all = now.reduce((a, c, i) => a + t(c) - t(cpuPrev[i]), 0);
+  cpuPrev = now; cpuLoad.push(all ? used / all : 0); if (cpuLoad.length > 3) cpuLoad.shift();
+  const avg = cpuLoad.reduce((a, b) => a + b) / cpuLoad.length;
+  if (cpuLoad.length === 3 && (avg > .85 || avg < .6)) busy.cpu = avg > .85;
+  gameCheck();
+}, 5000).unref();
 async function localWrite(prompt) {                       // background writing on the small local model; '' if Ollama isn't there
+  if (gameMode()) return '';
   try {
     // chatting on Local: write with the chat model already in VRAM (8 GB can't hold both; swapping costs ~40 s per load)
     // any tab: if a bigger local chat model is already loaded, reuse it instead of squeezing the 4B in beside it
@@ -238,6 +262,7 @@ function askText(prompt) {
   if (!exe) return fail(`${PROVIDERS[p]} isn't installed: ☰ menu › Models.`);
   if (!/\.exe$/i.test(exe)) return fail(`This ${PROVIDERS[p]} install is a script (${path.basename(exe)}), which I can't run safely: reinstall it from ☰ menu › Models.`);   // shortcut: .cmd shims would need cmd.exe quoting of the prompt
   const full = providerNote() + `Earlier context (plain English, from ${CTX_FILE}):\n${ctxRead(tab, 8)}\n\nThe user's new message:\n` + prompt;
+  if (full.length > 30000) return fail('That message is too long for this provider (Windows caps a command line at 32k characters): shorten it or attach it as a file.');
   const child = spawn(exe, p === 'grok' ? ['-p', full] : ['-p', full, '-s', '--allow-all-tools'], { cwd: os.homedir(), windowsHide: true }); runs.set(tab, child); child.stdin.end();
   let out = '', err = '';
   child.stdout.on('data', d => out += d); child.stderr.on('data', d => err += d);
@@ -265,6 +290,7 @@ function ask(prompt, retried) {
     send('text', `Switched to ${PROVIDERS[p]}.` + (auth[p] && !auth[p].in ? ' You need to sign in first: ☰ menu, Sign in.' : ''));
     return send('done', { code: 0, err: '' });
   }
+  if (isLocal() && gameMode()) { send('text', '🎮 Game mode is on, so local models are off. Use . commands, switch to Claude, or type .game off.'); return send('done', { code: 0, err: '' }); }
   if (restyled.delete(tabId()) && !retried) prompt = `(Note from the app: the user just changed your talking style to "${st.style}". From this reply on, use only that style${st.style === 'cyberpunk' ? '' : ' in plain, normal English, with none of the slang from your earlier replies'}.)\n\n` + prompt;
   // Claude Code's long system prompt + tool output drowns the style after a few turns: restate it on every message (not shown in the chat)
   if (st.style === 'cyberpunk' && !retried) prompt += '\n\n(Style reminder: reply in your cyberpunk talking style, Night City voice from the first words to the last, 2 to 4 slang terms, even after tool calls and in long answers. Code, commands and numbers stay exact.)';
@@ -363,18 +389,19 @@ function streamer() {                                       // stream-json event
 // Skips the ~5 s CLI start on every message. Rebuilt in the background whenever model/style/conversation changes.
 let warm = null, warmIdle = null;
 const warmKey = (t = tabNow) => [isLocal() ? 'local:' + localModel() : st.model, st.style, st.mode, st.think, t, sessOf(t) || ''].join('|');
-function stopWarm() { if (!warm) return; const p = warm.proc; warm = null; execFile('taskkill', ['/pid', String(p.pid), '/T', '/F'], { windowsHide: true }, () => {}); }
+function stopWarm(idle) { if (!warm) return; if (idle === true && warm.turn) { warmIdle = setTimeout(stopWarm, 10 * 60e3, true); return; }   // idle timer: never kill a reply mid-turn
+  const p = warm.proc; warm = null; execFile('taskkill', ['/pid', String(p.pid), '/T', '/F'], { windowsHide: true }, () => {}); }
 function startWarm() {
   stopWarm();
   const proc = spawn('claude', [...claudeArgs(['--strict-mcp-config', '--mcp-config', LIGHT]), '--input-format', 'stream-json',
     ...(sessOf(tabNow) ? ['--resume', sessOf(tabNow)] : [])], { cwd: os.homedir(), windowsHide: true, env: claudeEnv(tabNow) });
   const w = warm = { proc, tab: tabNow, key: warmKey(), turn: null, err: '' };
-  clearTimeout(warmIdle); warmIdle = setTimeout(stopWarm, 10 * 60e3);   // an unused warm process (~250 MB) goes after 10 min   // warmed for the tab in front
+  clearTimeout(warmIdle); warmIdle = setTimeout(stopWarm, 10 * 60e3, true);   // an unused warm process (~250 MB) goes after 10 min   // warmed for the tab in front
   let buf = '', onEv = streamer();
   proc.stdout.on('data', d => als.run(w.tab, () => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) {
     const l = buf.slice(0, i).trim(); buf = buf.slice(i + 1); if (!l || !w.turn) continue;
     let ev; try { ev = JSON.parse(l); } catch { continue; }
-    onEv(ev);
+    try { onEv(ev); } catch (e) { console.log('[warm]', e); }
     if (ev.type === 'result') { w.turn = null; w.key = warmKey(w.tab); runs.delete(w.tab); send('done', { code: 0, err: '' }); prewarm(); }   // prewarm: catches a set_model switch; this process holds the conversation now
   } }));
   proc.stderr.on('data', d => w.err = (w.err + d).slice(-2000));
@@ -390,7 +417,7 @@ function startWarm() {
 }
 function askWarm(prompt, retried) {
   if (!warm || warm.key !== warmKey()) startWarm();   // asked from the tab in front, so warmKey() is this tab's
-  clearTimeout(warmIdle); warmIdle = setTimeout(stopWarm, 10 * 60e3);   // free the memory after 10 idle minutes
+  clearTimeout(warmIdle); warmIdle = setTimeout(stopWarm, 10 * 60e3, true);   // free the memory after 10 idle minutes
   warm.turn = { prompt, retried }; runs.set(warm.tab, warm.proc);   // so stopping (cancel) and the busy guard work as before
   warm.proc.stdin.write(JSON.stringify({ type: 'user', message: { role: 'user', content: prompt } }) + '\n');
 }
@@ -429,7 +456,10 @@ function askAgy(prompt) {
 }
 // shared runner for the two non-Claude CLIs: JSON lines in, the same page events out as Claude Code's
 function runCli(cmd, args, stdin, onEvent) {
-  const tab = tabId(), child = spawn(cmd, args, { cwd: os.homedir(), windowsHide: true }); runs.set(tab, child);
+  const tab = tabId(); let child;
+  try { child = spawn(cmd, args, { cwd: os.homedir(), windowsHide: true }); }   // throws at once (ENAMETOOLONG) when a -p prompt passes Windows' 32k limit
+  catch (e) { send('result', { error: e.code === 'ENAMETOOLONG' ? 'That message is too long for this provider: shorten it or attach it as a file.' : e.message, denied: [] }); send('done', { code: 0, err: '' }); return; }
+  runs.set(tab, child);
   if (stdin !== null) child.stdin.end(stdin); else child.stdin.end();
   let buf = '', err = '', error = null;
   child.stdout.on('data', d => {
@@ -581,6 +611,7 @@ app.whenReady().then(() => {
   // small window that follows him around. NOT full screen: Wallpaper Engine treats a screen-sized topmost window as a
   // fullscreen app and pauses the wallpaper (playbackfullscreen = pause), which froze it.
   const b = screen.getPrimaryDisplay().bounds;
+  OH = Math.round(Math.min(screen.getPrimaryDisplay().workArea.height * .85, 720));   // 560 + the text box's 160 px of growth
   win = new BrowserWindow({
     width: OW, height: OH, x: st.home ? st.home.pos[0] : b.x + b.width - OW, y: st.home ? st.home.pos[1] : b.y + b.height - OH,
     transparent: true, frame: false, resizable: false, skipTaskbar: true, hasShadow: false,
@@ -590,6 +621,7 @@ app.whenReady().then(() => {
   win.setAlwaysOnTop(true, 'screen-saver');
   win.setIgnoreMouseEvents(true, { forward: true });   // click-through except where the renderer says otherwise
   win.loadFile('index.html');
+  win.webContents.on('render-process-gone', (_, d) => { fs.appendFile(path.join(app.getPath('userData'), 'main-error.log'), `${new Date().toISOString()} renderer gone ${d.reason}\n`, () => {}); if (d.reason !== 'clean-exit') win.webContents.reload(); });
   win.webContents.on('console-message', (e, lvl, msg) => { const m = typeof e?.message === 'string' ? e.message : msg; if (/^\[(tab|page error)\]/.test(m || '')) fs.appendFile(path.join(app.getPath('userData'), 'page.log'), new Date().toISOString() + ' ' + m + '\n', () => {}); });   // diagnostics
   ses.defaultSession.setPermissionRequestHandler((_wc, perm, cb) => cb(perm === 'media'));   // microphone for push-to-talk
   startVoice(); startBridge(); watchForeground();
@@ -602,11 +634,11 @@ app.whenReady().then(() => {
 
   ipcMain.on('mouse', (_, over) => st.app || win.setIgnoreMouseEvents(!over, { forward: true }));
   ipcMain.on('app', (_, a) => a === 'min' ? win.minimize() : a === 'max' ? setMax(!st.appMax) : a === 'claude' ? (spOn ? (spOn = false, send('spview', false), setBigWin(true)) : setBigWin(!st.claudeWeb))   // ◐ from Spotify = claude.ai
-    : a === 'spotify' ? toggleSp() : a === 'spoff' ? toggleSp(false)
+    : a === 'claudeai' ? openClaudeAi() : a === 'spotify' ? toggleSp() : a === 'spoff' ? toggleSp(false)
     : a === 'menuclosed' ? (showClaude(st.app), send('claude-shot', null)) : setApp(a === 'on', a === 'dock'));
   win.on('resize', fitClaude);
   let quitting = false; app.on('before-quit', () => quitting = true);   // Quit from the tray still quits
-  win.on('close', e => { if (st.app && !quitting) { e.preventDefault(); setApp(false); } });   // Alt+F4 / taskbar close: close the app window, not the companion
+  win.on('close', e => { if (quitting) return; e.preventDefault(); st.app ? setApp(false) : win.hide(); });   // never destroyed while the app runs: later win.* calls would throw   // Alt+F4 / taskbar close: close the app window, not the companion
   ipcMain.on('resize', (_, on) => {                          // app mode's corner grip: the window follows the cursor
     clearInterval(dragT); dragT = null; if (!on || !st.app) return;
     const b0 = win.getBounds(), c0 = screen.getCursorScreenPoint();
@@ -679,7 +711,7 @@ app.whenReady().then(() => {
     chat: () => { win.focus(); send('open'); }, look: lookAtScreen, provider: () => setProvider(a.v), login: () => login(APPS[a.v] ? a.v : a.p || st.provider), logout: () => logout(a.p || st.provider),
     install: () => installApp(a.v), pull: () => pullModel(a.v), updone: () => updateAll(a.v),
     model: () => st.provider === 'claude' ? setSetting('model', a.v) : (st.pmodel[st.provider] = a.v, setSetting('pmodel', st.pmodel)), style: () => setSetting('style', a.v),
-    update: () => updateAll(), bigwin: () => setBigWin(a.v === 'web'), grow: () => setOH(560 + (+a.v || 0)),
+    update: () => updateAll(), bigwin: () => setBigWin(a.v === 'web'),
     alert: () => {                                         // the '!' pop-up: Esc dismisses it, so hold Esc globally for its 5 s only
       clearTimeout(alertEscT); globalShortcut.unregister('Escape');
       if (a.v > 0 && globalShortcut.register('Escape', () => { globalShortcut.unregister('Escape'); send('alert-off'); })) alertEscT = setTimeout(() => globalShortcut.unregister('Escape'), a.v + 200);
@@ -936,7 +968,25 @@ ipcMain.on('claude-css', e => { e.returnValue = claudeCss(); });
 function showClaude(on) {
   const want = on && !spOn && st.claudeWeb ? (makeClaude(), claudeView) : null;
   if (claudeView && claudeView !== want) win.contentView.removeChildView(claudeView);
-  if (want) { win.contentView.addChildView(want); fitClaude(); }
+  if (want) { win.contentView.addChildView(want); fitClaude(); clearTimeout(claudeIdleT); send('claude-seen'); } else idleClaude();
+}
+// claude.ai: the page's preload reports when a reply starts/ends. Ended while you weren't looking = the same '!' as his own chat
+let claudeBusy = false, claudeIdleT = 0;
+ipcMain.on('claude-busy', (e, b) => {
+  if (!claudeView || e.sender !== claudeView.webContents) return;
+  const was = claudeBusy; claudeBusy = !!b;
+  if (was && !b && !(webShown() && win.isVisible() && win.isFocused())) send('claude-alert');
+  if (!b) idleClaude();
+});
+// hidden and idle for 5 min: close the page (~450 MB). Never mid-reply, or the '!' could never come
+function idleClaude() { clearTimeout(claudeIdleT); if (claudeView && !webShown() && !claudeBusy) claudeIdleT = setTimeout(() => {
+  if (!claudeView || webShown() || claudeBusy) return; claudeView.webContents.close(); claudeView = null; }, 5 * 60e3); }
+// the header's claude.ai button and a click on a claude.ai '!': the big window showing claude.ai
+function openClaudeAi() {
+  if (spOn) { spOn = false; send('spview', false); }
+  if (!st.claudeWeb) setBigWin(true); else if (st.app) showClaudeFx(true);
+  if (!st.app) setApp(true);
+  win.show(); win.focus();
 }
 const webShown = () => claudeView && win.contentView.children.includes(claudeView) ? claudeView : null;
 // the ☰ menu is drawn in the page, under the web view: swap the view for a still picture of it while the menu is open,
@@ -975,15 +1025,6 @@ async function showClaudeFx(on) {
   showClaude(on);
 }
 function setBigWin(web) { st.claudeWeb = web; save(); send('settings', st); if (web) makeClaude(); showClaudeFx(st.app); }
-// chat box resized: the overlay grows upward so his feet stay put. Never screen-sized (WE pauses the wallpaper for "fullscreen" windows)
-function setOH(h) {
-  h = Math.round(Math.min(screen.getPrimaryDisplay().workArea.height * .85, h)); const d = h - OH; if (!d) return; OH = h;
-  if (st.app) return;
-  const [x, y] = win.getPosition(), ny = Math.max(screen.getPrimaryDisplay().workArea.y, y - d), m = y - ny, sh = b => b && [b[0], b[1] + m, b[2], b[3] + m];
-  win.setBounds({ x, y: ny, width: OW, height: OH });
-  if (pin) { pin.box = sh(pin.box); pin.pos = [x, ny]; } lastBox = sh(lastBox);
-  send('wp-box', { box: pin ? pin.box : lastBox });   // follow() re-clamps on the wallpaper's next box post
-}
 // the small window's spot for his wallpaper box (screen-wide page coords), and his box inside that window
 function homeFor(box, W) {
   const b = screen.getPrimaryDisplay().bounds, k = b.width / (W || b.width), bx = box.map(v => v * k);
@@ -1003,7 +1044,7 @@ function follow(d) {
   if (pin) return send('wp-box', { box: pin.box, pose: d.pose, flip: d.flip });   // dragged / locked: stay put, keep his live pose
   if (!home) return send('wp-box', { box: null });
   const { x, y } = home, [cx, cy] = win.getPosition();
-  if (cx !== x || cy !== y) { win.setPosition(x, y); st.home = { pos: [x, y], box: lastBox }; save(); }   // where he was: next boot starts there
+  if (cx !== x || cy !== y) { win.setPosition(x, y); st.home = { pos: [x, y], box: lastBox }; clearTimeout(follow.t); follow.t = setTimeout(save, 1000); }   // not a sync write every 300 ms while he walks   // where he was: next boot starts there
   send('wp-box', { box: lastBox, pose: d.pose, flip: d.flip });
 }
 const clients = new Set(); let comp = { mood: 'idle', mouth: false };
@@ -1077,6 +1118,7 @@ function watchForeground() {
       const [tag, pid, cls] = l.trim().split(' ');
       if (tag === 'KEY') { send('ptt', pid === '1'); continue; }   // push-to-talk: hold Right Alt (AltGr) anywhere
       // a known app/game just came up: he pops up over it, waves, says his line. Never focus: the app keeps the keyboard
+      if (tag === 'FULL') { if (+pid !== process.pid) { busy.full = cls === '1'; gameCheck(); } continue; }   // our own full-screen overlay doesn't count
       if (tag === 'GAME') { const l = CAMEO[pid]; if (l && !st.app && !cameoSeen.has(pid)) { cameoSeen.add(pid); win.showInactive(); send('cameo', l[st.style === 'cyberpunk' ? 0 : 1]); } continue; }   // only the app's first launch this session
       if (!cls || +pid === process.pid || /^Shell_(Secondary)?TrayWnd$/.test(cls)) continue;   // our own window / taskbar: keep the mode
       const desk = /^(Progman|WorkerW)$/.test(cls);
@@ -1132,12 +1174,14 @@ async function spCall({ m = 'GET', p, body } = {}) {
 // Success also sends 'npfx' so the page flashes the matching strip button / shows the queued song flying into the strip
 // A song name goes through Spotify's own search (closest match = its top result), then the real API call
 // ---- . system commands: straight answers from this PC, no AI (the model used to run these same one-liners)
-const SYS_CMDS = ['DISK', 'RAM', 'CPU', 'BATTERY', 'IP', 'UPTIME', 'LOCK', 'OPEN'];
+const SYS_CMDS = ['GAME', 'DISK', 'RAM', 'CPU', 'BATTERY', 'IP', 'UPTIME', 'LOCK', 'OPEN'];
 const psOut = cmd => new Promise(r => execFile('powershell', ['-NoProfile', '-Command', cmd], { windowsHide: true, timeout: 15e3 }, (e, o) => r(String(o || '').trim())));
 async function sysCmd({ c, arg }) {
   const L = (cp, n) => st.style === 'cyberpunk' ? cp : n, gb = b => (b / 2 ** 30).toFixed(1) + ' GB';
   try {
     if (c === 'DISK') { const s = await fs.promises.statfs('C:\\'); const t = `C: ${gb(s.bavail * s.bsize)} free of ${gb(s.blocks * s.bsize)}`; return '💾 ' + L(t + (s.bavail / s.blocks > .2 ? '. Plenty of room for loot.' : '. Getting tight, choom.'), t + '.'); }
+    if (c === 'GAME') { const a = arg.toLowerCase(); if (['on', 'off', 'auto'].includes(a)) { st.game = a; save(); gameCheck(); }
+      return `🎮 Game mode ${gameMode() ? 'ON' : 'off'} (${st.game || 'auto'}${(st.game || 'auto') === 'auto' ? ': full-screen app ' + (busy.full ? 'yes' : 'no') + ', CPU busy ' + (busy.cpu ? 'yes' : 'no') : ''}). .game on / off / auto`; }
     if (c === 'RAM') { const t = `RAM: ${gb(os.freemem())} free of ${gb(os.totalmem())}`; return '🧠 ' + t + '.'; }
     if (c === 'CPU') { const p = await psOut('(Get-CimInstance Win32_Processor | Measure-Object LoadPercentage -Average).Average'); return `⚙ CPU at ${p || '?'}% · ${os.cpus()[0]?.model.trim()}`; }
     if (c === 'BATTERY') { const b = await psOut('$b = Get-CimInstance Win32_Battery | Select-Object -First 1; if ($b) { "$($b.EstimatedChargeRemaining)|$($b.BatteryStatus)" }');
@@ -1248,7 +1292,7 @@ let lastSong = 0;
 async function songQuip(s) {                               // at most one comment every 2 min, on ~65% of song changes
   if (!s.title || Date.now() - lastSong < 120e3 || Math.random() < .35) return;
   lastSong = Date.now();
-  const artist = (s.artist || '').split(/,|&| feat\.?| x /i)[0].trim(), g = GENRES[artist];
+  const artist = String(s.artist || '').split(/,|&| feat\.?| x /i)[0].trim(), g = GENRES[artist];
   if (artist && !g) classify(artist);
   let line;
   if (Math.random() < .15) {                               // now and then a fresh one from the local model, so it never gets stale
@@ -1268,6 +1312,7 @@ function startVoice() {
   voiceProc = spawn(py, [path.join(__dirname, 'voice', 'server.py')], { windowsHide: true });
   voiceProc.stdout.on('data', d => /ready/.test(d) && send('voice-ready'));
   voiceProc.stderr.on('data', d => console.log('[voice]', String(d).trim()));
+  voiceProc.on('error', e => { console.log('[voice]', e.message); voiceProc = null; });   // missing venv: no crash dialog
   voiceProc.on('close', c => { console.log('[voice] exited', c); voiceProc = null; });
 }
 // ---- helpers for the terminal-style chat box (cli.js): / menu, @ files, ! shell, pasted images, rewind ----

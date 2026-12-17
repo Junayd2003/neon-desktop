@@ -9,12 +9,13 @@ public class FG {
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
   [DllImport("user32.dll")] public static extern int GetSystemMetrics(int i);
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr h);
   [DllImport("user32.dll")] public static extern int GetClassName(IntPtr h, StringBuilder s, int n);
   [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint p);
   [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int vk);
 }
 "@
-$last = ''; $key = $false; $i = 0; $namePid = -1; $name = ''; $greeted = @{}
+$last = ''; $lastFull = ''; $key = $false; $i = 0; $namePid = -1; $name = ''; $greeted = @{}
 # process name -> cameo key (main.js has the lines). Games wait for their full-screen window; the rest greet on first focus
 $apps = @{ 'Cyberpunk2077' = 'cyberpunk'; 'DevilMayCry5' = 'dmc5'; 'Discord' = 'discord'; 'steamwebhelper' = 'steam'; 'FL64' = 'fl'; 'FL64 (scaled)' = 'fl' }
 $games = 'cyberpunk', 'dmc5'
@@ -24,6 +25,9 @@ while ($true) {
   if ($i++ % 5 -eq 0) {
     $h = [FG]::GetForegroundWindow(); $sb = New-Object Text.StringBuilder 256; [void][FG]::GetClassName($h, $sb, 256)
     $p = 0; [void][FG]::GetWindowThreadProcessId($h, [ref]$p); $s = "FG $p $sb"
+    $r = New-Object FG+RECT; [void][FG]::GetWindowRect($h, [ref]$r)   # full screen + not the desktop = game mode in main.js
+    $full = [int](($r.R - $r.L) -ge [FG]::GetSystemMetrics(0) -and ($r.B - $r.T) -ge [FG]::GetSystemMetrics(1) -and -not [FG]::IsZoomed($h) -and "$sb" -notmatch '^(Progman|WorkerW)$')
+    $f = "FULL $p $full"; if ($f -ne $lastFull) { $lastFull = $f; [Console]::Out.WriteLine($f); [Console]::Out.Flush() }
     if ($s -ne $last) { $last = $s; [Console]::Out.WriteLine($s); [Console]::Out.Flush() }
     if ($p -ne $namePid) {                                     # looked up only when the window changes
       $namePid = $p; $name = (Get-Process -Id $p -ErrorAction SilentlyContinue).ProcessName

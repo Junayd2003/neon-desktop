@@ -261,7 +261,7 @@
   @keyframes crtOn { 0% { clip-path: inset(50% 12% 50% 12%); filter: brightness(2.2); } 35% { clip-path: inset(49.4% 0 49.4% 0); filter: brightness(1.8); } 100% { clip-path: inset(0); filter: none; } }
   @keyframes crtOff { 0% { clip-path: inset(0); } 65% { clip-path: inset(49.4% 0 49.4% 0); filter: brightness(1.8); } 100% { clip-path: inset(50% 50% 50% 50%); filter: brightness(2.2); } }
   @media (prefers-reduced-motion: reduce) { body.app.appin #bubble, body.app.appout #bubble, body.goout #bubble { animation: none; } }
-  body.app #win i.sptb { display: none; color: #1ED760; } body.app.sp #win i.sptb, body.app.cw #win i.sptb { display: inline-grid; place-items: center; height: 28px; } #win i.sptb svg { width: 15px; height: 15px; pointer-events: none; }   /* only while the hub is open */
+  body.app #win i.sptb { display: inline-grid; place-items: center; height: 28px; color: #1ED760; } #win i.sptb svg { width: 15px; height: 15px; pointer-events: none; }   /* only while the hub is open */
   body.app #win i.cllogo { color: #D97757; opacity: .9; display: inline-grid; place-items: center; height: 28px; } body.app #win i.cllogo svg { display: block; pointer-events: none; }   /* claude.ai switch: the Claude mark */
   body.app #win span { margin-right: 6px; }
   /* usage gauge: 5-hour + weekly rows, shown only from the 5H button */
@@ -271,6 +271,10 @@
   /* usage button: a still speedometer; it only lights up while you point at it or the bar is open (no blinking) */
   body.app #ubtn, body.app #head span, body.app #head a { -webkit-app-region: no-drag; }   /* the big window drags by its header strip: buttons on it must still take clicks */
   #ubtn { display: inline-flex; align-self: center; color: #00F0FF; opacity: .4; cursor: pointer; padding: 0 2px; transition: opacity .15s, filter .15s; }
+  #cbtn { display: inline-flex; align-self: center; color: #D97757; opacity: .5; cursor: pointer; padding: 0 2px; transition: opacity .15s, filter .15s; } #cbtn svg { display: block; width: 13px; height: 13px; }
+  #cbtn:hover { opacity: 1; filter: drop-shadow(0 0 4px rgba(217, 119, 87, .8)); } body.app #cbtn { display: none; }   /* the big window has it in the title bar */
+  body.cneed #cbtn, body.cneed #win i.cllogo { opacity: 1; animation: cneed 1s steps(2) infinite; }   /* claude.ai answered while you were elsewhere */
+  @keyframes cneed { 50% { filter: drop-shadow(0 0 5px #FF2E4D); color: #FF2E4D; } }
   #ubtn svg { display: block; } #ubtn:hover, #ubtn.on { opacity: 1; filter: drop-shadow(0 0 4px rgba(0, 240, 255, .8)); }
   #gauge .gbar { flex: 1; height: 5px; background: rgba(0, 240, 255, .1); border: 1px solid rgba(0, 240, 255, .3); position: relative; overflow: hidden; }
   #gauge .gfill { position: absolute; inset: 0 auto 0 0; background: repeating-linear-gradient(90deg, var(--gc) 0 4px, transparent 4px 5px);
@@ -494,10 +498,11 @@
   #sug { display: none; cursor: pointer; color: #00F0FF; padding: 5px 8px 0; opacity: .7; } #sug.on { display: block; } #sug:hover { opacity: 1; text-shadow: 0 0 6px #00F0FF; }
 </style></head>
 <body>
-<img id="cshot" alt="" style="position:absolute;display:none;z-index:9;pointer-events:none"><canvas id="him"></canvas><div id="cameo"></div><div id="menu"></div><div id="bubble"><div id="holo"></div><div id="run" title="close chat"><svg width="14" height="14" viewBox="0 0 14 14"><g class="ring" fill="none" stroke-width="1.3"><path d="M7 .8 12.4 3.9" /><path d="M12.4 6.1v4" /><path d="M7 13.2 1.6 10.1" /><path d="M1.6 7.9v-4" /></g><path class="core" d="M7 4.2 9.4 5.6v2.8L7 9.8 4.6 8.4V5.6z"/></svg></div><div id="head"><div id="tag">//SYS::ONLINE</div><div id="mdl"></div><span id="ubtn" title="Claude usage (5-hour + weekly): click to check"><svg viewBox="0 0 24 16" width="19" height="13"><path d="M3 14a9 9 0 0 1 18 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M5.6 7.6l1.3.9M12 4.9v1.6M18.4 7.6l-1.3.9" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><path d="M12 14l4.6-5.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="14" r="1.7" fill="currentColor"/></svg></span></div><div id="lock" title="lock him here, on top of everything"><svg width="11" height="12" viewBox="0 0 11 12"><path d="M2.5 5.5V3.5a3 3 0 0 1 6 0V5.5" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="1" y="5.5" width="9" height="6" fill="currentColor"/></svg></div><div id="mbtn" title="settings">☰</div><div id="pop" title="pop out as an app window / dock back">⧉</div><div id="win"><span>//XXTREMEGOKU</span><i id="wneed" data-w="need" title="waiting on your answer: take me there">!</i><i id="wmenu" data-w="menu" title="settings">☰</i><i data-w="spotify" class="splogo sptb" title="Spotify"></i><i data-w="claude" class="cllogo" title="claude.ai / my chat"><svg viewBox="0 0 24 24" width="15" height="15"><path fill="currentColor" d="m4.7144 15.9555 4.7174-2.6471.079-.2307-.079-.1275h-.2307l-.7893-.0486-2.6956-.0729-2.3375-.0971-2.2646-.1214-.5707-.1215-.5343-.7042.0546-.3522.4797-.3218.686.0608 1.5179.1032 2.2767.1578 1.6514.0972 2.4468.255h.3886l.0546-.1579-.1336-.0971-.1032-.0972L6.973 9.8356l-2.55-1.6879-1.3356-.9714-.7225-.4918-.3643-.4614-.1578-1.0078.6557-.7225.8803.0607.2246.0607.8925.686 1.9064 1.4754 2.4893 1.8336.3643.3035.1457-.1032.0182-.0728-.164-.2733-1.3539-2.4467-1.445-2.4893-.6435-1.032-.17-.6194c-.0607-.255-.1032-.4674-.1032-.7285L6.287.1335 6.6997 0l.9957.1336.419.3642.6192 1.4147 1.0018 2.2282 1.5543 3.0296.4553.8985.2429.8318.091.255h.1579v-.1457l.1275-1.706.2368-2.0947.2307-2.6957.0789-.7589.3764-.9107.7468-.4918.5828.2793.4797.686-.0668.4433-.2853 1.8517-.5586 2.9021-.3643 1.9429h.2125l.2429-.2429.9835-1.3053 1.6514-2.0643.7286-.8196.85-.9046.5464-.4311h1.0321l.759 1.1293-.34 1.1657-1.0625 1.3478-.8804 1.1414-1.2628 1.7-.7893 1.36.0729.1093.1882-.0183 2.8535-.607 1.5421-.2794 1.8396-.3157.8318.3886.091.3946-.3278.8075-1.967.4857-2.3072.4614-3.4364.8136-.0425.0304.0486.0607 1.5482.1457.6618.0364h1.621l3.0175.2247.7892.522.4736.6376-.079.4857-1.2142.6193-1.6393-.3886-3.825-.9107-1.3113-.3279h-.1822v.1093l1.0929 1.0686 2.0035 1.8092 2.5075 2.3314.1275.5768-.3218.4554-.34-.0486-2.2039-1.6575-.85-.7468-1.9246-1.621h-.1275v.17l.4432.6496 2.3436 3.5214.1214 1.0807-.17.3521-.6071.2125-.6679-.1214-1.3721-1.9246L14.38 17.959l-1.1414-1.9428-.1397.079-.674 7.2552-.3156.3703-.7286.2793-.6071-.4614-.3218-.7468.3218-1.4753.3886-1.9246.3157-1.53.2853-1.9004.17-.6314-.0121-.0425-.1397.0182-1.4328 1.9672-2.1796 2.9446-1.7243 1.8456-.4128.164-.7164-.3704.0667-.6618.4008-.5889 2.386-3.0357 1.4389-1.882.929-1.0868-.0062-.1579h-.0546l-6.3385 4.1164-1.1293.1457-.4857-.4554.0608-.7467.2307-.2429 1.9064-1.3114Z"/></svg></i><b></b><i data-w="min" title="minimise">–</i><i data-w="dock" title="normal mode: dock back to the bubble">⧉</i><i data-w="max" title="full screen (F11)"><span>□</span></i><i class="x" data-w="off" title="close (docks back)">✕</i></div><div id="stage"></div><div id="grip"></div><div id="gauge" title="Claude usage: 5-hour window and weekly limit"><div class="grow" data-w="5h"><span>5H</span><div class="gbar"><div class="gfill"></div></div><span class="gtxt"></span></div><div class="grow" data-w="7d"><span>7D</span><div class="gbar"><div class="gfill"></div></div><span class="gtxt"></span></div></div><div id="np"><img id="npart" alt=""><div id="npm"><div id="npt"></div><div id="npbar"><i></i></div></div><span class="npb npsh" data-a="shuffle" title="shuffle"><svg viewBox="0 0 16 16"><path d="M1 4.5h2.6l5.8 7h2.8M1 11.5h2.6l1.9-2.3M10.5 4.5h2.7M11.4 2.6l1.9 1.9-1.9 1.9M11.4 9.6l1.9 1.9-1.9 1.9M7.6 6.8l1.8-2.3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="npb" data-a="prev">⏮</span><span class="npb" id="npp" data-a="toggle">▶</span><span class="npb" data-a="next">⏭</span><span class="npb splogo" data-a="sp" title="open Spotify in the big window">SPL</span></div><div id="tabs"></div><div id="say" class="say"></div><div id="pill">↓ new output</div><div id="hud"></div><div id="todo"></div><div id="spin"></div><div id="ask"></div><div id="queue"></div><div id="pick"></div><div id="cheat"></div><div id="inrow"><div id="isz" title="drag to resize"></div><span id="prompt">&gt;</span><textarea id="in" rows="1"></textarea><span id="sug" title="use the suggestion (→ or Tab)">→</span></div><div id="foot"><span id="fl"></span><span id="fr"></span></div></div>
+<img id="cshot" alt="" style="position:absolute;display:none;z-index:9;pointer-events:none"><canvas id="him"></canvas><div id="cameo"></div><div id="menu"></div><div id="bubble"><div id="holo"></div><div id="run" title="close chat"><svg width="14" height="14" viewBox="0 0 14 14"><g class="ring" fill="none" stroke-width="1.3"><path d="M7 .8 12.4 3.9" /><path d="M12.4 6.1v4" /><path d="M7 13.2 1.6 10.1" /><path d="M1.6 7.9v-4" /></g><path class="core" d="M7 4.2 9.4 5.6v2.8L7 9.8 4.6 8.4V5.6z"/></svg></div><div id="head"><div id="tag">//SYS::ONLINE</div><div id="mdl"></div><span id="ubtn" title="Claude usage (5-hour + weekly): click to check"><svg viewBox="0 0 24 16" width="19" height="13"><path d="M3 14a9 9 0 0 1 18 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M5.6 7.6l1.3.9M12 4.9v1.6M18.4 7.6l-1.3.9" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><path d="M12 14l4.6-5.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="14" r="1.7" fill="currentColor"/></svg></span><span id="cbtn" title="claude.ai"></span></div><div id="lock" title="lock him here, on top of everything"><svg width="11" height="12" viewBox="0 0 11 12"><path d="M2.5 5.5V3.5a3 3 0 0 1 6 0V5.5" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="1" y="5.5" width="9" height="6" fill="currentColor"/></svg></div><div id="mbtn" title="settings">☰</div><div id="pop" title="pop out as an app window / dock back">⧉</div><div id="win"><span>//XXTREMEGOKU</span><i id="wneed" data-w="need" title="waiting on your answer: take me there">!</i><i id="wmenu" data-w="menu" title="settings">☰</i><i data-w="spotify" class="splogo sptb" title="Spotify"></i><i data-w="claude" class="cllogo" title="claude.ai / my chat"><svg viewBox="0 0 24 24" width="15" height="15"><path fill="currentColor" d="m4.7144 15.9555 4.7174-2.6471.079-.2307-.079-.1275h-.2307l-.7893-.0486-2.6956-.0729-2.3375-.0971-2.2646-.1214-.5707-.1215-.5343-.7042.0546-.3522.4797-.3218.686.0608 1.5179.1032 2.2767.1578 1.6514.0972 2.4468.255h.3886l.0546-.1579-.1336-.0971-.1032-.0972L6.973 9.8356l-2.55-1.6879-1.3356-.9714-.7225-.4918-.3643-.4614-.1578-1.0078.6557-.7225.8803.0607.2246.0607.8925.686 1.9064 1.4754 2.4893 1.8336.3643.3035.1457-.1032.0182-.0728-.164-.2733-1.3539-2.4467-1.445-2.4893-.6435-1.032-.17-.6194c-.0607-.255-.1032-.4674-.1032-.7285L6.287.1335 6.6997 0l.9957.1336.419.3642.6192 1.4147 1.0018 2.2282 1.5543 3.0296.4553.8985.2429.8318.091.255h.1579v-.1457l.1275-1.706.2368-2.0947.2307-2.6957.0789-.7589.3764-.9107.7468-.4918.5828.2793.4797.686-.0668.4433-.2853 1.8517-.5586 2.9021-.3643 1.9429h.2125l.2429-.2429.9835-1.3053 1.6514-2.0643.7286-.8196.85-.9046.5464-.4311h1.0321l.759 1.1293-.34 1.1657-1.0625 1.3478-.8804 1.1414-1.2628 1.7-.7893 1.36.0729.1093.1882-.0183 2.8535-.607 1.5421-.2794 1.8396-.3157.8318.3886.091.3946-.3278.8075-1.967.4857-2.3072.4614-3.4364.8136-.0425.0304.0486.0607 1.5482.1457.6618.0364h1.621l3.0175.2247.7892.522.4736.6376-.079.4857-1.2142.6193-1.6393-.3886-3.825-.9107-1.3113-.3279h-.1822v.1093l1.0929 1.0686 2.0035 1.8092 2.5075 2.3314.1275.5768-.3218.4554-.34-.0486-2.2039-1.6575-.85-.7468-1.9246-1.621h-.1275v.17l.4432.6496 2.3436 3.5214.1214 1.0807-.17.3521-.6071.2125-.6679-.1214-1.3721-1.9246L14.38 17.959l-1.1414-1.9428-.1397.079-.674 7.2552-.3156.3703-.7286.2793-.6071-.4614-.3218-.7468.3218-1.4753.3886-1.9246.3157-1.53.2853-1.9004.17-.6314-.0121-.0425-.1397.0182-1.4328 1.9672-2.1796 2.9446-1.7243 1.8456-.4128.164-.7164-.3704.0667-.6618.4008-.5889 2.386-3.0357 1.4389-1.882.929-1.0868-.0062-.1579h-.0546l-6.3385 4.1164-1.1293.1457-.4857-.4554.0608-.7467.2307-.2429 1.9064-1.3114Z"/></svg></i><b></b><i data-w="min" title="minimise">–</i><i data-w="dock" title="normal mode: dock back to the bubble">⧉</i><i data-w="max" title="full screen (F11)"><span>□</span></i><i class="x" data-w="off" title="close (docks back)">✕</i></div><div id="stage"></div><div id="grip"></div><div id="gauge" title="Claude usage: 5-hour window and weekly limit"><div class="grow" data-w="5h"><span>5H</span><div class="gbar"><div class="gfill"></div></div><span class="gtxt"></span></div><div class="grow" data-w="7d"><span>7D</span><div class="gbar"><div class="gfill"></div></div><span class="gtxt"></span></div></div><div id="np"><img id="npart" alt=""><div id="npm"><div id="npt"></div><div id="npbar"><i></i></div></div><span class="npb npsh" data-a="shuffle" title="shuffle"><svg viewBox="0 0 16 16"><path d="M1 4.5h2.6l5.8 7h2.8M1 11.5h2.6l1.9-2.3M10.5 4.5h2.7M11.4 2.6l1.9 1.9-1.9 1.9M11.4 9.6l1.9 1.9-1.9 1.9M7.6 6.8l1.8-2.3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="npb" data-a="prev">⏮</span><span class="npb" id="npp" data-a="toggle">▶</span><span class="npb" data-a="next">⏭</span><span class="npb splogo" data-a="sp" title="open Spotify in the big window">SPL</span></div><div id="tabs"></div><div id="say" class="say"></div><div id="pill">↓ new output</div><div id="hud"></div><div id="todo"></div><div id="spin"></div><div id="ask"></div><div id="queue"></div><div id="pick"></div><div id="cheat"></div><div id="inrow"><div id="isz" title="drag to resize"></div><span id="prompt">&gt;</span><textarea id="in" rows="1"></textarea><span id="sug" title="use the suggestion (→ or Tab)">→</span></div><div id="foot"><span id="fl"></span><span id="fr"></span></div></div>
 <script src="walkman.js"></script>
 <script>
 addEventListener('error', e => console.log('[page error]', e.message, 'line', e.lineno));
+addEventListener('unhandledrejection', e => console.log('[page error] promise', e.reason?.message || e.reason));
 const bubble = document.getElementById('bubble');
 document.getElementById('grip').after(document.getElementById('head'));   // header after the stage: Chromium applies drag regions in page order, so a later drag (the big window's stage) beats the header buttons' no-drag
 let say = document.getElementById('say');   // the log of the tab whose state is loaded (see inTab)
@@ -642,7 +647,7 @@ function inTab(id, fn) {                          // run an event handler in the
   const t = tabList.find(x => x.id === id); if (!t) return;   // tab was closed: its run was stopped too
   const front = tab(); stash(front); load(t); bg = true;
   try { fn(); finishTyping(); } finally { bg = false; stash(t); load(front); }
-  t.unread = true; renderTabs();
+  if (!t.unread) { t.unread = true; renderTabs(); }   // once, not per streamed token
 }
 function goNeed() {                              // jump to the waiting question: off claude.ai, menu shut, its tab in front
   closeMenu(); cc.app('spoff'); if (cfg.claudeWeb) cc.app('claude');
@@ -745,13 +750,13 @@ setTimeout(renderTabs);                          // after the rest of the script
 
 const runEl = document.getElementById('run');
 runEl.addEventListener('click', () => hideBubble());   // the chip doubles as the close button (the conversation stays)
-setInterval(() => { runEl.classList.toggle('on', !!busy); renderTabs.busy !== (renderTabs.busy = tabList.map(t => t.id === loaded ? busy : t.s?.busy).join()) && renderTabs(); }, 150);   // follows the real working state
+setInterval(() => { if (!bubble.classList.contains('show')) return; runEl.classList.toggle('on', !!busy); renderTabs.busy !== (renderTabs.busy = tabList.map(t => t.id === loaded ? busy : t.s?.busy).join()) && renderTabs(); }, 150);   // follows the real working state
 
 // safeword: .stop on its own (or "stop" said out loud) stops THIS tab's reply and its queue; other tabs keep working (user 2026-12-13).
 // Nothing else interrupts (Esc doesn't: too easy to hit by accident). "stop" in lower case or inside a sentence is just a message.
 const STOP = /^\s*\.stop\s*[.!]*\s*$/i, STOP_VOICE = /^\s*stop\s*[.!]*\s*$/i;
 // .skip, .pause, .queue ["song"], .play "song", .vol 40 ... the . prefix keeps normal sentences from triggering them
-const CMD_SRC = '^\\s*\\.(SKIP|NEXT|BACK|PREV|REPLAY|PAUSE|PLAY|RESUME|QUEUE|VOL|VOLUME|DISK|RAM|CPU|BATTERY|IP|UPTIME|LOCK|OPEN)(?:\\s+[\\["\'“]*(.+?)[\\]"\'”]*)?\\s*[.!]*\\s*$';
+const CMD_SRC = '^\\s*\\.(SKIP|NEXT|BACK|PREV|REPLAY|PAUSE|PLAY|RESUME|QUEUE|VOL|VOLUME|DISK|RAM|CPU|BATTERY|IP|UPTIME|LOCK|OPEN|GAME)(?:\\s+[\\["\'“]*(.+?)[\\]"\'”]*)?\\s*[.!]*\\s*$';
 const CMD = new RegExp(CMD_SRC, 'i');
 function stopTab() {
   const t = tab(); cc.cancel(tabOn); hideAt = 0; if (busy) t.cut = true;
@@ -885,7 +890,7 @@ const finalize = t => { if (!cur) return; cur.raw = t; cur.final = true; if (sho
 cc.on('text', (t, id) => inTab(id, () => { streaming = false; speak(t); finalize(t); setMood('think'); }));
 // streamed replies: words land as Claude writes them; 'said' then carries the whole block
 let streaming = false;
-cc.on('delta', (t, id) => inTab(id, () => { setMood('think'); tab().down = (tab().down || 0) + t.length; if (!streaming) { streaming = true; speak(t); } else { target += t.replace(/\*\*|__|`/g, ''); cur.raw += t; if (!bg && bubble.classList.contains('show')) showBubble(); } }));
+cc.on('delta', (t, id) => inTab(id, () => { setMood('think'); tab().down = (tab().down || 0) + t.length; if (!streaming || !cur) { streaming = true; speak(t); } else {   /* !cur: screen cleared mid-stream, carry on in a fresh reply */ target += t.replace(/\*\*|__|`/g, ''); cur.raw += t; if (!bg && bubble.classList.contains('show')) showBubble(); } }));
 cc.on('said', (t, id) => inTab(id, () => { streaming = false; finalize(t); }));
 cc.on('result', (r, id) => inTab(id, () => {
   if (r.denied.length && !bg) hud.textContent = '× denied: ' + [...new Set(r.denied)].join(', ');
@@ -920,7 +925,8 @@ let deskFront = false, wbox = null, wboxT = 0;
 let homeBox = null;   // his last known spot in the small window (wallpaper home or where he was dragged): restored the moment the big window closes, so he's never 'nowhere'
 cc.on('mode', m => { deskFront = m === 'desk'; });
 let wpPose = 'lean', wpFlip = false;
-cc.on('wp-box', d => { homeBox = d.box; if (appMode) { if (d.pose) { wpPose = d.pose; wpFlip = !!d.flip; } return; } wbox = d.box; wboxT = performance.now(); if (d.pose) { wpPose = d.pose; wpFlip = !!d.flip; } place(); });   // window coordinates
+// box null = he's glitched off the wallpaper: keep his last spot so the chat can still draw him there (WE is paused behind maximised apps, so no new box may come); wboxT stays old so desktop clicks there aren't caught; a new spot while drawn = teleport glitch, not a slide
+cc.on('wp-box', d => { if (d.box) homeBox = d.box; if (appMode) { if (d.pose) { wpPose = d.pose; wpFlip = !!d.flip; } return; } if (d.box) { if (copyOn && wbox && Math.abs(wbox[0] - d.box[0]) + Math.abs(wbox[3] - d.box[3]) > 12) copyGlitch = performance.now() + 300; wbox = d.box; wboxT = performance.now(); } else wbox ||= homeBox; if (d.pose) { wpPose = d.pose; wpFlip = !!d.flip; } place(); });   // window coordinates
 // ---- app mode: a normal window; he stands on the stage strip at the top, the bubble fills the window
 let appMode = false;
 // claude.ai's still picture while the ☰ menu is open (main: freezeClaude); the menu (z-index 10) draws over it
@@ -996,7 +1002,7 @@ function sizeInput(h, drag) {
   bubble.style.setProperty('--inh', inH + 'px');
   const grow = Math.max(0, inH - OLD_IN);   // vs the old one-line box: the chat log keeps its full height
   bubble.style.setProperty('--grow', grow + 'px');
-  if (grow !== sizeInput.g) cc.act('grow', sizeInput.g = grow);
+  sizeInput.g = grow;
   isz.classList.toggle('cap', inH >= cap);
   // one hint ever, held long enough to read; ⧉ blips only while he's saying it
   if (drag && inH >= cap - 4 && !localStorage.neonBigHint && !appMode
@@ -1027,13 +1033,13 @@ addEventListener('mousemove', e => {
 });
 // with the chat open, press and drag him anywhere; a click without moving is still his teleport glitch
 let dragFrom = null;
-const grabBox = e => !appMode && !!e.target.closest('#head, #gauge') && !e.target.closest('#run, #ubtn');   // the bubble's header strip moves him + the chat together
+const grabBox = e => !appMode && !!e.target.closest('#head, #gauge') && !e.target.closest('#run, #ubtn, #cbtn');   // the bubble's header strip moves him + the chat together
 addEventListener('mousedown', e => { if (e.button === 0 && (overHim(e) || grabBox(e)) && bubble.classList.contains('show')) { dragFrom = [e.screenX, e.screenY]; dragBox = grabBox(e); cc.drag(true); } });
 let dragBox = false;
 addEventListener('mouseup', e => {
   if (e.button !== 0) return;
   if (dragFrom) { cc.drag(false); const moved = Math.hypot(e.screenX - dragFrom[0], e.screenY - dragFrom[1]) > 4; dragFrom = null; if (moved || dragBox) return; }   // a click on the header isn't a teleport
-  if (overHim(e)) { if (alertOn) { endAlert(); cc.act('chat'); } else cc.teleport(); }
+  if (overHim(e)) { if (alertOn) { endAlert(); alertSrc === 'claude' ? cc.app('claudeai') : cc.act('chat'); } else cc.teleport(); }
 });
 addEventListener('blur', () => { if (dragFrom) { dragFrom = null; cc.drag(false); } });
 addEventListener('contextmenu', e => { e.preventDefault(); if (overHim(e)) cc.act('chat'); });   // right-click him = open the chat
@@ -1130,11 +1136,11 @@ const lockEl = document.getElementById('lock');
 lockEl.addEventListener('click', () => cc.lock());
 cc.on('pin', p => { pinned = p.pinned; locked = p.locked; lockEl.classList.toggle('on', locked); if (locked && !bubble.classList.contains('show')) openInput(); });
 // game cameo (main sends it when Cyberpunk 2077 goes full screen): he teleports in over the game, waves, says the line, leaves
-let cameoUntil = 0, cameoPose = 'wave', alertOn = false, alertT = 0;
+let cameoUntil = 0, cameoPose = 'wave', alertOn = false, alertT = 0, alertSrc = 'chat';
 // Metal Gear style '!': he pops up alone (no chat box) over his spot when a reply is done or he needs an OK. Click him = open the
 // chat, Esc (main grabs it globally for these 5 s only) or just wait = gone
-function alertHim() {
-  if (appMode) return;                           // the big window is the chat already
+function alertHim(src) {
+  if (appMode) return; alertSrc = src || 'chat';                           // the big window is the chat already
   const now = performance.now(); cameoUntil = now + 5000; wakeLoop(); cameoPose = 'idle'; alertOn = true;
   wbox ||= [innerWidth - 130, innerHeight - 104, innerWidth - 34, innerHeight - 24];
   delete cameoEl.dataset.kind; clearTimeout(cameoT); cameoEl.textContent = '!'; cameoEl.className = 'bang on'; cameoEl.style.maxWidth = '';
@@ -1209,6 +1215,7 @@ cc.on('cameo', t => {
 function drawCopy(now) {
   if (appMode) wbox = stageCache ||= stageBox();   // measured once per layout change, not every frame
   else if (wbox) homeBox = wbox;                   // keep the memory current (drags move wbox)
+  else if (bubble.classList.contains('show')) { wbox = homeBox || [innerWidth - 130, innerHeight - 104, innerWidth - 34, innerHeight - 24]; place(); }   // chat open, no spot known yet: draw him anyway (his home, else bottom-right)
   if (placeLine && wbox && cameoEl.classList.contains('on')) { const r = bubble.classList.contains('show') && bubble.getBoundingClientRect();
     const k = wbox.join() + (r ? ',' + [r.left, r.top, r.width, r.height].join() : '') + ',' + innerWidth + ',' + innerHeight + ',' + screenX + ',' + screenY; if (k !== placeKey) { placeKey = k; placeLine(); } }
   // the chat's own open/close animation never touches him; while the chat is open he stays frozen in place
@@ -1252,7 +1259,7 @@ const esc = t => t.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&g
 const GLYPHS = '/\\<>#*+=%$&';
 function typeStep(now) {
   const stick = atBottom();
-  shown = Math.min(target.length, shown + 1 + (Math.random() < .5));
+  shown = Math.min(target.length, shown + Math.max(1 + (Math.random() < .5), Math.ceil((target.length - shown) / 40)));   // catch up when the stream is far ahead
   const c = target[shown - 1];
   nextT = now + (/[.!?]/.test(c) ? 140 : /[,;:]/.test(c) ? 60 : 12 + Math.random() * 18);
   // settled text grows in one text node; only the last few glowing letters are redrawn (rebuilding the whole reply each frame got slow on long answers)
@@ -1289,6 +1296,13 @@ function gauge(g) {
   gaugeEl.classList.add('on');
 }
 // 5H button: opens the bar and fetches fresh numbers; click again to close. Nothing runs in the background.
+const cbtn = document.getElementById('cbtn'); cbtn.innerHTML = document.querySelector('#win .cllogo').innerHTML;   // same Claude mark as the title bar's
+cbtn.addEventListener('click', e => { e.stopPropagation(); cc.app('claudeai'); });
+// claude.ai finished a reply you weren't watching: chat closed = his '!' (click him = claude.ai), else a line by him + the button pulses
+cc.on('claude-alert', () => { document.body.classList.add('cneed');
+  if (!appMode && !bubble.classList.contains('show')) return alertHim('claude');
+  nudge(CP() ? 'claude.ai came back with your answer, choom.' : 'claude.ai has answered.', false, 5000); });
+cc.on('claude-seen', () => document.body.classList.remove('cneed'));
 const ubtn = document.getElementById('ubtn');
 ubtn.addEventListener('click', async e => { e.stopPropagation();
   if (gaugeEl.classList.contains('on')) { gaugeEl.classList.remove('on'); ubtn.classList.remove('on'); return; }

@@ -84,7 +84,7 @@ function toolStart(t) {
     const host = t.parent && toolEls.get(t.parent);
     if (host) (host.querySelector(':scope > .kids') || host).appendChild(el);
     else { const stick = atBottom(); actAdd(el); if (stick || bg) say.scrollTop = 1e9; }   // into the activity group; the '...' stays last
-    if (t.id) toolEls.set(t.id, el);
+    if (t.id) { toolEls.set(t.id, el); if (toolEls.size > 400) toolEls.delete(toolEls.keys().next().value); }   // cap: kept every tool's DOM forever (oldest ones never get children)
   }
   el.tool = t.name; if (!t.early) el.input = i;
   el.querySelector('.nm').textContent = NAMES[t.name] || name;
