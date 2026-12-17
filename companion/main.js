@@ -140,8 +140,13 @@ const ollamaUp = () => fetch(OLLAMA + '/api/version').then(r => r.ok, () => fals
 const busy = { full: false, cpu: false }, cpuLoad = [];
 const gameMode = () => st.game === 'on' || (st.game !== 'off' && (busy.full || busy.cpu));
 let wasGame = false;
+// game mode runs Haiku-class models only: Claude = Haiku; ChatGPT/Gemini only if their list has a mini/flash model (none known = not allowed)
+const gmModel = p => p === 'claude' ? 'haiku' : Object.keys(plist[p] || {}).find(k => /mini|flash/i.test(k) && !/image|tts|live|audio/i.test(k));
+const cModel = () => gameMode() ? 'haiku' : st.model;
 function gameCheck() {
-  const g = gameMode(); if (g === wasGame) return; wasGame = g;
+  if (st.game === 'off' && !busy.full && !busy.cpu) st.game = 'auto';   // 'off' (button) lasts until the game closes / CPU calms
+  const g = gameMode(); if (g === wasGame) return; wasGame = g; send('game', g);
+  if (g && st.app) setApp(false); prewarm();   // big window docks back; the warm Claude process restarts on Haiku
   if (g) fetch(OLLAMA + '/api/ps').then(r => r.json()).then(j => (j.models || []).forEach(m =>   // free the VRAM now, not after keep_alive
     fetch(OLLAMA + '/api/generate', { method: 'POST', body: JSON.stringify({ model: m.name, keep_alive: 0 }) }).catch(() => {}))).catch(() => {});
   send('note', g ? '🎮 Game mode: local models off, . commands still work.' : 'Game mode off: local models back on.');
@@ -290,6 +295,7 @@ function ask(prompt, retried) {
     send('text', `Switched to ${PROVIDERS[p]}.` + (auth[p] && !auth[p].in ? ' You need to sign in first: ☰ menu, Sign in.' : ''));
     return send('done', { code: 0, err: '' });
   }
+  if (gameMode() && !isLocal() && !gmModel(st.provider)) { send('text', `🎮 Game mode only runs Haiku-class models, and ${PROVIDERS[st.provider]} has none I can pick. Say "switch to Claude" (runs Haiku), or turn game mode off.`); return send('done', { code: 0, err: '' }); }
   if (isLocal() && gameMode()) { send('text', '🎮 Game mode is on, so local models are off. Use . commands, switch to Claude, or type .game off.'); return send('done', { code: 0, err: '' }); }
   if (restyled.delete(tabId()) && !retried) prompt = `(Note from the app: the user just changed your talking style to "${st.style}". From this reply on, use only that style${st.style === 'cyberpunk' ? '' : ' in plain, normal English, with none of the slang from your earlier replies'}.)\n\n` + prompt;
   // Claude Code's long system prompt + tool output drowns the style after a few turns: restate it on every message (not shown in the chat)
@@ -353,8 +359,8 @@ const localArgs = mcp => ['-p', '--output-format', 'stream-json', '--verbose', '
   '--system-prompt-file', promptFile(`prompt-local-${st.style}`, [PERSONA, STYLES[st.style], localNote()].join('\n')), '--settings', '{"disableAllHooks":true,"autoMemoryEnabled":false}', '--disable-slash-commands',   // no memory index: 6k chars a 9B misreads as rules
   '--permission-mode', st.mode === 'bypassPermissions' ? 'default' : st.mode || 'default', ...mcp,   // same MCP servers as Claude: the account's enabled ones, picked per message by mcpFor
   '--permission-prompt-tool', 'mcp__companion__approve', '--allowedTools', ...AUTO_ALLOW, 'mcp__companion__fetch_page'];
-const claudeArgs = mcp => isLocal() ? localArgs(mcp) : ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--model', st.model,
-  '--append-system-prompt-file', promptFile(`prompt-${st.model}-${st.style}`, [PERSONA, STYLES[st.style], 'You are currently running on ' + MODELS[st.model] + '.', ctxPointer].join('\n')),
+const claudeArgs = mcp => isLocal() ? localArgs(mcp) : ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--model', cModel(),
+  '--append-system-prompt-file', promptFile(`prompt-${cModel()}-${st.style}`, [PERSONA, STYLES[st.style], 'You are currently running on ' + MODELS[cModel()] + '.', ctxPointer].join('\n')),
   '--permission-mode', st.mode || 'default', ...mcp, '--permission-prompt-tool', 'mcp__companion__approve', '--allowedTools', ...AUTO_ALLOW];
 function streamer() {                                       // stream-json events -> page: words as they arrive ('delta'), full blocks for voice ('said')
   let streamed = false, lastUuid = null; const local = isLocal();   // the provider this run started on, for where its session id goes
@@ -388,7 +394,7 @@ function streamer() {                                       // stream-json event
 // ---- warm Claude: one process kept running with this model, style and conversation, fed messages over stdin (stream-json).
 // Skips the ~5 s CLI start on every message. Rebuilt in the background whenever model/style/conversation changes.
 let warm = null, warmIdle = null;
-const warmKey = (t = tabNow) => [isLocal() ? 'local:' + localModel() : st.model, st.style, st.mode, st.think, t, sessOf(t) || ''].join('|');
+const warmKey = (t = tabNow) => [isLocal() ? 'local:' + localModel() : cModel(), st.style, st.mode, st.think, t, sessOf(t) || ''].join('|');
 function stopWarm(idle) { if (!warm) return; if (idle === true && warm.turn) { warmIdle = setTimeout(stopWarm, 10 * 60e3, true); return; }   // idle timer: never kill a reply mid-turn
   const p = warm.proc; warm = null; execFile('taskkill', ['/pid', String(p.pid), '/T', '/F'], { windowsHide: true }, () => {}); }
 function startWarm() {
@@ -429,7 +435,7 @@ function prewarm() {                                         // get the next eve
 
 // ChatGPT via Codex: shell commands run in its workspace-write sandbox (home folder), nothing asks (codex exec can't prompt)
 function askCodex(prompt) {
-  const ss = st.sessions, sid = ss.chatgpt, m = st.pmodel.chatgpt;
+  const ss = st.sessions, sid = ss.chatgpt, m = gameMode() ? gmModel('chatgpt') : st.pmodel.chatgpt;
   const args = [CODEX[1], 'exec', ...(sid ? ['resume', sid] : []), '--json', '--skip-git-repo-check', '--sandbox', 'workspace-write', ...(m ? ['-m', m] : []), '-'];
   runCli(CODEX[0], args, sid ? prompt : providerNote() + prompt, ev => {
     if (ev.type === 'thread.started' && ev.thread_id) { ss.chatgpt = ev.thread_id; save(); }
@@ -441,7 +447,7 @@ function askCodex(prompt) {
 }
 // Gemini via Antigravity CLI: allows its terminal commands without prompting; everything else is refused (no prompts in print mode)
 function askAgy(prompt) {
-  const ss = st.sessions, sid = ss.gemini, m = st.pmodel.gemini;
+  const ss = st.sessions, sid = ss.gemini, m = gameMode() ? gmModel('gemini') : st.pmodel.gemini;
   const args = ['-p', sid ? prompt : providerNote() + prompt, '--output-format', 'stream-json', '--settings', JSON.stringify({ permissions: { allow: ['command(*)'] } }),
     ...(sid ? ['--conversation', sid] : []), ...(m ? ['--model', m] : [])];
   runCli(AGY, args, null, ev => {
@@ -629,7 +635,7 @@ app.whenReady().then(() => {
   findBins().then(() => { loadLocalModels(); refreshAuth().then(a => { if (a.gemini?.in) loadGeminiModels(); }); send('apps', { apps: appsState(), dl: dlState(), providers: provList() }); });
   setTimeout(checkUpdates, 60e3); setInterval(checkUpdates, 6 * 3600e3);   // keeps the Update button honest
   setTimeout(refreshQuips, 20e3); setInterval(refreshQuips, 2 * 3600e3);   // fresh lines on boot, then every 2 h (time of day moves on)
-  win.webContents.on('did-finish-load', () => { send('settings', st); if (st.app) setApp(true); });
+  win.webContents.on('did-finish-load', () => { send('settings', st); send('game', gameMode()); if (st.app) setApp(true); });
 
 
   ipcMain.on('mouse', (_, over) => st.app || win.setIgnoreMouseEvents(!over, { forward: true }));
@@ -926,6 +932,7 @@ function setMax(on) {
   win.setBounds(on ? screen.getDisplayMatching(win.getBounds()).workArea : st.appBounds || win.getBounds()); fitClaude();
 }
 function setApp(on, reopen, now) {                        // reopen: dock back into the bubble with the chat open; else close it. now: skip the collapse
+  if (on && !st.app && gameMode()) return send('note', '🎮 Big window is off in game mode: Spotify stays in the little hub.');
   if (!on && st.app && !now) {                            // leaving: the page plays its CRT-off collapse first (claude.ai's native view can't animate, so it goes now)
     if (setApp.out) return;                               // already on its way out (a second click)
     setApp.out = true; send('appout');                    // the page: he teleports out, then the window collapses
@@ -983,6 +990,7 @@ function idleClaude() { clearTimeout(claudeIdleT); if (claudeView && !webShown()
   if (!claudeView || webShown() || claudeBusy) return; claudeView.webContents.close(); claudeView = null; }, 5 * 60e3); }
 // the header's claude.ai button and a click on a claude.ai '!': the big window showing claude.ai
 function openClaudeAi() {
+  if (gameMode()) return setApp(true);
   if (spOn) { spOn = false; send('spview', false); }
   if (!st.claudeWeb) setBigWin(true); else if (st.app) showClaudeFx(true);
   if (!st.app) setApp(true);
@@ -1000,6 +1008,7 @@ async function freezeClaude() {
 // Spotify panel in the big window (sp.js, drawn in the page over the Web API; audio plays in the Spotify app via Connect). Not persisted.
 let spOn = false;
 function toggleSp(on = !spOn) {
+  if (on && gameMode()) return setApp(true);           // the Spotify panel lives in the big window: refused (setApp says why)
   spOn = on; send('spview', spOn);
   if (on && !st.app) return setApp(true);             // from the bubble: pop out, then setApp shows the panel
   showClaudeFx(st.app);
@@ -1024,7 +1033,7 @@ async function showClaudeFx(on) {
   if (!cur && want && lastShot) { makeClaude(); send('claude-shot', { ...lastShot, fx: 'in' }); await new Promise(r => setTimeout(r, 160)); showClaude(on); return setTimeout(() => send('claude-shot', null), 120); }
   showClaude(on);
 }
-function setBigWin(web) { st.claudeWeb = web; save(); send('settings', st); if (web) makeClaude(); showClaudeFx(st.app); }
+function setBigWin(web) { if (web && gameMode()) return setApp(true); st.claudeWeb = web; save(); send('settings', st); if (web) makeClaude(); showClaudeFx(st.app); }
 // the small window's spot for his wallpaper box (screen-wide page coords), and his box inside that window
 function homeFor(box, W) {
   const b = screen.getPrimaryDisplay().bounds, k = b.width / (W || b.width), bx = box.map(v => v * k);
@@ -1180,7 +1189,8 @@ async function sysCmd({ c, arg }) {
   const L = (cp, n) => st.style === 'cyberpunk' ? cp : n, gb = b => (b / 2 ** 30).toFixed(1) + ' GB';
   try {
     if (c === 'DISK') { const s = await fs.promises.statfs('C:\\'); const t = `C: ${gb(s.bavail * s.bsize)} free of ${gb(s.blocks * s.bsize)}`; return '💾 ' + L(t + (s.bavail / s.blocks > .2 ? '. Plenty of room for loot.' : '. Getting tight, choom.'), t + '.'); }
-    if (c === 'GAME') { const a = arg.toLowerCase(); if (['on', 'off', 'auto'].includes(a)) { st.game = a; save(); gameCheck(); }
+    if (c === 'GAME') { let a = arg.toLowerCase(); if (a === 'toggle') a = !gameMode() ? 'on' : busy.full || busy.cpu ? 'off' : 'auto';   // the 🎮 button
+      if (['on', 'off', 'auto'].includes(a)) { st.game = a; save(); gameCheck(); }
       return `🎮 Game mode ${gameMode() ? 'ON' : 'off'} (${st.game || 'auto'}${(st.game || 'auto') === 'auto' ? ': full-screen app ' + (busy.full ? 'yes' : 'no') + ', CPU busy ' + (busy.cpu ? 'yes' : 'no') : ''}). .game on / off / auto`; }
     if (c === 'RAM') { const t = `RAM: ${gb(os.freemem())} free of ${gb(os.totalmem())}`; return '🧠 ' + t + '.'; }
     if (c === 'CPU') { const p = await psOut('(Get-CimInstance Win32_Processor | Measure-Object LoadPercentage -Average).Average'); return `⚙ CPU at ${p || '?'}% · ${os.cpus()[0]?.model.trim()}`; }
