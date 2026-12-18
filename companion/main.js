@@ -140,6 +140,7 @@ const ollamaUp = () => fetch(OLLAMA + '/api/version').then(r => r.ok, () => fals
 const busy = { full: false, cpu: false }, cpuLoad = [];
 const gameMode = () => st.game === 'on' || (st.game !== 'off' && (busy.full || busy.cpu));
 let wasGame = false;
+const gameSeen = new Set();   // full-screen pids (and 'cpu') whose couch cameo already played this session
 // game mode runs Haiku-class models only: Claude = Haiku; ChatGPT/Gemini only if their list has a mini/flash model (none known = not allowed)
 const gmModel = p => p === 'claude' ? 'haiku' : Object.keys(plist[p] || {}).find(k => /mini|flash/i.test(k) && !/image|tts|live|audio/i.test(k));
 const cModel = () => gameMode() ? 'haiku' : st.model;
@@ -147,10 +148,12 @@ function gameCheck() {
   if (st.game === 'off' && !busy.full && !busy.cpu) st.game = 'auto';   // 'off' (button) lasts until the game closes / CPU calms
   const g = gameMode(); if (g === wasGame) return; wasGame = g;
   const auto = g && st.game !== 'on';   // a game / busy CPU switched it on (not the button): he spawns in on the couch with his TV
-  send('game', { on: g, auto, fx: true }); if (auto && !st.app) win.showInactive();
+  const key = busy.full ? busy.fullPid : 'cpu', cameo = auto && !gameSeen.has(key); if (cameo) gameSeen.add(key);   // once per launch: alt-tabbing back into the game stays quiet
+  send('game', { on: g, auto, cameo, fx: true }); if (cameo && !st.app) win.showInactive();
   if (g && st.app) setApp(false); prewarm();   // big window docks back; the warm Claude process restarts on Haiku
   if (g) fetch(OLLAMA + '/api/ps').then(r => r.json()).then(j => (j.models || []).forEach(m =>   // free the VRAM now, not after keep_alive
-    fetch(OLLAMA + '/api/generate', { method: 'POST', body: JSON.stringify({ model: m.name, keep_alive: 0 }) }).catch(() => {}))).catch(() => {});
+    fetch(OLLAMA + '/api/generate', { method: 'POST', body: JSON.stringify({ model: m.name, keep_alive: 0 }) }).catch(() => {}))).catch(() => {});
+
 }
 let cpuPrev = os.cpus();
 setInterval(() => {                                        // CPU busy = over 85% averaged across 15 s; calm again under 60%
@@ -1128,7 +1131,7 @@ function watchForeground() {
       const [tag, pid, cls] = l.trim().split(' ');
       if (tag === 'KEY') { send('ptt', pid === '1'); continue; }   // push-to-talk: hold Right Alt (AltGr) anywhere
       // a known app/game just came up: he pops up over it, waves, says his line. Never focus: the app keeps the keyboard
-      if (tag === 'FULL') { if (+pid !== process.pid) { busy.full = cls === '1'; gameCheck(); } continue; }   // our own full-screen overlay doesn't count
+      if (tag === 'FULL') { if (+pid !== process.pid) { busy.full = cls === '1'; if (busy.full) busy.fullPid = pid; gameCheck(); } continue; }   // our own full-screen overlay doesn't count
       if (tag === 'GAME') { const l = CAMEO[pid]; if (l && !st.app && !cameoSeen.has(pid)) { cameoSeen.add(pid); win.showInactive(); send('cameo', l[st.style === 'cyberpunk' ? 0 : 1]); } continue; }   // only the app's first launch this session
       if (!cls || +pid === process.pid || /^Shell_(Secondary)?TrayWnd$/.test(cls)) continue;   // our own window / taskbar: keep the mode
       const desk = /^(Progman|WorkerW)$/.test(cls);
