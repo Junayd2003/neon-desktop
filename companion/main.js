@@ -145,11 +145,12 @@ const gmModel = p => p === 'claude' ? 'haiku' : Object.keys(plist[p] || {}).find
 const cModel = () => gameMode() ? 'haiku' : st.model;
 function gameCheck() {
   if (st.game === 'off' && !busy.full && !busy.cpu) st.game = 'auto';   // 'off' (button) lasts until the game closes / CPU calms
-  const g = gameMode(); if (g === wasGame) return; wasGame = g; send('game', g);
+  const g = gameMode(); if (g === wasGame) return; wasGame = g;
+  const auto = g && st.game !== 'on';   // a game / busy CPU switched it on (not the button): he spawns in on the couch with his TV
+  send('game', { on: g, auto, fx: true }); if (auto && !st.app) win.showInactive();
   if (g && st.app) setApp(false); prewarm();   // big window docks back; the warm Claude process restarts on Haiku
   if (g) fetch(OLLAMA + '/api/ps').then(r => r.json()).then(j => (j.models || []).forEach(m =>   // free the VRAM now, not after keep_alive
-    fetch(OLLAMA + '/api/generate', { method: 'POST', body: JSON.stringify({ model: m.name, keep_alive: 0 }) }).catch(() => {}))).catch(() => {});
-  send('note', g ? '🎮 Game mode: local models off, . commands still work.' : 'Game mode off: local models back on.');
+    fetch(OLLAMA + '/api/generate', { method: 'POST', body: JSON.stringify({ model: m.name, keep_alive: 0 }) }).catch(() => {}))).catch(() => {});
 }
 let cpuPrev = os.cpus();
 setInterval(() => {                                        // CPU busy = over 85% averaged across 15 s; calm again under 60%
@@ -635,7 +636,7 @@ app.whenReady().then(() => {
   findBins().then(() => { loadLocalModels(); refreshAuth().then(a => { if (a.gemini?.in) loadGeminiModels(); }); send('apps', { apps: appsState(), dl: dlState(), providers: provList() }); });
   setTimeout(checkUpdates, 60e3); setInterval(checkUpdates, 6 * 3600e3);   // keeps the Update button honest
   setTimeout(refreshQuips, 20e3); setInterval(refreshQuips, 2 * 3600e3);   // fresh lines on boot, then every 2 h (time of day moves on)
-  win.webContents.on('did-finish-load', () => { send('settings', st); send('game', gameMode()); if (st.app) setApp(true); });
+  win.webContents.on('did-finish-load', () => { send('settings', st); send('game', { on: gameMode() }); if (st.app) setApp(true); });
 
 
   ipcMain.on('mouse', (_, over) => st.app || win.setIgnoreMouseEvents(!over, { forward: true }));
@@ -700,7 +701,7 @@ app.whenReady().then(() => {
   win.webContents.on('did-finish-load', () => { send('pin', pinInfo()); if (pin || lastBox) send('wp-box', { box: pin ? pin.box : lastBox }); });
   ipcMain.on('teleport', () => push({ teleport: 1 }));
   // right-click on him: the styled menu drawn in the overlay page (the tray keeps the native menu)
-  ipcMain.on('menu', async () => { await Promise.all([freezeClaude(), loadLocalModels()]); win.focus(); win.webContents.focus(); send('menu', { models: MODELS, providers: provList(), plist, styles: Object.keys(STYLES), st, auth, updates, apps: appsState(), dl: dlState() }); refreshAuth(); });
+  ipcMain.on('menu', async () => { await Promise.all([freezeClaude(), loadLocalModels()]); win.focus(); win.webContents.focus(); send('menu', { models: MODELS, providers: provList(), plist, styles: Object.keys(STYLES), st, auth, game: gameMode() ? { claude: 'haiku', chatgpt: gmModel('chatgpt'), gemini: gmModel('gemini') } : null, updates, apps: appsState(), dl: dlState() }); refreshAuth(); });
   // chat tabs: each tab keeps its own Claude session, other providers' sessions and API history
   ipcMain.on('tab', (_, { act, id }) => {               // a running reply keeps going in its own tab (see als)
     // each tab keeps its own conversation AND its own model + talking style (picked when the tab opens)
