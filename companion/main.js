@@ -1174,7 +1174,7 @@ async function spToken() {
     body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: t.refresh_token }) });
   const n = await r.json(); if (!n.access_token) throw new Error('spotify refresh failed');
   Object.assign(t, n, { expires_at: Math.floor(Date.now() / 1000) + n.expires_in });   // same file the MCP uses, so both stay logged in
-  fs.writeFileSync(SP_CACHE + '.tmp', JSON.stringify(t)); fs.renameSync(SP_CACHE + '.tmp', SP_CACHE);   // atomic: a hard crash mid-write zeroed the login once (2026-12-19)
+  fs.writeFileSync(SP_CACHE + '.tmp', JSON.stringify(t), { flush: true }); fs.renameSync(SP_CACHE + '.tmp', SP_CACHE);   // atomic + flushed to disk: a hard crash mid-write zeroed the login once (2026-12-19)
   return t.access_token;
 }
 const spApi = async (method, p) => fetch('https://api.spotify.com/v1' + p, { method, headers: { Authorization: 'Bearer ' + await spToken() } });
