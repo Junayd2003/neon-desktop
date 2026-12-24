@@ -66,6 +66,7 @@ He'll queue his own song suggestions too.
 
 **Alt cursor**: hold Alt and right-click anything, or drag over text, for a menu right at the cursor: explain,
 fix, translate, search, snip an area, or add it to the chat. Maths and symbols that don't copy get read off the screen.
+Off in game mode, so games keep their Alt clicks.
 
 <img src="docs/companion/cursor.png" width="260" alt="The Alt cursor menu">
 

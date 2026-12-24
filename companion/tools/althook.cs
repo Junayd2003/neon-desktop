@@ -1,7 +1,8 @@
 // Neon Companion's Alt + cursor helper. Watches the mouse only (plus the state of the left Alt key):
 //   Alt + right-click            -> "R" line (the click is swallowed so the app's own menu stays shut)
 //   Alt + left-drag (text/area)  -> "S" line once Alt is let go
-// stdin: "copy" = Ctrl+C now (reports "C"), "paste <hwnd>" = bring that window forward and Ctrl+V (reports "V").
+// stdin: "copy" = Ctrl+C now (reports "C"), "paste <hwnd>" = bring that window forward and Ctrl+V (reports "V"),
+//   "game 1|0" = game mode: both Alt gestures off, clicks go straight to the game.
 // It also reports, for game mode, desktop mode and push-to-talk (polling, no keyboard hook):
 //   "FG <pid> <class>" foreground window changed, "FULL <pid> 0|1" it fills the screen, "KEY 1|0" Right Alt down / up,
 //   "GAME <key>" once per app run when a known app comes to the front (games: once their window fills the screen)
@@ -29,7 +30,7 @@ static class AltHook {
   delegate IntPtr LL(int n, IntPtr w, IntPtr l);
   [StructLayout(LayoutKind.Sequential)] struct POINT { public int x, y; }
   [StructLayout(LayoutKind.Sequential)] struct MS { public POINT pt; public uint data, flags, time; public IntPtr extra; }
-  static LL keep; static bool eatUp, drag; static POINT down;
+  static LL keep; static bool eatUp, drag; static volatile bool game; static POINT down;
   static bool Alt() { return (GetAsyncKeyState(0xA4) & 0x8000) != 0; }   // left Alt only (AltGr stays free for typing)
   static void Mask() { keybd_event(0xE8, 0, 0, UIntPtr.Zero); keybd_event(0xE8, 0, 2, UIntPtr.Zero); }   // so letting go of Alt doesn't open the app's menu bar
   static void Keys(byte k) { keybd_event(0x11, 0, 0, UIntPtr.Zero); keybd_event(k, 0, 0, UIntPtr.Zero); keybd_event(k, 0, 2, UIntPtr.Zero); keybd_event(0x11, 0, 2, UIntPtr.Zero); }
@@ -43,10 +44,10 @@ static class AltHook {
   static IntPtr Hook(int n, IntPtr w, IntPtr l) {
     if (n >= 0) { var m = (MS)Marshal.PtrToStructure(l, typeof(MS)); int msg = (int)w;
       if ((m.flags & 1) == 0) {                                  // ignore injected clicks
-        if (msg == 0x204 && Alt()) { eatUp = true; Mask(); var p = m.pt; var h = Top(p);
+        if (msg == 0x204 && !game && Alt()) { eatUp = true; Mask(); var p = m.pt; var h = Top(p);
           ThreadPool.QueueUserWorkItem(_ => Out("R\t" + p.x + "\t" + p.y + "\t" + h.ToInt64() + "\t" + Info(h) + "\t" + Name(p))); return (IntPtr)1; }
         if (msg == 0x205 && eatUp) { eatUp = false; return (IntPtr)1; }
-        if (msg == 0x201) { drag = Alt(); down = m.pt; if (drag) Mask(); }
+        if (msg == 0x201) { drag = !game && Alt(); down = m.pt; if (drag) Mask(); }
         if (msg == 0x202 && drag) { drag = false; var a = down; var b = m.pt;
           if (Math.Abs(a.x - b.x) + Math.Abs(a.y - b.y) > 8) { var h = Top(b);
             ThreadPool.QueueUserWorkItem(_ => {   // straight away: the copy lets go of Alt itself
@@ -83,6 +84,7 @@ static class AltHook {
     SetProcessDPIAware();                                        // physical pixels, like the screenshots
     new Thread(() => { string line; while ((line = Console.In.ReadLine()) != null) {
         if (line == "copy") { if (Alt()) { Mask(); keybd_event(0xA4, 0, 2, UIntPtr.Zero); Thread.Sleep(30); } Keys(0x43); Out("C"); }   // Alt still held: release it (for Windows) so this is Ctrl+C, not Ctrl+Alt+C
+        else if (line.StartsWith("game ")) game = line == "game 1";
         else if (line.StartsWith("paste ")) { Mask(); SetForegroundWindow(new IntPtr(long.Parse(line.Substring(6)))); Thread.Sleep(120); Keys(0x56); Out("V"); } }
       Environment.Exit(0); }) { IsBackground = true }.Start();
     new Thread(Watch) { IsBackground = true }.Start();

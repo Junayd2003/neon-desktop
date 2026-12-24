@@ -167,7 +167,7 @@ const gmModel = p => p === 'claude' ? 'haiku' : Object.keys(plist[p] || {}).find
 const cModel = () => gameMode() ? 'haiku' : st.model;
 function gameCheck() {
   if (st.game === 'off' && !busy.full && !busy.cpu) st.game = 'auto';   // 'off' (button) lasts until the game closes / CPU calms
-  const g = gameMode(); if (g === wasGame) return; wasGame = g;
+  const g = gameMode(); if (g === wasGame) return; wasGame = g; hookGame();
   const auto = g && st.game !== 'on';   // a game / busy CPU switched it on (not the button): he spawns in on the couch with his TV
   const key = busy.full ? busy.fullPid : 'cpu', cameo = auto && !gameSeen.has(key); if (cameo) gameSeen.add(key);   // once per launch: alt-tabbing back into the game stays quiet
   send('game', { on: g, auto, cameo, fx: true }); if (cameo && !st.app) win.showInactive();
@@ -810,8 +810,9 @@ function startHook() {
   if (!mt(exe)) return;
   hook = spawn(exe, [], { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] }); let buf = '';
   hook.stdout.on('data', d => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { const l = buf.slice(0, i).trim(); buf = buf.slice(i + 1); /^(FG|KEY|FULL|GAME) /.test(l) ? onForeground(l) : onHook(l.split('\t')); } });
-  hook.on('error', () => {}); hook.on('exit', () => { hook = null; if (!quitting) setTimeout(startHook, 3000); });
+  hookGame(); hook.on('error', () => {}); hook.on('exit', () => { hook = null; if (!quitting) setTimeout(startHook, 3000); });
 }
+const hookGame = () => hook?.stdin.write(`game ${+gameMode()}\n`);   // game mode: Alt + cursor is off, the game gets its clicks
 const hookCmd = (c, done) => new Promise(r => { if (!hook) return r(); hookWait[done] = r; hook.stdin.write(c + '\n'); setTimeout(r, 1500); });
 // read the selection by copying it, then put the user's clipboard back as it was
 // shortcut: this Electron only has readText/writeText, so only copied text survives the grab (a copied image or file is lost)
