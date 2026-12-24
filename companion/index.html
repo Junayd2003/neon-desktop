@@ -852,12 +852,14 @@ async function startRec() {
   showBubble(); setMood('listen'); tag.textContent = '//LISTENING ●'; if (!busy) hud.textContent = '';   // keep a running tool's line visible
   try { micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
   catch (e) { hud.textContent = '⚠ no microphone: ' + e.message; setMood('idle'); return; }
+  cc.call('voice');                              // Whisper's server starts while you talk
   chunks = []; rec = new MediaRecorder(micStream, { mimeType: 'audio/webm;codecs=opus' });
   rec.ondataavailable = e => chunks.push(e.data);
   rec.onstop = async () => {
     micStream.getTracks().forEach(t => t.stop()); rec = null;   // mic released between presses
     tag.textContent = '//TRANSCRIBING';
     try {
+      if (!await cc.call('voice')) throw new Error('it did not start');
       const r = await fetch(VS + '/stt', { method: 'POST', body: new Blob(chunks, { type: 'audio/webm' }) });
       if (!r.ok) throw new Error(await r.text());
       const { text } = await r.json();

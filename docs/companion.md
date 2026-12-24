@@ -60,6 +60,20 @@ He teleports with a red/cyan glitch, has a round pixel shadow, and changes pose 
 - Background lines (wallpaper quips, song comments) are written by a small **local model** (Qwen 3.5 4B on Ollama)
   so they don't use your Claude limit.
 
+## What stays loaded
+
+Only the overlay and a small input helper. Everything heavy starts on use and goes again:
+
+| Part | Starts | Stops |
+|---|---|---|
+| Whisper voice server (~530 MB) | when you hold Right Alt | 3 min after the last recording |
+| Ollama server and models | a Local chat, autocomplete, or a slang reply to log | model after 30 s to 2 min, server ~3 min after last use |
+| Warm Claude process (~250 MB) | when you open the chat | after 3 idle min |
+| claude.ai page (~450 MB) | when you show it | 2 min after you hide it, never mid-reply |
+| Alt + cursor popup | when you use it | after 1 min hidden |
+
+Background lines (quips, song comments) never load a model: they are only written while one is already up.
+
 ## Files
 
 | File | What it is |
@@ -69,8 +83,8 @@ He teleports with a red/cyan glitch, has a round pixel shadow, and changes pose 
 | `companion/preload.js` | The page's bridge to the main process |
 | `companion/approve-mcp.js` | Small MCP server: permission prompts in the bubble, `set_model`, `screenshot` |
 | `companion/persona.md` | His system prompt |
-| `companion/fg.ps1` | Watches the foreground window (desktop vs. app) |
-| `companion/voice/server.py` | Local voice: Whisper speech-to-text and Kokoro text-to-speech |
+| `companion/tools/althook.cs` | Small helper, compiled on first launch: Alt + cursor menu, foreground window (desktop, app, full screen) and push-to-talk |
+| `companion/voice/server.py` | Local voice input: Whisper speech-to-text, running only around a recording |
 | `companion/music-lines.json` | Song comments by genre |
 | `wallpaper/walkman.js` | The character himself (drawn in the wallpaper and in the overlay) |
 
@@ -78,8 +92,7 @@ He teleports with a red/cyan glitch, has a round pixel shadow, and changes pose 
 
 1. Install [Node.js](https://nodejs.org), [Claude Code](https://claude.com/claude-code) (signed in) and the wallpaper from [wallpaper.md](wallpaper.md).
 2. Copy `wallpaper/walkman.js` next to `companion/index.html`, then in `companion/`: `npm install` and `npm start`.
-3. Optional voice: `pip install faster-whisper kokoro-onnx` and put `kokoro-v1.0.int8.onnx` and `voices-v1.0.bin`
-   (from the [kokoro-onnx releases](https://github.com/thewh1teagle/kokoro-onnx/releases)) in `companion/voice/`.
+3. Optional voice input: in `companion/voice/`, create a venv called `.venv` and `pip install faster-whisper` in it. Needs `ffmpeg` on the PATH.
 4. Other providers and models: ☰ menu, **Models & updates**, then Install / Download.
 5. Optional Spotify: a Spotify developer app and the [spotify-mcp](https://github.com/varunneal/spotify-mcp) server
    added to Claude Code as `spotify`.

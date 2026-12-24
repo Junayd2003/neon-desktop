@@ -15,7 +15,7 @@ $ALL = [ordered]@{
     windhawk   = 'Start menu, taskbar, panels and app windows as navy glass (Windhawk, needs admin)'
     cursors    = 'Neon Glitch cursors'
     neonedge   = 'NeonEdge: glitchy frame around whatever window you are in'
-    wallpaper  = 'The audio-reactive wallpaper (needs Wallpaper Engine from Steam)'
+    wallpaper  = 'The audio-reactive wallpaper (needs frame-rust, free, or Wallpaper Engine from Steam)'
     hud        = 'HUD: clock + CPU/RAM/GPU/network panel (Rainmeter)'
     sounds     = 'Sound scheme'
     lockscreen = 'Lock + sign-in screen picture (needs admin)'
@@ -163,14 +163,15 @@ if ('neonedge' -in $Parts) {
 
 if ('wallpaper' -in $Parts) {
     Say 'Wallpaper'
-    if (-not (Find-WallpaperEngine)) {
-        Note 'Wallpaper Engine is not installed. It is paid, on Steam: https://store.steampowered.com/app/431960/'
+    if (-not (Find-FrameRust) -and -not (Find-WallpaperEngine)) {
+        Note 'It needs frame-rust (free: unzip the portable build into %USERPROFILE%\Tools\frame-rust, https://github.com/aliumutidiz/frame-rust/releases)'
+        Note 'or Wallpaper Engine (paid, on Steam: https://store.steampowered.com/app/431960/).'
         Note 'Once you have it, run this again, or just subscribe to Neon Glitch on the Workshop.'
     } else {
         $sig = '//' + ($Name.ToLower() -replace '[^a-z0-9]', '') + 'madethis'
-        Run 'copy the wallpaper into Wallpaper Engine and switch to it' {
+        Run 'install the wallpaper and switch to it' {
             & "$SRC\wallpaper\deploy.ps1" $(if ('terminal' -in $Parts -and $Name -ne 'NEON') { $sig })
-            & "$SRC\wallpaper\install-audio-watch.ps1" | Out-Null
+            if (-not (Find-FrameRust)) { & "$SRC\wallpaper\install-audio-watch.ps1" | Out-Null }   # frame-rust follows output changes itself
         }
     }
 }

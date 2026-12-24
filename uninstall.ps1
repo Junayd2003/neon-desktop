@@ -83,7 +83,9 @@ if ('wallpaper' -in $parts) {
     . "$SRC\paths.ps1"
     $we = Find-WallpaperEngine
     if ($we) { Run 'remove Neon Glitch from Wallpaper Engine' { Remove-Item "$we\projects\myprojects\neon_glitch" -Recurse -Force -ErrorAction SilentlyContinue } }
-    Note 'pick another wallpaper in Wallpaper Engine'
+    $fr = Find-FrameRust
+    if ($fr) { Run 'remove Neon Glitch from frame-rust' { Remove-Item "$fr\wallpapers\neon_glitch" -Recurse -Force -ErrorAction SilentlyContinue } }
+    Note 'pick another wallpaper in frame-rust / Wallpaper Engine'
 }
 
 if ('hud' -in $parts) {

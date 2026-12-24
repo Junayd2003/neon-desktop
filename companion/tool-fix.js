@@ -195,10 +195,11 @@ function sseFixer(tools, write) {
   };
 }
 
-function start(upstream) {
+function start(upstream, ready) {   // ready: awaited before each request (starts the model server if it's off)
   const up = new URL(upstream), proxy = { url: null };
   const srv = http.createServer((req, res) => {
-    const chunks = []; req.on('data', c => chunks.push(c)); req.on('end', () => {
+    const chunks = []; req.on('data', c => chunks.push(c)); req.on('end', async () => {
+      if (ready) await ready().catch(() => {});
       let body = Buffer.concat(chunks), tools = null;
       if (req.method === 'POST' && /\/v1\/messages(\?|$)/.test(req.url)) try { const j = JSON.parse(body); tools = j.tools || []; body = Buffer.from(JSON.stringify(annotate(slim(j)))); } catch {}
       const headers = { ...req.headers, host: up.host, 'content-length': body.length }; delete headers['accept-encoding'];

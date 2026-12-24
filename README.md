@@ -21,7 +21,7 @@ first. To put everything back:
 powershell -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\neon-desktop\app\uninstall.ps1"
 ```
 
-- **Wallpaper Engine** is paid ([Steam](https://store.steampowered.com/app/431960/)). If you have it, the wallpaper goes straight in.
+- **Wallpaper Engine** is paid ([Steam](https://store.steampowered.com/app/431960/)). If you have it, the wallpaper goes straight in. [frame-rust](https://github.com/aliumutidiz/frame-rust) is a free, lighter alternative.
 - **Windhawk mods** install from inside Windhawk. The installer opens it and lists the 7 to grab.
 
 ## The wallpaper
