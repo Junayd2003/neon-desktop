@@ -1,10 +1,10 @@
-# Puts the wallpaper on the desktop: through frame-rust if you have it (lighter), otherwise Wallpaper Engine.
+# Puts the wallpaper on the desktop: through Wallpaper Engine if you have it, otherwise frame-rust (free).
 # Wallpaper Engine: copies it into the "myprojects" folder and makes it reload.
 # Wallpaper Engine does not always notice file edits on its own; the -control openWallpaper call forces it.
 param([string]$Signature)   # e.g. -Signature '//yournamehere': replaces the drifting '//quanmadethis' tag
 . (Join-Path (Split-Path $PSScriptRoot) 'paths.ps1')
-$fr   = Find-FrameRust
 $we   = Find-WallpaperEngine
+$fr   = if (-not $we) { Find-FrameRust }
 if (-not $fr -and -not $we) { throw 'Neither frame-rust nor Wallpaper Engine found. Install one of them first.' }
 $proj = if ($fr) { Join-Path $fr 'wallpapers\neon_glitch' } else { Join-Path $we 'projects\myprojects\neon_glitch' }
 New-Item $proj -ItemType Directory -Force | Out-Null

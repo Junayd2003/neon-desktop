@@ -1,5 +1,5 @@
 # Makes everything appear the moment you sign in (per user, no admin):
-#  - Rainmeter and Wallpaper Engine start with Windows (Steam's own autostart may be off). With frame-rust, use its own "Start with Windows" setting
+#  - Rainmeter and Wallpaper Engine start with Windows (Steam's own autostart may be off). Without Wallpaper Engine, use frame-rust's own "Start with Windows" setting
 #  - NeonEdge gets a Startup-folder shortcut
 #  - removes Windows' ~10 s delay before startup apps launch
 #  - sets the plain desktop picture to the wallpaper still, so nothing else flashes before Wallpaper Engine draws
@@ -14,7 +14,7 @@ $still     = 'C:\ProgramData\NeonLock\lockscreen.png'   # written by wallpaper\s
 
 $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 if ($rainmeter -and 'rainmeter' -in $Only) { Set-ItemProperty $run -Name 'Rainmeter' -Value "`"$rainmeter`"" }
-if (-not (Find-FrameRust) -and (Test-Path $wallpaper) -and 'wallpaper' -in $Only) { Set-ItemProperty $run -Name 'Wallpaper Engine' -Value "`"$wallpaper`"" }
+if ((Test-Path $wallpaper) -and 'wallpaper' -in $Only) { Set-ItemProperty $run -Name 'Wallpaper Engine' -Value "`"$wallpaper`"" }
 
 $pyw = (Get-Command pythonw -ErrorAction SilentlyContinue).Source
 if ($pyw -and 'neonedge' -in $Only) {

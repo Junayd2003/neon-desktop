@@ -115,9 +115,9 @@ its API; `livelyAudioListener` is kept for Lively Wallpaper too.
 | `Math.random()<.3?EGG` | `.3` | share of fragments that are easter eggs |
 | `v>=.995` | | what counts as a "max" bar |
 
-## frame-rust or Wallpaper Engine
+## Wallpaper Engine or frame-rust
 
-It runs in either. [frame-rust](https://github.com/aliumutidiz/frame-rust) is free and lighter. With this wallpaper at 1080p and
+It runs in either. I use Wallpaper Engine because it looks better; [frame-rust](https://github.com/aliumutidiz/frame-rust) is free and lighter. With this wallpaper at 1080p and
 15 fps on my PC (private memory, all processes):
 
 | | Memory | CPU (one core) |
@@ -127,7 +127,7 @@ It runs in either. [frame-rust](https://github.com/aliumutidiz/frame-rust) is fr
 
 It is still a web page in a browser engine (WebView2), so don't expect the tiny numbers its native scenes get. It follows
 output-device changes itself, so the watcher below isn't needed. Unzip the portable build into
-`%USERPROFILE%\Tools\frame-rust` and run `deploy.ps1`; it is used whenever it's found. Its page address is
+`%USERPROFILE%\Tools\frame-rust` and run `deploy.ps1`; it is used when Wallpaper Engine isn't installed. Its page address is
 `https://frame.localhost`, which the companion's bridge allows.
 
 ## Install / update

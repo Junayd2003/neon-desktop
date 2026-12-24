@@ -15,7 +15,7 @@ $ALL = [ordered]@{
     windhawk   = 'Start menu, taskbar, panels and app windows as navy glass (Windhawk, needs admin)'
     cursors    = 'Neon Glitch cursors'
     neonedge   = 'NeonEdge: glitchy frame around whatever window you are in'
-    wallpaper  = 'The audio-reactive wallpaper (needs frame-rust, free, or Wallpaper Engine from Steam)'
+    wallpaper  = 'The audio-reactive wallpaper (needs Wallpaper Engine from Steam, or frame-rust, free)'
     hud        = 'HUD: clock + CPU/RAM/GPU/network panel (Rainmeter)'
     sounds     = 'Sound scheme'
     lockscreen = 'Lock + sign-in screen picture (needs admin)'
@@ -171,7 +171,7 @@ if ('wallpaper' -in $Parts) {
         $sig = '//' + ($Name.ToLower() -replace '[^a-z0-9]', '') + 'madethis'
         Run 'install the wallpaper and switch to it' {
             & "$SRC\wallpaper\deploy.ps1" $(if ('terminal' -in $Parts -and $Name -ne 'NEON') { $sig })
-            if (-not (Find-FrameRust)) { & "$SRC\wallpaper\install-audio-watch.ps1" | Out-Null }   # frame-rust follows output changes itself
+            if (Find-WallpaperEngine) { & "$SRC\wallpaper\install-audio-watch.ps1" | Out-Null }   # frame-rust follows output changes itself
         }
     }
 }
