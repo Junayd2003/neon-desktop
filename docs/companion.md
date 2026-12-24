@@ -66,11 +66,11 @@ Only the overlay and a small input helper. Everything heavy starts on use and go
 
 | Part | Starts | Stops |
 |---|---|---|
-| Whisper voice server (~530 MB) | when you hold Right Alt | 3 min after the last recording |
-| Ollama server and models | a Local chat, autocomplete, or a slang reply to log | model after 30 s to 2 min, server ~3 min after last use |
-| Warm Claude process (~250 MB) | when you open the chat | after 3 idle min |
-| claude.ai page (~450 MB) | when you show it | 2 min after you hide it, never mid-reply |
-| Alt + cursor popup | when you use it | after 1 min hidden |
+| Whisper voice server (~530 MB) | off by default: set `VOICE = true` in `main.js`, then hold Right Alt | 1 min after the last recording |
+| Ollama server and models | a Local chat, autocomplete, or a slang reply to log | model after 15 s to 1 min, server about a minute after that |
+| Warm Claude process (~250 MB) | when you open the chat | after 1 idle min |
+| claude.ai page (~450 MB) | when you show it | 30 s after you hide it, never mid-reply |
+| Alt + cursor popup | when you use it | after 15 s hidden |
 
 Background lines (quips, song comments) never load a model: they are only written while one is already up.
 

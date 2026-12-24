@@ -133,13 +133,13 @@ const toolFix = require('./tool-fix').start(OLLAMA, () => ensureOllama());   // 
 const LOCAL = { writer: 'qwen3.5:2b', chat: 'qwen3.5:9b', vision: 'gemma3:4b' };   // quips & song lines / local chat / screen glances
 // 24k context (32k spilled 19% onto the CPU): Claude Code's instructions + tools alone are ~10k tokens (Ollama's default 4k cut the question off).
 // Flash attention + 8-bit KV cache keep qwen3.5:9b + 32k fully on the 8 GB RTX 2060 Super.
-const OLLAMA_ENV = { OLLAMA_CONTEXT_LENGTH: '24576', OLLAMA_FLASH_ATTENTION: '1', OLLAMA_KV_CACHE_TYPE: 'q8_0', OLLAMA_MAX_LOADED_MODELS: '1', OLLAMA_KEEP_ALIVE: '2m' }   // one model in VRAM at a time, freed 2 min after use;
+const OLLAMA_ENV = { OLLAMA_CONTEXT_LENGTH: '24576', OLLAMA_FLASH_ATTENTION: '1', OLLAMA_KV_CACHE_TYPE: 'q8_0', OLLAMA_MAX_LOADED_MODELS: '1', OLLAMA_KEEP_ALIVE: '1m' }   // one model in VRAM at a time, freed 1 min after use;
 const ollamaUp = () => fetch(OLLAMA + '/api/version').then(r => r.ok, () => false);
 const ollamaLoaded = () => fetch(OLLAMA + '/api/ps').then(r => r.json()).then(j => (j.models || []).map(m => m.name), () => []);
-// the server starts on first use and stops ~3 min after the last one (never mid-reply, mid-download or with a model still loaded)
+// the server starts on first use and stops ~1 min after the last one (never mid-reply, mid-download or with a model still loaded)
 let ollamaProc = null, ollamaT = 0, pulling = null;
 async function ensureOllama() {
-  clearTimeout(ollamaT); ollamaT = setTimeout(restOllama, 3 * 60e3);
+  clearTimeout(ollamaT); ollamaT = setTimeout(restOllama, 60e3);
   if (await ollamaUp()) return true;
   if (!fs.existsSync(OLLAMA_EXE)) return false;
   if (!ollamaProc) {   // NOT detached: a detached server has no console, so every llama-server it starts pops up a Terminal window and steals the keyboard
@@ -153,7 +153,7 @@ async function restOllama() {
   if (!ollamaProc) return;
   if (pulling && plist.local[pulling]) pulling = null;
   const localRun = [...runs.keys()].some(t => (t === tabNow ? st : tabs.get(t))?.provider === 'local');
-  if (updating || pulling || localRun || (await ollamaLoaded()).length) { clearTimeout(ollamaT); ollamaT = setTimeout(restOllama, 60e3); return; }
+  if (updating || pulling || localRun || (await ollamaLoaded()).length) { clearTimeout(ollamaT); ollamaT = setTimeout(restOllama, 15e3); return; }
   if (ollamaProc) execFile('taskkill', ['/pid', String(ollamaProc.pid), '/T', '/F'], { windowsHide: true }, () => {});
 }
 // ---- game mode: a full-screen app (games) or a busy CPU switches local models off; . commands keep working
@@ -196,7 +196,7 @@ async function localWrite(prompt, bg) {
     // any tab: if a bigger local chat model is already loaded, reuse it instead of squeezing the 4B in beside it
     const loaded = ((await fetch(OLLAMA + '/api/ps').then(r => r.json()).catch(() => null))?.models || []).map(m => m.name).find(n => n !== LOCAL.writer && n !== LOCAL.vision);
     const chat = st.provider === 'local' || !!loaded, model = loaded || (st.provider === 'local' ? st.pmodel.local || LOCAL.chat : LOCAL.writer);
-    const r = await fetch(OLLAMA + '/api/chat', { method: 'POST', body: JSON.stringify({ model, stream: false, think: false, keep_alive: chat ? '2m' : '30s', ...(chat ? {} : { options: { num_ctx: 4096 } }),   // a quip needs 4k context, not the 24k chat window (saves VRAM)
+    const r = await fetch(OLLAMA + '/api/chat', { method: 'POST', body: JSON.stringify({ model, stream: false, think: false, keep_alive: chat ? '1m' : '15s', ...(chat ? {} : { options: { num_ctx: 4096 } }),   // a quip needs 4k context, not the 24k chat window (saves VRAM)
       messages: [{ role: 'user', content: prompt }] }) });
     return r.ok ? ((await r.json()).message?.content || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim() : '';
   } catch { return ''; }
@@ -424,7 +424,7 @@ function streamer() {                                       // stream-json event
 
 // ---- warm Claude: one process kept running with this model, style and conversation, fed messages over stdin (stream-json).
 // Skips the ~5 s CLI start on every message. Rebuilt in the background whenever model/style/conversation changes.
-const WARM_MS = 3 * 60e3;                                 // an unused warm process (~250 MB) goes after this
+const WARM_MS = 60e3;                                     // an unused warm process (~250 MB) goes after this
 let warm = null, warmIdle = null;
 const warmKey = (t = tabNow) => [isLocal() ? 'local:' + localModel() : cModel(), st.style, st.mode, st.think, t, sessOf(t) || ''].join('|');
 function stopWarm(idle) { if (!warm) return; if (idle === true && warm.turn) { warmIdle = setTimeout(stopWarm, WARM_MS, true); return; }   // idle timer: never kill a reply mid-turn
@@ -640,7 +640,7 @@ async function confirmQuit() {
   const { response } = await dialog.showMessageBox({
     type: 'warning', buttons: ['Quit', 'Cancel'], defaultId: 1, cancelId: 1, noLink: true, title: 'Neon Companion',
     message: 'Quit the companion?',
-    detail: 'He will stop completely: no chat, no push-to-talk, and the wallpaper character goes back to only appearing with music.\n\n' +
+    detail: 'He will stop completely: no chat, and the wallpaper character goes back to only appearing with music.\n\n' +
       'To bring him back, open the Start menu and search for "Neon Companion", or restart your PC (he starts automatically when you sign in to Windows).',
   });
   if (response === 0) { cancel(); app.quit(); }
@@ -662,7 +662,7 @@ app.whenReady().then(() => {
   win.loadFile('index.html');
   win.webContents.on('render-process-gone', (_, d) => { fs.appendFile(path.join(app.getPath('userData'), 'main-error.log'), `${new Date().toISOString()} renderer gone ${d.reason}\n`, () => {}); if (d.reason !== 'clean-exit') win.webContents.reload(); });
   win.webContents.on('console-message', (e, lvl, msg) => { const m = typeof e?.message === 'string' ? e.message : msg; if (/^\[(tab|page error)\]/.test(m || '')) fs.appendFile(path.join(app.getPath('userData'), 'page.log'), new Date().toISOString() + ' ' + m + '\n', () => {}); });   // diagnostics
-  ses.defaultSession.setPermissionRequestHandler((_wc, perm, cb) => cb(perm === 'media'));   // microphone for push-to-talk
+  ses.defaultSession.setPermissionRequestHandler((_wc, perm, cb) => cb(VOICE && perm === 'media'));   // microphone for push-to-talk
   startBridge();
   findBins().then(() => { loadLocalModels(); refreshAuth().then(a => { if (a.gemini?.in) loadGeminiModels(); }); send('apps', { apps: appsState(), dl: dlState(), providers: provList() }); });
   setTimeout(checkUpdates, 60e3); setInterval(checkUpdates, 6 * 3600e3);   // keeps the Update button honest
@@ -858,7 +858,7 @@ function showQuick() {
       alwaysOnTop: true, backgroundColor: '#00000000', webPreferences: { preload: path.join(__dirname, 'preload.js') } });
     quick.setAlwaysOnTop(true, 'screen-saver'); quick.loadFile('quick.html'); quick.on('blur', closeQuick);
     quick.on('hide', () => globalShortcut.isRegistered('Escape') && quickEsc && (globalShortcut.unregister('Escape'), quickEsc = false));
-    const q = quick; q.on('hide', () => { clearTimeout(quickT); quickT = setTimeout(() => { if (quick === q && !q.isDestroyed() && !q.isVisible()) { quick = null; q.destroy(); } }, 60e3); });   // a hidden popup is a whole renderer: gone after a minute
+    const q = quick; q.on('hide', () => { clearTimeout(quickT); quickT = setTimeout(() => { if (quick === q && !q.isDestroyed() && !q.isVisible()) { quick = null; q.destroy(); } }, 15e3); });   // a hidden popup is a whole renderer: gone after 15 s
     quick.webContents.once('did-finish-load', showQuick); return;
   }
   const p = screen.screenToDipPoint({ x: qctx.x, y: qctx.y }), wa = screen.getDisplayNearestPoint(p).workArea;
@@ -1020,9 +1020,9 @@ ipcMain.on('claude-busy', (e, b) => {
   if (was && !b && !(webShown() && win.isVisible() && win.isFocused())) send('claude-alert');
   if (!b) idleClaude();
 });
-// hidden and idle for 2 min: close the page (~450 MB). Never mid-reply, or the '!' could never come
+// hidden and idle for 30 s: close the page (~450 MB). Never mid-reply, or the '!' could never come
 function idleClaude() { clearTimeout(claudeIdleT); if (claudeView && !webShown() && !claudeBusy) claudeIdleT = setTimeout(() => {
-  if (!claudeView || webShown() || claudeBusy) return; claudeView.webContents.close(); claudeView = null; }, 2 * 60e3); }
+  if (!claudeView || webShown() || claudeBusy) return; claudeView.webContents.close(); claudeView = null; }, 30e3); }
 // the header's claude.ai button and a click on a claude.ai '!': the big window showing claude.ai
 function openClaudeAi() {
   if (gameMode()) return setApp(true);
@@ -1154,7 +1154,7 @@ const cameoSeen = new Set();   // apps he has already greeted since the companio
 // lines come from tools/althook.exe (startHook)
 function onForeground(l) {
   const [tag, pid, cls] = l.split(' ');
-  if (tag === 'KEY') return send('ptt', pid === '1');   // push-to-talk: hold Right Alt (AltGr) anywhere
+  if (tag === 'KEY') return VOICE && send('ptt', pid === '1');   // push-to-talk: hold Right Alt (AltGr) anywhere
   if (tag === 'FULL') { if (+pid !== process.pid) { busy.full = cls === '1'; if (busy.full) busy.fullPid = pid; gameCheck(); } return; }   // our own full-screen overlay doesn't count
   // a known app/game just came up: he pops up over it, waves, says his line. Never focus: the app keeps the keyboard
   if (tag === 'GAME') { const c = CAMEO[pid]; if (c && !st.app && !cameoSeen.has(pid)) { cameoSeen.add(pid); win.showInactive(); send('cameo', c[st.style === 'cyberpunk' ? 0 : 1]); } return; }   // only the app's first launch this session
@@ -1344,10 +1344,12 @@ Mention something specific and true about the song or artist only if you are sur
   if (line && line.length <= 70) push({ quip: line });
 }
 
-// Whisper's server starts when you start talking and stops 3 min after the last recording. Resolves true once it answers
+// Whisper's server starts when you start talking and stops 1 min after the last recording. Resolves true once it answers
+// VOICE = false: push-to-talk is off (user, 2026-12-24). true brings it back (+ the Right Alt tip in index.html and the line in persona.md)
+const VOICE = false;
 let voiceReady = null, voiceT = 0;
 function startVoice() {
-  clearTimeout(voiceT); voiceT = setTimeout(stopVoice, 3 * 60e3);
+  clearTimeout(voiceT); voiceT = setTimeout(stopVoice, 60e3);
   return voiceReady ||= new Promise(res => {
     const p = voiceProc = spawn(path.join(__dirname, 'voice', '.venv', 'Scripts', 'python.exe'), [path.join(__dirname, 'voice', 'server.py')], { windowsHide: true });
     const gone = why => { console.log('[voice]', why); if (voiceProc === p) { voiceProc = null; voiceReady = null; } res(false); };
