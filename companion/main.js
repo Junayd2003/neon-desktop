@@ -171,7 +171,7 @@ function gameCheck() {
   const auto = g && st.game !== 'on';   // a game / busy CPU switched it on (not the button): he spawns in on the couch with his TV
   const key = busy.full ? busy.fullPid : 'cpu', cameo = auto && !gameSeen.has(key); if (cameo) gameSeen.add(key);   // once per launch: alt-tabbing back into the game stays quiet
   send('game', { on: g, auto, cameo, fx: true }); if (cameo && !st.app) win.showInactive();
-  if (g && st.app) setApp(false); if (warm) prewarm();   // big window docks back; a warm Claude process restarts on Haiku (none running: don't start one as a game launches)
+  if (warm) prewarm();   // the big window stays open (user's choice, 2026-12-25); a warm Claude process restarts on Haiku (none running: don't start one as a game launches)
   if (g) fetch(OLLAMA + '/api/ps').then(r => r.json()).then(j => (j.models || []).forEach(m =>   // free the VRAM now, not after keep_alive
     fetch(OLLAMA + '/api/generate', { method: 'POST', body: JSON.stringify({ model: m.name, keep_alive: 0 }) }).catch(() => {}))).catch(() => {});
 
@@ -968,7 +968,7 @@ function setMax(on) {
   win.setBounds(on ? screen.getDisplayMatching(win.getBounds()).workArea : st.appBounds || win.getBounds()); fitClaude();
 }
 function setApp(on, reopen, now) {                        // reopen: dock back into the bubble with the chat open; else close it. now: skip the collapse
-  if (on && !st.app && gameMode()) return send('note', '🎮 Big window is off in game mode: Spotify stays in the little hub.');
+  if (on && !st.app && !now && gameMode()) return send('note', '🎮 Big window can\'t be opened in game mode: Spotify stays in the little hub.');
   if (!on && st.app && !now) {                            // leaving: the page plays its CRT-off collapse first (claude.ai's native view can't animate, so it goes now)
     if (setApp.out) return;                               // already on its way out (a second click)
     setApp.out = true; send('appout');                    // the page: he teleports out, then the window collapses
@@ -1026,7 +1026,7 @@ function idleClaude() { clearTimeout(claudeIdleT); if (claudeView && !webShown()
   if (!claudeView || webShown() || claudeBusy) return; claudeView.webContents.close(); claudeView = null; }, 30e3); }
 // the header's claude.ai button and a click on a claude.ai '!': the big window showing claude.ai
 function openClaudeAi() {
-  if (gameMode()) return setApp(true);
+  if (gameMode() && !st.app) return setApp(true);
   if (spOn) { spOn = false; send('spview', false); }
   if (!st.claudeWeb) setBigWin(true); else if (st.app) showClaudeFx(true);
   if (!st.app) setApp(true);
@@ -1044,7 +1044,7 @@ async function freezeClaude() {
 // Spotify panel in the big window (sp.js, drawn in the page over the Web API; audio plays in the Spotify app via Connect). Not persisted.
 let spOn = false;
 function toggleSp(on = !spOn) {
-  if (on && gameMode()) return setApp(true);           // the Spotify panel lives in the big window: refused (setApp says why)
+  if (on && gameMode() && !st.app) return setApp(true);           // the Spotify panel lives in the big window: refused (setApp says why)
   spOn = on; send('spview', spOn);
   if (on && !st.app) return setApp(true);             // from the bubble: pop out, then setApp shows the panel
   showClaudeFx(st.app);
@@ -1069,7 +1069,7 @@ async function showClaudeFx(on) {
   if (!cur && want && lastShot) { makeClaude(); send('claude-shot', { ...lastShot, fx: 'in' }); await new Promise(r => setTimeout(r, 160)); showClaude(on); return setTimeout(() => send('claude-shot', null), 120); }
   showClaude(on);
 }
-function setBigWin(web) { if (web && gameMode()) return setApp(true); st.claudeWeb = web; save(); send('settings', st); if (web) makeClaude(); showClaudeFx(st.app); }
+function setBigWin(web) { if (web && gameMode() && !st.app) return setApp(true); st.claudeWeb = web; save(); send('settings', st); if (web) makeClaude(); showClaudeFx(st.app); }
 // the small window's spot for his wallpaper box (screen-wide page coords), and his box inside that window
 function homeFor(box, W) {
   const b = screen.getPrimaryDisplay().bounds, k = b.width / (W || b.width), bx = box.map(v => v * k);

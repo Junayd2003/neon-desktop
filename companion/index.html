@@ -635,6 +635,7 @@ setInterval(() => {   // every ~45-90 s of a quiet open chat (not typing, not wo
   tipAt = now; const t = TIPS[Math.random() * TIPS.length | 0]; nudge(t[CP() ? 1 : 0], false, 5000);
 }, 15000);
 function openInput() { endCameo(); wakeLoop();
+  if (!appMode && (!bubble.classList.contains('show') || bubble.classList.contains('out'))) arrive();
   if (alertOn) endAlert();
   if (!tab().greeted && !busy && !tab().setup) { tab().greeted = true; cur = null; placeholder = false; speak(tab().greetLine = greet()); }   // hello once per conversation (remembered so the model knows what it said)
   showBubble(); inp.style.display = 'block'; inp.focus();
@@ -885,7 +886,7 @@ function report(force) {
     lastEng = engaged; lastCopy = copyOn; cc.state({ mood, mouth: false, engaged, copy: copyOn }); }
 }
 
-cc.on('open', openInput);
+cc.on('open', () => { openInput(); arrive(); });   // the hotkey: he shows himself even if the chat was already open
 // new conversation: old lines slide up and dissolve, a thin cyan scan line sweeps down, the tag flickers
 cc.on('reset', () => {
   tab().greeted = false; tab().title = 'new chat'; renderTabs(); dropAttachment(); target = ''; cur = null; hud.textContent = ''; busy = false; setMood('idle');
@@ -984,18 +985,24 @@ function stageBox() {                            // his box on the stage, in win
 let stageCache = null;                           // his stage box, re-measured only when the stage resizes / the mode flips
 new ResizeObserver(() => stageCache = null).observe(document.getElementById('stage'));
 // opening the big window from the small one: he teleports out, then the chat box collapses (main waits for both)
-cc.on('appgo', () => { if (copyOn) { copyGlitch = performance.now() + 300; wakeLoop(); }
-  setTimeout(() => him.style.visibility = 'hidden', 290); setTimeout(() => document.body.classList.add('goout'), 320); });
+// behind another window these timers run late: 'app' cancels them, or he'd be hidden after the switch and stay that way
+let goT = [];
+const goAway = cls => goT = [setTimeout(() => him.style.visibility = 'hidden', 290), setTimeout(() => document.body.classList.add(cls), 320)];
+cc.on('appgo', () => { if (copyOn) { copyGlitch = performance.now() + 300; wakeLoop(); } goAway('goout'); });
 // leaving the big window: he teleports out on the stage first, then the window collapses (main waits for both)
-cc.on('appout', () => { copyGlitch = performance.now() + 300; wakeLoop();
-  setTimeout(() => him.style.visibility = 'hidden', 290); setTimeout(() => document.body.classList.add('appout'), 320); });
+cc.on('appout', () => { copyGlitch = performance.now() + 300; wakeLoop(); goAway('appout'); });
+// every opening: he teleports in and waves, whatever hid him before
+function arrive() {
+  him.style.visibility = ''; const now = performance.now(); if (now < cameoUntil) return;   // already waving / saying something
+  copyGlitch = now + 300; cameoPose = 'wave'; cameoUntil = now + 2300; wakeLoop();
+}
 // back in the small window (docked): he teleports in at his spot, then the chat box appears
-cc.on('dockin', () => setTimeout(() => { if (appMode) return; cameoPose = 'idle'; cameoUntil = performance.now() + 900; wakeLoop();
+cc.on('dockin', () => setTimeout(() => { if (appMode) return; arrive();
   setTimeout(() => { if (!appMode) openInput(); }, 420); }, 140));
-cc.on('app', on => { stageCache = null; document.body.classList.remove('appout', 'appin', 'goout');
+cc.on('app', on => { goT.forEach(clearTimeout); stageCache = null; document.body.classList.remove('appout', 'appin', 'goout');
   // big window: it opens first (CRT-on, .42 s), then he teleports in on the stage
   if (on) { void document.body.offsetWidth; document.body.classList.add('appin'); him.style.visibility = 'hidden';
-    setTimeout(() => { document.body.classList.remove('appin'); if (!appMode) return; stageCache = null; him.style.visibility = ''; copyGlitch = performance.now() + 300; }, 420); }   // measured fresh once the window has settled
+    setTimeout(() => { document.body.classList.remove('appin'); if (!appMode) return; stageCache = null; arrive(); }, 420); }   // measured fresh once the window has settled
   else him.style.visibility = '';
   appMode = on; document.body.classList.toggle('app', on); copyGlitch = performance.now() + 300;   // he glitches into his new spot
   if (on) document.getElementById('stage').append(npEl); else document.getElementById('tabs').before(npEl);   // the mini Spotify bar: in his stage in the big window
@@ -1173,8 +1180,9 @@ function tinted(src, col) { tc.globalCompositeOperation = 'source-over'; tc.clea
 const MOOD_POSE = { listen: 'phone', think: 'lay', work: 'couch' };
 let copyOn = false, copyGlitch = 0, copyLeave = 0, shootT = 0;
 // screenshots: everything plays its out animation, stays hidden while the screen is captured, then comes back in
-cc.on('hide-fx', () => { const now = performance.now(); shootT = now + 300; if (bubble.classList.contains('show')) boxFx('out'); setTimeout(() => document.body.classList.add('shot'), 320); });
-cc.on('show-fx', () => { document.body.classList.remove('shot'); shootT = 0; copyGlitch = performance.now() + 300; if (bubble.classList.contains('show')) boxFx('in'); });
+let shotT = 0;
+cc.on('hide-fx', () => { const now = performance.now(); shootT = now + 300; if (bubble.classList.contains('show')) boxFx('out'); shotT = setTimeout(() => document.body.classList.add('shot'), 320); });
+cc.on('show-fx', () => { clearTimeout(shotT); document.body.classList.remove('shot'); shootT = 0; copyGlitch = performance.now() + 300; if (bubble.classList.contains('show')) boxFx('in'); });
 // dragged (chat open) or locked: he's drawn here at that spot, on top of every window; the wallpaper hides its own
 let pinned = false, locked = false;
 const lockEl = document.getElementById('lock');
