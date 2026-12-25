@@ -1,6 +1,6 @@
 {
   "name": "neon-companion",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "private": true,
   "description": "Desktop companion: the wallpaper's pixel host as an overlay, with Claude Code as the brain",
   "main": "main.js",
