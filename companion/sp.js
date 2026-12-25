@@ -33,7 +33,7 @@
       <div class="spnow"><img class="spart" alt=""><div><b></b><span></span></div><a class="sppl npadd" title="Add to playlist">${I.plus}</a></div>
       <div class="spctr"><div class="spctl"><a data-c="shuffle" class="spsh" title="Shuffle">${I.shuf}</a><a data-c="prev" title="Previous">${I.prev}</a>
         <a data-c="toggle" class="sppp" title="Play">${I.play}</a><a data-c="next" title="Next">${I.next}</a><a data-c="repeat" class="sprep" title="Enable repeat">${I.rep}</a><a data-c="app" title="Open in the Spotify app">${I.out}</a></div>
-        <div class="spprog"><span class="t0">0:00</span><div class="spseek"><i></i></div><span class="t1">0:00</span></div></div>
+        <div class="spprog"><span class="t0">0:00</span><div class="spseek"><i></i><input type="range" class="npseek" step="any" value="0" aria-label="Song position"></div><span class="t1">0:00</span></div></div>
       <div class="spvol"><a class="spqbtn" title="Queue">${I.queue}</a><a class="spdev" title="Connect to a device">${I.dev}</a>${I.vol}<input type="range" min="0" max="100" value="50" title="Volume"></div>
     </footer>`;
   document.getElementById('bubble').appendChild(el);
@@ -291,8 +291,7 @@
       return api('PUT', '/me/player/repeat?state=' + nx).then(r => { if (r.status < 300) { if (np) np.repeat = nx; markRepeat(); } else say(why(r)); }); }
     cc.npAct(c === 'toggle' ? (np && np.playing ? 'pause' : 'play') : c); });
   $('.npadd').addEventListener('click', e => np?.uri && plMenu({ uri: np.uri, name: np.title }, e.currentTarget));   // the song playing now
-  $('.spseek').addEventListener('click', e => { if (!np) return;
-    const b = e.currentTarget.getBoundingClientRect(); api('PUT', '/me/player/seek?position_ms=' + Math.round((e.clientX - b.left) / b.width * np.dur)); });
+  seekBar($('.npseek'), r => say(why(r || {})));   // shared with the strip (index.html)
   const vol = $('.spvol input'); let volT = 0, volAt = 0;
   vol.addEventListener('input', () => { volAt = Date.now(); clearTimeout(volT); volT = setTimeout(() => api('PUT', '/me/player/volume?volume_percent=' + vol.value), 150); });
   const markRepeat = () => { const b = $('.sprep'), s = np?.repeat || 'off'; b.classList.toggle('on', s !== 'off'); b.classList.toggle('one', s === 'track');
@@ -331,9 +330,10 @@
     markShuffle(); markRepeat();
     view.querySelectorAll('.sptr').forEach(r => r.classList.toggle('now', !!d && r.dataset.uri === d.uri));   // the playing song shows green
   });
-  setInterval(() => { if (!open() || !np) return;
-    const pos = Math.min(np.dur, np.pos + (np.playing ? performance.now() - npAt : 0));
-    $('.spseek i').style.width = (pos / np.dur * 100).toFixed(2) + '%'; $('.t0').textContent = fmt(pos); }, 500);
+  const spTick = () => { if (!open() || !np) return;
+    const pct = npPct(performance.now()); $('.spseek i').style.width = pct.toFixed(2) + '%'; $('.t0').textContent = fmt(pct / 100 * np.dur);
+    if (npHold == null) $('.npseek').value = pct; };
+  setInterval(spTick, 500); $('.npseek').addEventListener('input', spTick);   // the time follows the drag
   cc.on('spview', on => {
     if (!on) { if (!open()) return; el.classList.add('spout'); setTimeout(() => { el.classList.remove('spout'); document.body.classList.remove('sp'); }, 160); return chatIn(); }   // glitches out, the chat glitches back
     el.classList.remove('spout'); document.body.classList.add('sp');
