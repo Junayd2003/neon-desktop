@@ -66,7 +66,7 @@ function logTurn(tab, a) {                                  // called with each 
     fs.writeFileSync(CTX_FILE, head + ents.slice(-60).map(e => '### ' + e.trim() + '\n').join('\n'));
   }).catch(() => {});
 }
-const { CLAUDE_MODELS: MODELS, modelShort, findModel } = require('./models');
+const { CLAUDE_MODELS: MODELS, MODELS_URL, modelShort, findModel, modelNews, applyModels } = require('./models');
 const STYLES = {
   neutral: 'Talking style: neutral. Your normal default Claude voice in plain everyday English; no character voice or slang.',
   // built from Cyberpunk 2077 / Edgerunners street slang and how its fixers, mercs and locals actually talk
@@ -116,6 +116,8 @@ const sessOf = (t, local = isLocal()) => { const o = t === tabNow ? st : tabs.ge
 let st = { session: null, model: 'haiku', style: 'neutral', provider: 'claude', sessions: {}, pmodel: {} };
 try { Object.assign(st, JSON.parse(fs.readFileSync(STATE, 'utf8'))); } catch {}
 if (!['neutral', 'cyberpunk'].includes(st.style)) st.style = 'neutral';
+const liveModel = o => { if (o.model && !MODELS[o.model]) o.model = (o.model.match(/haiku|sonnet|opus/) || ['haiku'])[0]; };   // its version was retired: that family's latest
+applyModels(st.modelNews); liveModel(st);   // Claude models learned from Models & updates since this version shipped
 st.sessions ||= {}; st.pmodel ||= {}; if (st.keys) { if (!st.useCli) st.pmodel.chatgpt = st.pmodel.gemini = ''; delete st.keys; delete st.useCli; }   // API keys were dropped: every provider is its own app, signed in with your account   // old saved styles (business, wild) were removed
 const save = () => fs.writeFileSync(STATE, JSON.stringify(st));
 const saveSession = (id, local = isLocal()) => {
@@ -379,7 +381,7 @@ Known-good PowerShell one-liners (Windows PowerShell 5.1). Use them as they are 
 - uptime: (Get-Date) - (Get-CimInstance Win32_OperatingSystem).LastBootUpTime
 - network: Get-NetIPAddress -AddressFamily IPv4 | Where-Object InterfaceAlias -notmatch 'Loopback' | Select-Object InterfaceAlias,IPAddress ; Test-Connection 1.1.1.1 -Count 2
 - lock the PC: rundll32.exe user32.dll,LockWorkStation`;
-const claudeEnv = tab => ({ ...process.env, COMPANION_TAB: String(tab), ...(st.think ? { MAX_THINKING_TOKENS: st.think === 'on' ? '31999' : '0' } : {}), ...(isLocal() ? {   // Alt+T
+const claudeEnv = tab => ({ ...process.env, COMPANION_TAB: String(tab), COMPANION_MODELS: JSON.stringify(st.modelNews || {}), ...(st.think ? { MAX_THINKING_TOKENS: st.think === 'on' ? '31999' : '0' } : {}), ...(isLocal() ? {   // Alt+T
   ANTHROPIC_BASE_URL: toolFix.url || OLLAMA, ANTHROPIC_AUTH_TOKEN: 'ollama', ANTHROPIC_API_KEY: '', COMPANION_WEB: '1',   // COMPANION_WEB: approve-mcp.js offers web_search
   ANTHROPIC_DEFAULT_HAIKU_MODEL: localModel(), ANTHROPIC_DEFAULT_SONNET_MODEL: localModel(), ANTHROPIC_DEFAULT_OPUS_MODEL: localModel(), CLAUDE_CODE_SUBAGENT_MODEL: localModel(),
 } : {}) });
@@ -577,7 +579,22 @@ async function updateApp() {
     return '✓ Neon Companion (updated to ' + sha.slice(0, 7) + '; replaced files backed up in .update-backup)';
   } catch (e) { return '✗ Neon Companion (' + e.message + ')'; } finally { fs.rm(tmp, { recursive: true, force: true }, () => {}); }
 }
-// what has a newer version: Claude Code, Codex (if installed), Ollama, the local models (registry digest vs local)
+// new and retired Claude models, from Anthropic's public model table
+let claudeNews = { add: {}, gone: [] };
+const newsCount = () => Object.keys(claudeNews.add).length + claudeNews.gone.length;
+const newsText = () => [Object.values(claudeNews.add).length && 'new: ' + Object.values(claudeNews.add).join(', '), claudeNews.gone.length && 'retired: ' + claudeNews.gone.map(modelShort).join(', ')].filter(Boolean).join(' · ');
+const checkClaudeModels = () => fetch(MODELS_URL, { signal: AbortSignal.timeout(15e3) }).then(r => r.ok ? r.text() : null).then(t => { if (!t) return false; claudeNews = modelNews(t); return true; }).catch(() => false);
+async function updateClaudeModels() {
+  if (!await checkClaudeModels()) return '✗ Claude models (could not read Anthropic\'s model list)';
+  if (!newsCount()) return '✓ Claude models (none new)';
+  const line = '✓ Claude models (' + newsText() + ')', old = st.modelNews || {};
+  const add = { ...old.add, ...claudeNews.add }; for (const k of claudeNews.gone) delete add[k];
+  st.modelNews = { add, gone: [...new Set([...(old.gone || []), ...claudeNews.gone])] };
+  applyModels(st.modelNews); claudeNews = { add: {}, gone: [] };
+  liveModel(st); for (const t of tabs.values()) liveModel(t);
+  save(); send('settings', st); return line;
+}
+// what has a newer version: Claude Code, the Claude model list, Codex (if installed), Ollama, the local models (registry digest vs local)
 // shortcut: Antigravity and the Spotify MCP have no version check, they only update along with the rest
 async function checkUpdates() {
   const ver = o => (String(o || '').match(/\d+\.\d+\.\d+/) || [''])[0];
@@ -588,6 +605,7 @@ async function checkUpdates() {
   if (await appNeedsUpdate()) out.push('app');
   const cv = ver((await sh('claude', ['--version'], 30e3)).out), cl = (await json('https://registry.npmjs.org/@anthropic-ai/claude-code/latest'))?.version;
   if (cv && cl && newer(cl, cv)) out.push('claude');
+  await checkClaudeModels(); if (newsCount()) out.push('claude-models');
   let xv = ''; try { xv = JSON.parse(fs.readFileSync(path.join(process.env.APPDATA, 'npm', 'node_modules', '@openai', 'codex', 'package.json'), 'utf8')).version; } catch {}
   const xl = xv && (await json('https://registry.npmjs.org/@openai/codex/latest'))?.version;
   if (xv && xl && newer(xl, xv)) out.push('chatgpt');
@@ -614,19 +632,20 @@ async function updateAll(only) {   // only: one app id from the Models page ('ap
   const step = t => send('text', t), ver = o => (o.match(/\d+\.\d+\.\d+/) || [''])[0];
   const ps = c => ['powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', FRESH_PATH + '; ' + c]];
   const steps = [
-    ...Object.entries(APPS).filter(([id]) => installed(id) && (!only || only === id)).map(([id, a]) => [a.name, ...ps(a.update)]),
+    ...Object.entries(APPS).filter(([id]) => installed(id) && (!only || only === id || (only === 'claude-models' && id === 'claude'))).map(([id, a]) => [a.name, ...ps(a.update)]),
     ...(only && only !== 'local' || !installed('local') ? [] : Object.keys(plist.local).filter(m => !/cloud$/.test(m) && (updates || []).includes('model:' + m)).map(m => [`model ${m}`, OLLAMA_EXE, ['pull', m]])),
     ...(only ? [] : [['Spotify MCP', path.join(process.env.APPDATA, 'Python', 'Python314', 'Scripts', 'uv.exe'), ['cache', 'clean', 'spotify-mcp']]]),
   ];
   if (steps.some(s => s[1] === OLLAMA_EXE)) await ensureOllama();
   const report = [];
-  step(only ? `Updating ${only === 'app' ? 'Neon Companion' : APPS[only]?.name || only}...` : 'Updating everything. This can take a few minutes...');
+  step(only ? `Updating ${only === 'app' ? 'Neon Companion' : only === 'claude-models' ? 'Claude Code and its models' : APPS[only]?.name || only}...` : 'Updating everything. This can take a few minutes...');
   const appLine = !only || only === 'app' ? await updateApp() : ''; if (appLine) { report.push(appLine); console.log('[update]', appLine); } const appDone = appLine.startsWith('✓');
   for (const [name, cmd, args] of steps) {
     const r = await sh(cmd, args).catch(e => ({ ok: false, out: String(e) }));
     const v = ver(r.out), line = `${r.ok ? '✓' : '✗'} ${name}${v ? ' ' + v : ''}${r.ok ? '' : ' (' + r.out.split('\n').pop().slice(0, 80) + ')'}`;
     report.push(line); console.log('[update]', line);
   }
+  if (!only || only === 'claude' || only === 'claude-models') { const l = await updateClaudeModels(); report.push(l); console.log('[update]', l); }   // after Claude Code itself: a new model can need the new version
   step(report.join('\n') + (appDone ? '\nDone. Restarting in 5 seconds to load the new version...' : '\nDone. Restart me from the ☰ menu or tray (Quit, then open Neon Companion) to load any new versions.'));
   send('done', { code: 0, err: '' }); updating = false;
   if (appDone) return setTimeout(() => { app.relaunch(); app.quit(); }, 5000);   // the new code only loads on a fresh start
@@ -731,7 +750,7 @@ app.whenReady().then(() => {
   win.webContents.on('did-finish-load', () => { send('pin', pinInfo()); if (pin || lastBox) send('wp-box', { box: pin ? pin.box : lastBox }); });
   ipcMain.on('teleport', () => push({ teleport: 1 }));
   // right-click on him: the styled menu drawn in the overlay page (the tray keeps the native menu)
-  ipcMain.on('menu', async () => { await Promise.all([freezeClaude(), loadLocalModels()]); win.focus(); win.webContents.focus(); send('menu', { models: MODELS, providers: provList(), plist, styles: Object.keys(STYLES), st, auth, game: gameMode() ? { claude: 'haiku', chatgpt: gmModel('chatgpt'), gemini: gmModel('gemini') } : null, updates, apps: appsState(), dl: dlState() }); refreshAuth(); });
+  ipcMain.on('menu', async () => { await Promise.all([freezeClaude(), loadLocalModels()]); win.focus(); win.webContents.focus(); send('menu', { models: MODELS, modelNews: newsText(), providers: provList(), plist, styles: Object.keys(STYLES), st, auth, game: gameMode() ? { claude: 'haiku', chatgpt: gmModel('chatgpt'), gemini: gmModel('gemini') } : null, updates, apps: appsState(), dl: dlState() }); refreshAuth(); });
   // chat tabs: each tab keeps its own Claude session, other providers' sessions and API history
   ipcMain.on('tab', (_, { act, id }) => {               // a running reply keeps going in its own tab (see als)
     // each tab keeps its own conversation AND its own model + talking style (picked when the tab opens)

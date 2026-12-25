@@ -105,6 +105,7 @@
   .pick .row { margin: 4px 0; } .pick .lbl { color: #FF2E4D; letter-spacing: .12em; font-size: 10px; margin-right: 6px; }
   .pick .c { display: inline-block; margin: 2px 3px 2px 0; padding: 1px 7px; border: 1px solid rgba(0, 240, 255, .35); color: #7fe9ff; cursor: pointer; }
   .pick .c:hover { color: #fff; border-color: #00F0FF; } .pick .c.on { color: #fff; border-color: #00F0FF; background: rgba(0, 240, 255, .16); }
+  .pick .vers { display: flex; flex-direction: column; gap: 2px; max-height: 130px; overflow-y: auto; margin-top: 3px; } .pick .vers .c { flex: none; margin: 0; }
   .pick .go { color: #0a1430; background: #00F0FF; border-color: #00F0FF; } .pick .hint { opacity: .5; font-size: 10px; margin-top: 4px; }
   .tb { flex-shrink: 0; display: flex; align-items: center; gap: 5px; max-width: 110px; padding: 1px 7px; font-size: 10px; letter-spacing: .05em; cursor: pointer;
     color: #7fbfd0; border: 1px solid rgba(0, 240, 255, .22); border-bottom-color: transparent; white-space: nowrap; }
@@ -177,6 +178,8 @@
   #menu .dd.open .ddlist, .sppop, body.app.sp #spp, #cshot.fxin, .vin { animation: mIn .16s steps(4); }   /* the settings menu's glitch, on every menu and view */
   .sppop.out, body.app.sp #spp.spout, #cshot.fxout { animation: mOut .16s steps(4) forwards; pointer-events: none; }
   #menu .ddlist { display: none; flex-direction: column; gap: 2px; margin-top: 3px; max-height: 150px; overflow-y: auto; } #menu .dd.open .ddlist { display: flex; }
+  #menu .ddlist::-webkit-scrollbar, .pick .vers::-webkit-scrollbar { width: 5px; } #menu .ddlist::-webkit-scrollbar-thumb, .pick .vers::-webkit-scrollbar-thumb { background: #1E8FD8; } #menu .ddlist::-webkit-scrollbar-button, .pick .vers::-webkit-scrollbar-button { display: none; }
+  #menu .seg small { display: block; font-size: 9px; opacity: .7; } #menu .ddcur.none { background: none; color: #8fbfcf; border-color: rgba(0, 240, 255, .3); }
   #menu .ddlist span { flex: none; text-align: left; padding: 3px 8px; }
   #menu .seg span.on { background: rgba(0, 240, 255, .22); border-color: #00F0FF; color: #fff; box-shadow: 0 0 8px rgba(0, 240, 255, .4); }
   #menu .acct { display: flex; align-items: center; gap: 6px; padding: 5px 12px 2px; font-size: 11px; color: #8fbfcf; white-space: nowrap; overflow: hidden; }
@@ -644,7 +647,7 @@ function openInput() { endCameo(); wakeLoop();
 
 let cfg = {}, voiceTurn = false;
 cc.on('settings', s => { if (appMode && s.claudeWeb && !cfg.claudeWeb) setTimeout(() => nudge(CP() ? 'claude.ai is a web page, choom: run it with your mouse. Keys go straight to the page.' : 'claude.ai is a web page: use your mouse in there. Arrow keys and WASD go to the page.', false, 5000), 400);   // switching to claude.ai: keyboard nav stops at the web page
-  cfg = s; document.body.classList.toggle('cw', !!s.claudeWeb); const p = s.provider || 'claude'; document.getElementById('mdl').textContent = (p === 'claude' ? modelShort(s.model || 'haiku') : (s.pmodel || {})[p] || p).toUpperCase() + ' · ' + (s.style || 'neutral').toUpperCase(); });
+  applyModels(s.modelNews); cfg = s; document.body.classList.toggle('cw', !!s.claudeWeb); const p = s.provider || 'claude'; document.getElementById('mdl').textContent = (p === 'claude' ? modelShort(s.model || 'haiku') : (s.pmodel || {})[p] || p).toUpperCase() + ' · ' + (s.style || 'neutral').toUpperCase(); });
 // screen vision: the menu / hotkey grabs the screen; the next question carries the screenshot's path for him to read
 let shot = null;
 // model / provider changed (menu, "switch to ...", or Claude's set_model): a small line in the chat says so
@@ -716,6 +719,7 @@ function newTab() {
 }
 // a new tab asks which model and talking style to run before he says hello (Enter or just typing keeps the highlighted ones)
 const MODEL_NAMES = CLAUDE_MODELS;   // models.js
+const isVersion = k => /^claude-/.test(k);   // a specific version (in the drop-down), not haiku / sonnet / opus (latest)
 const LOCAL_NAMES = { 'qwen3.5:9b': 'Qwen 9B · tools', 'qwen3.5:4b': 'Qwen 4B · fast' };   // 4B misreads tool output: 9B for PC control
 let plists = {}, appsNow = null;   // model lists and installed apps, as main last sent them
 cc.on('menu', m => { plists = m.plist || {}; appsNow = { apps: m.apps, providers: m.providers }; });
@@ -726,19 +730,23 @@ const modelsFor = p => p === 'claude' ? MODEL_NAMES : p === 'local' ? (Object.ke
   : Object.keys(plists[p] || {}).length ? Object.fromEntries(Object.entries(plists[p]).slice(0, 4)) : { [(cfg.pmodel || {})[p] || '']: (cfg.pmodel || {})[p] || 'Default' };
 const curModel = p => p === 'claude' ? cfg.model || 'haiku' : p === 'local' ? (cfg.pmodel || {}).local || 'qwen3.5:9b' : (cfg.pmodel || {})[p] || '';
 function showPicker(t) {
-  const pick = { provider: cfg.provider || 'claude', style: cfg.style || 'neutral' }; pick.model = curModel(pick.provider);
+  const pick = { provider: cfg.provider || 'claude', style: cfg.style || 'neutral' }; pick.model = curModel(pick.provider); let vers = false;   // vers: the version drop-down is open
   const d = document.createElement('div'); d.className = 'pick';
   const chips = (k, opts) => Object.entries(opts).map(([v, l]) => `<span class="c ${pick[k] === v ? 'on' : ''}" data-k="${k}" data-v="${v}">${l}</span>`).join('');
   const draw = () => d.innerHTML = '<div class="lbl">//CONFIGURE SESSION</div>' +
     '<div class="row"><span class="lbl">PROVIDER</span>' + chips('provider', provNames()) + '</div>' +
-    '<div class="row"><span class="lbl">MODEL</span>' + chips('model', modelsFor(pick.provider)) + '</div>' +
+    '<div class="row"><span class="lbl">MODEL</span>' + (pick.provider !== 'claude' ? chips('model', modelsFor(pick.provider)) :
+      chips('model', Object.fromEntries(Object.entries(MODEL_NAMES).filter(([k]) => !isVersion(k)))) + `<span class="c vt ${isVersion(pick.model) ? 'on' : ''}">${isVersion(pick.model) ? MODEL_NAMES[pick.model] : 'Specific version'} ▾</span>` +
+      (vers ? '<div class="vers">' + chips('model', Object.fromEntries(Object.entries(MODEL_NAMES).filter(([k]) => isVersion(k)))) + '</div>' : '')) + '</div>' +
     '<div class="row"><span class="lbl">STYLE</span>' + chips('style', { neutral: 'Neutral', cyberpunk: 'Cyberpunk' }) + '</div>' +
     '<div class="row"><span class="c go">▸ start</span></div><div class="hint">Enter = start · typing a message starts it too</div>';
   draw(); t.el.appendChild(d); t.pick = { el: d, pick };
   d.addEventListener('click', e => {
     const c = e.target.closest('.c'); if (!c) return;
     if (c.classList.contains('go')) return finishPicker(t);
+    if (c.classList.contains('vt')) { vers = !vers; return draw(); }
     pick[c.dataset.k] = c.dataset.v;
+    if (c.dataset.k === 'model') { vers = false; return draw(); }
     if (c.dataset.k === 'provider') { pick.model = curModel(pick.provider); return draw(); }   // model row follows the provider
     d.querySelectorAll(`.c[data-k="${c.dataset.k}"]`).forEach(x => x.classList.toggle('on', x === c));
   });
@@ -1110,6 +1118,7 @@ function renderModels(m) {
     '<div class="mnote">Runs on your own paid accounts, no API keys. Install opens a window: wait for the download, then sign in when your browser opens. Only what you install shows up in the menus.</div>' +
     '<div class="sec">APPS</div>' + Object.entries(m.apps || {}).map(([id, a]) => row(a.installed, a.name, a.plan,
       a.installed ? (u.includes(id) ? btn('updone', id, 'UPDATE') : '') + (id === 'local' ? '' : btn('login', id, 'SIGN IN')) : btn('install', id, 'INSTALL'))).join('') +
+    '<div class="sec">MODELS · CLAUDE</div>' + row(true, 'Claude models', m.modelNews || Object.keys(CLAUDE_MODELS).filter(isVersion).length + ' versions, plus Haiku, Sonnet and Opus (latest)', u.includes('claude-models') ? btn('updone', 'claude-models', 'UPDATE') : '') +
     '<div class="sec">MODELS · OLLAMA</div>' + (m.apps?.local?.installed ? '<div>' + (m.dl || []).map(d => row(d.have, d.name, d.by + (d.gb ? ` · ${d.gb} GB` : ''),
       d.have ? (u.includes('model:' + d.tag) ? btn('updone', 'local', 'UPDATE') : '') : btn('pull', d.tag, 'DOWNLOAD'))).join('') + '</div>' : '<div class="none">install Ollama above first</div>') +
     '<div class="sep"></div>' + (u.includes('app') ? '<div class="it" data-act="updone" data-v="app">Update Neon Companion</div>' : '') +
@@ -1122,12 +1131,13 @@ function renderMenu(m) {
   const p = pend.provider, restyle = pend.style !== m.st.style, changed = p !== m.st.provider || pend.model !== modelOf(m, p) || restyle;
   const G = m.game;   // game mode: { provider: its Haiku-class model } - everything else shows, struck out
   const sp = (act, cur) => ([k, l, blk]) => blk ? `<span class="blk${k === cur ? ' on' : ''}" title="off in game mode">${l}</span>` : `<span data-act="${act}" data-v="${esc(k)}" class="${k === cur ? 'on' : ''}">${l}</span>`;
-  const seg = (act, opts, cur) => opts.length > 4 ? `<div class="seg"><div class="dd${ddOpen === act ? ' open' : ''}" data-dd="${act}"><span class="ddcur">${(opts.find(o => o[0] === cur) || opts[0])[1]}<i>▾</i></span><div class="ddlist">` + opts.map(sp(act, cur)).join('') + '</div></div></div>' : '<div class="seg">' + opts.map(sp(act, cur)).join('') + '</div>';
-  const all = p === 'claude' ? Object.keys(m.models).map(k => [k, up(k)]) : Object.entries(m.plist[p] || {}).map(([k, l]) => [k, up(l)]);
+  const seg = (act, opts, cur, ph) => ph || opts.length > 4 ? `<div class="seg"><div class="dd${ddOpen === act ? ' open' : ''}" data-dd="${act}"><span class="ddcur${ph && !opts.some(o => o[0] === cur) ? ' none' : ''}">${(opts.find(o => o[0] === cur) || (ph ? [, ph] : opts[0]))[1]}<i>▾</i></span><div class="ddlist">` + opts.map(sp(act, cur)).join('') + '</div></div></div>' : '<div class="seg">' + opts.map(sp(act, cur)).join('') + '</div>';
+  const all = p === 'claude' ? Object.entries(m.models).map(([k, l]) => [k, up(l)]) : Object.entries(m.plist[p] || {}).map(([k, l]) => [k, up(l)]);
   const models = G ? all.filter(o => o[0] === G[p]).map(o => [o[0], o[1], 1]) : all;   // game mode: just the model it runs, shown, not pickable
   menuEl.innerHTML = '<div class="hd">//XXTREMEGOKU' + (G ? ' <span class="gm">· GAME MODE</span>' : '') + '</div>' +
     '<div class="sec">PROVIDER</div>' + seg('pprov', Object.entries(m.providers).map(([k, l]) => [k, up(l), G && !G[k]]), p) +
-    '<div class="sec">MODEL</div>' + (models.length ? seg('pmodel', models, G ? G[p] : pend.model) : G ? '<div class="none">off in game mode</div>' : '<div class="none">no models yet: ☰ › Models to download one</div>') +
+    '<div class="sec">MODEL</div>' + (p === 'claude' && !G ? seg('pmodel', models.filter(o => !isVersion(o[0])).map(([k, l]) => [k, l.replace(' (LATEST)', '<small>(latest)</small>')]), pend.model) + seg('pmodel', models.filter(o => isVersion(o[0])), pend.model, 'SPECIFIC VERSION')
+      : models.length ? seg('pmodel', models, G ? G[p] : pend.model) : G ? '<div class="none">off in game mode</div>' : '<div class="none">no models yet: ☰ › Models to download one</div>') +
     (a => '<div class="acct"><span class="' + (a && a.in ? 'ok' : 'no') + '">●</span> <span class="who">' + (a ? (a.in ? 'signed in' + (a.who ? ' · ' + esc(a.who) : '') : 'not signed in') : 'checking…') + '</span>' +
       (a && !a.local ? `<span class="abtn" data-act="${a.in && !a.relogin ? 'logout' : 'login'}">${a.in && !a.relogin ? 'SIGN OUT' : 'SIGN IN'}</span>` : '') + '</div>')((m.auth || {})[p]) +
     '<div class="sep"></div><div class="sec">TALKING STYLE</div>' + seg('pstyle', m.styles.map(k => [k, up(k)]), pend.style) +

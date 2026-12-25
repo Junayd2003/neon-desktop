@@ -25,7 +25,7 @@ local or cloud models through Ollama are optional extra providers, each signed i
   window; unlocked, he teleports back to the wallpaper when the chat closes.
 - **Models & updates** (☰ menu): install any provider in one click (a window runs its official installer, then its
   sign-in), download Ollama models (on your PC, or cloud ones such as DeepSeek, Kimi and GLM with a free ollama.com
-  login), and update each one. The menus only list what you have installed. It also updates the companion itself to
+  login), and update each one. New Claude models are found in Anthropic's public model list and added with one click. The menus only list what you have installed. It also updates the companion itself to
   the latest commit on `main`, keeping a backup of every file it replaces.
 - **Keyboard**: Esc leaves the text box, then arrows / WASD move around every button (Enter clicks). Esc always goes
   back one level. **Alt + right-click** or **Alt + drag** anywhere on the PC opens a menu at the cursor (explain,
@@ -82,7 +82,7 @@ Background lines (quips, song comments) never load a model: they are only writte
 | `companion/index.html` | The overlay: chat box, tabs, menu, on-top copy of him, animations |
 | `companion/preload.js` | The page's bridge to the main process |
 | `companion/approve-mcp.js` | Small MCP server: permission prompts in the bubble, `set_model`, `screenshot` |
-| `companion/models.js` | The Claude models on offer (menu, new-tab picker, `/model`, `set_model`): add a line for a new release |
+| `companion/models.js` | The Claude models on offer (menu, new-tab picker, `/model`, `set_model`), and how new releases are picked up |
 | `companion/persona.md` | His system prompt |
 | `companion/tools/althook.cs` | Small helper, compiled on first launch: Alt + cursor menu, foreground window (desktop, app, full screen) and push-to-talk |
 | `companion/voice/server.py` | Local voice input: Whisper speech-to-text, running only around a recording |

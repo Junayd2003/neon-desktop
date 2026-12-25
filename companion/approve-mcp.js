@@ -15,7 +15,8 @@ function post(path, a) {
     req.end(JSON.stringify(a));
   });
 }
-const MODELS = Object.keys(require('./models').CLAUDE_MODELS);
+const { CLAUDE_MODELS, applyModels } = require('./models'); try { applyModels(JSON.parse(process.env.COMPANION_MODELS || '{}')); } catch {}   // + the ones learned since (main.js)
+const MODELS = Object.keys(CLAUDE_MODELS);
 // web_search: only for local models (COMPANION_WEB=1), which can't use Claude's server-side WebSearch. Bing's HTML page, no key.
 // shortcut: scrapes Bing's result markup (DuckDuckGo answers bots with a 202 wall); if Bing changes it, results come back empty
 const UA = { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36', 'Accept-Language': 'en-GB,en;q=0.9' };
