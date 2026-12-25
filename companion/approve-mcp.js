@@ -15,7 +15,7 @@ function post(path, a) {
     req.end(JSON.stringify(a));
   });
 }
-const MODELS = ['haiku', 'sonnet', 'opus'];
+const MODELS = Object.keys(require('./models').CLAUDE_MODELS);
 // web_search: only for local models (COMPANION_WEB=1), which can't use Claude's server-side WebSearch. Bing's HTML page, no key.
 // shortcut: scrapes Bing's result markup (DuckDuckGo answers bots with a 202 wall); if Bing changes it, results come back empty
 const UA = { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36', 'Accept-Language': 'en-GB,en;q=0.9' };
@@ -53,7 +53,7 @@ require('readline').createInterface({ input: process.stdin }).on('line', line =>
   if (m.method === 'tools/list') return reply(m.id, { tools: [{ name: 'approve', description: 'Ask the user to approve a tool call',
     inputSchema: { type: 'object', properties: { tool_name: { type: 'string' }, input: { type: 'object' }, tool_use_id: { type: 'string' } },
       required: ['tool_name', 'input'] } },
-    { name: 'set_model', description: 'Switch the companion to another Claude model when the user asks (e.g. "use opus", "go back to haiku"). Takes effect from the next message.',
+    { name: 'set_model', description: 'Switch the companion to another Claude model when the user asks (e.g. "use opus", "go back to haiku", "use sonnet 5.5"). Plain haiku/sonnet/opus = the newest version; use a full id only when the user names a version. Takes effect from the next message.',
       inputSchema: { type: 'object', properties: { model: { type: 'string', enum: MODELS } }, required: ['model'] } },
     { name: 'screenshot', description: "Take a screenshot of the user's screen (your own bubble is hidden for it) and see it. Use for \"what's on my screen\" and similar questions.",
       inputSchema: { type: 'object', properties: {} } },

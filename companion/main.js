@@ -66,7 +66,7 @@ function logTurn(tab, a) {                                  // called with each 
     fs.writeFileSync(CTX_FILE, head + ents.slice(-60).map(e => '### ' + e.trim() + '\n').join('\n'));
   }).catch(() => {});
 }
-const MODELS = { haiku: 'Haiku (fast)', sonnet: 'Sonnet', opus: 'Opus (deep thinking)' };
+const { CLAUDE_MODELS: MODELS, modelShort, findModel } = require('./models');
 const STYLES = {
   neutral: 'Talking style: neutral. Your normal default Claude voice in plain everyday English; no character voice or slang.',
   // built from Cyberpunk 2077 / Edgerunners street slang and how its fixers, mercs and locals actually talk
@@ -322,8 +322,8 @@ function ask(prompt, retried) {
   const sw = prompt.length < 80 && /\b(switch|change|use|go back|swap|move)\b/i.test(prompt) && prompt.match(/\b(claude|chat ?gpt|gpt|openai|codex|gemini|google|antigravity|grok|copilot|github|local|offline|ollama|qwen)\b/i);
   if (sw) {
     const p = /claude/i.test(sw[1]) ? 'claude' : /grok/i.test(sw[1]) ? 'grok' : /copilot|github/i.test(sw[1]) ? 'copilot' : /gemini|google|antigravity/i.test(sw[1]) ? 'gemini' : /local|offline|ollama|qwen/i.test(sw[1]) ? 'local' : 'chatgpt';
-    setProvider(p);
-    send('text', `Switched to ${PROVIDERS[p]}.` + (auth[p] && !auth[p].in ? ' You need to sign in first: ☰ menu, Sign in.' : ''));
+    setProvider(p); const m = p === 'claude' && findModel(prompt); if (m) setSetting('model', m);   // "switch to claude opus 5.5"
+    send('text', `Switched to ${PROVIDERS[p]}${m ? ' ' + modelShort(m) : ''}.` + (auth[p] && !auth[p].in ? ' You need to sign in first: ☰ menu, Sign in.' : ''));
     return send('done', { code: 0, err: '' });
   }
   if (gameMode() && !isLocal() && !gmModel(st.provider)) { send('text', `🎮 Game mode only runs Haiku-class models, and ${PROVIDERS[st.provider]} has none I can pick. Say "switch to Claude" (runs Haiku), or turn game mode off.`); return send('done', { code: 0, err: '' }); }

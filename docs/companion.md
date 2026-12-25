@@ -82,6 +82,7 @@ Background lines (quips, song comments) never load a model: they are only writte
 | `companion/index.html` | The overlay: chat box, tabs, menu, on-top copy of him, animations |
 | `companion/preload.js` | The page's bridge to the main process |
 | `companion/approve-mcp.js` | Small MCP server: permission prompts in the bubble, `set_model`, `screenshot` |
+| `companion/models.js` | The Claude models on offer (menu, new-tab picker, `/model`, `set_model`): add a line for a new release |
 | `companion/persona.md` | His system prompt |
 | `companion/tools/althook.cs` | Small helper, compiled on first launch: Alt + cursor menu, foreground window (desktop, app, full screen) and push-to-talk |
 | `companion/voice/server.py` | Local voice input: Whisper speech-to-text, running only around a recording |

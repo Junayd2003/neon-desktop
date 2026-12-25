@@ -216,7 +216,7 @@ function drawFoot(now) {
     const used = tab().ctxTok || 0, left = Math.max(0, Math.round(100 - used / 1670));   // ~167k of 200k: where Claude Code auto-compacts
     if (used && left <= 25) { r = 'Context left until auto-compact: ' + left + '%'; rc = left <= 10 ? 'bad' : 'warn'; }
     else if (statusOn) { const p = cfg.provider || 'claude';
-      r = [(p === 'claude' ? cfg.model || 'haiku' : (cfg.pmodel || {})[p] || p), cfg.style, cfg.think ? 'thinking ' + cfg.think : '', '~', used ? fmtK(used) + ' ctx' : ''].filter(Boolean).join(' · '); } }
+      r = [(p === 'claude' ? modelShort(cfg.model || 'haiku') : (cfg.pmodel || {})[p] || p), cfg.style, cfg.think ? 'thinking ' + cfg.think : '', '~', used ? fmtK(used) + ' ctx' : ''].filter(Boolean).join(' · '); } }
   const op = String(toastMsg ? Math.min(1, (4000 - (now - toastAt)) / 600).toFixed(2) : 1);
   if (footR.className !== rc) footR.className = rc; if (footR.style.opacity !== op) footR.style.opacity = op; if (footR.textContent !== r) footR.textContent = r;
 }
@@ -296,7 +296,7 @@ function fuzzy(q, s) {                                     // -> score or -1: q'
   return i === q.length ? score - s.length / 100 : -1;
 }
 const BUILTIN = [['help', 'list the keys and commands'], ['new', 'new conversation in this tab'], ['clear', 'clear the screen (conversation stays)'], ['stop', "stop this tab's reply"],
-  ['tab', 'new tab'], ['model', 'haiku | sonnet | opus'], ['mode', 'default | acceptEdits | plan'], ['think', 'on | off (extended thinking)'], ['rewind', 'go back to an earlier message'],
+  ['tab', 'new tab'], ['model', 'haiku | sonnet | opus, or a version: opus 5.5'], ['mode', 'default | acceptEdits | plan'], ['think', 'on | off (extended thinking)'], ['rewind', 'go back to an earlier message'],
   ['status', 'show / hide the status line'], ['verbose', 'expand every tool output (ctrl+o)'], ['todos', 'show / hide the todo list'], ['stash', 'stash / restore this draft (ctrl+s)']];
 let skills = null, files = null;
 function openPicker(kind, items, title) { picker = { kind, items, sel: 0, title }; drawPick(); }
@@ -379,7 +379,7 @@ const CHEAT = [['enter', 'send · queue if busy'], ['shift+enter', 'new line'], 
 const CHEAT_PLUS = [['.stop', 'stop this tab'], ['.nc', 'new chat tab'], ['.clear', 'empty this chat'], ['.skip / .next', 'next song'], ['.back / .prev', 'previous song'], ['.replay', 'restart this song'], ['.pause', 'pause music'], ['.play / .resume', 'resume music'], ['.disk / .ram / .cpu', 'PC stats'], ['.battery / .ip / .uptime', 'more PC stats'], ['.open <app or link>', 'open it'], ['.lock', 'lock the PC'],
   ['.play "song"', 'play a song'], ['.queue "song"', 'queue a song'], ['.vol 40', 'set volume 0-100']];
 const CHEAT_SLASH = [['/help', 'this list'], ['/new', 'new conversation'], ['/stop', "stop this tab's reply"], ['/tab', 'tabs'], ['/clear', 'clear screen'],
-  ['/model haiku|sonnet|opus', 'switch model'], ['/mode …', 'default · acceptEdits · plan'], ['/think on|off', 'thinking'], ['/rewind', 'rewind'], ['/stash', 'stash draft'],
+  ['/model opus · opus 5.5 …', 'switch model'], ['/mode …', 'default · acceptEdits · plan'], ['/think on|off', 'thinking'], ['/rewind', 'rewind'], ['/stash', 'stash draft'],
   ['/status', 'status'], ['/verbose', 'verbose output'], ['/todos', 'todo list'], ['/anything else', 'goes to Claude Code (skills)']];
 const cheatRows = (h, rows) => `<div class="ch">${h}</div>` + rows.map(([k, d]) => `<div><b>${esc(k)}</b> ${esc(d)}</div>`).join('');
 function toggleCheat(on = !cheatEl.classList.contains('on')) {
