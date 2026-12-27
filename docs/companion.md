@@ -16,8 +16,17 @@ local or cloud models through Ollama are optional extra providers, each signed i
 - **Look at my screen**: he hides with an animation, takes a screenshot, comes back and answers about it.
 - **Spotify**: now-playing strip with controls, plus play/skip/queue by asking (Spotify MCP). The big window has a full
   panel: library, home, search, artist / album / playlist pages, queue and player.
-  - *Recents*: playlists, albums, EPs and artists sorted by when you last played them. **Link play history** on Home asks
-    Spotify once for the extra permissions (play history from every device, saving songs, followed artists).
+  - *Recents*: playlists, albums, EPs and artists sorted by when you last really played them, saved or not; the rest sits under
+    "Not played lately". It reads the Spotify app's own play log on this PC (last 500 songs, read only) and the Web API's last 50 from
+    every device. **Link play history** on Home asks Spotify once for the extra permissions.
+  - *For you* (Home, and a chip in the library): your daylist and its moods, made-for-you mixes, albums and artists to try, and new
+    releases from artists you follow. Spotify gives apps no recommendations, so the albums and artists are worked out from what you
+    play and follow. Right-click to hide one. A mix appears once you've played it in Spotify, or add its id to
+    `%APPDATA%\neon-companion\sp-mixes.json` (`["37i9dQ..."]`). Their songs can't be listed here, only played.
+  - *Profile* (your picture, top right): top artists and songs, links to every account page, and what's new in Spotify.
+  - *Updates*: twice a day at most, while you use the panel, `sp-watch.js` checks the app version, Spotify's news and which Web API
+    features are open. It never downloads code: features the panel already knows (Fans also like, top songs) switch on when they open.
+  - Right-click anything for its menu: save, rename, copy link, add to or remove from a playlist. The + makes a new playlist.
   - *Mix*: per playlist, the tempo and key of each song, **Smart Reorder**, and a transition for every gap (Fade, Rise, Blend,
     Slam, or Auto). Spotify gives apps one stream and no access to its own Mix, so songs dip into each other instead of overlapping,
     and only when Spotify plays on this PC. Tempo and key are worked out on your PC from 30-second Deezer clips, looked up
@@ -91,6 +100,7 @@ Background lines (quips, song comments) never load a model: they are only writte
 | `companion/preload.js` | The page's bridge to the main process |
 | `companion/approve-mcp.js` | Small MCP server: permission prompts in the bubble, `set_model`, `screenshot` |
 | `companion/sp.js` | The big window's Spotify panel |
+| `companion/sp-watch.js` | Notices Spotify updates: app version, news, and Web API features that open or close |
 | `companion/mix.js`, `companion/tools/spfade.cs` | Mix: tempo / key readings, order, transitions, and the volume moves on Spotify's own sound |
 | `companion/models.js` | The Claude models on offer (menu, new-tab picker, `/model`, `set_model`), and how new releases are picked up |
 | `companion/persona.md` | His system prompt |

@@ -1221,9 +1221,9 @@ const spApi = async (method, p) => fetch('https://api.spotify.com/v1' + p, { met
 let lastNp = null;
 async function nowPlaying() {
   try {
-    const r = await spApi('GET', '/me/player');   // not /currently-playing: this one also has shuffle_state
+    const r = await spApi('GET', '/me/player?additional_types=track,episode');   // not /currently-playing: this one also has shuffle_state
     const d = r.status === 200 ? await r.json() : null, it = d && d.item;
-    lastNp = it ? { title: it.name, artist: (it.artists || []).map(a => a.name).join(', '), art: it.album?.images?.at(-1)?.url, big: it.album?.images?.[0]?.url,
+    lastNp = it ? { title: it.name, artist: it.artists?.map(a => a.name).join(', ') || it.show?.name || '', art: (it.album || it).images?.at(-1)?.url, big: (it.album || it).images?.[0]?.url,
       playing: d.is_playing, pos: d.progress_ms, dur: it.duration_ms, shuffle: !!d.shuffle_state, repeat: d.repeat_state, uri: it.uri, vol: d.device?.volume_percent,
       ctx: ctxUri(d.context), album: it.album?.name, albumId: it.album?.id, artistId: it.artists?.[0]?.id, artistName: it.artists?.[0]?.name,
       local: d.device?.type === 'Computer' && d.device.name?.toLowerCase() === os.hostname().toLowerCase() } : null;
@@ -1233,8 +1233,18 @@ async function nowPlaying() {
 }
 // ---- Recents: when each album / playlist / artist was last played, for Your Library's order. Spotify only hands out the last 50 songs, so what's seen is kept here
 const RECENTS = path.join(app.getPath('userData'), 'sp-recents.json'); let recents = null;
-const ctxUri = c => !c?.uri ? null : /:collection$/.test(c.uri) ? 'liked' : c.uri.replace(/^spotify:user:[^:]+:(?=playlist:)/, '');
-const recentsMap = () => { if (!recents) try { recents = JSON.parse(fs.readFileSync(RECENTS, 'utf8')); } catch { recents = {}; } return recents; };
+const ctxUri = c => { const u = c?.uri?.split('?')[0].replace(/^spotify:user:[^:]+:(?=playlist:)/, '');   // smart shuffle adds ?sessionId=...&mode=enhanced to the same playlist
+  return !u ? null : /:collection$/.test(u) ? 'liked' : /^spotify:list:popular-release\S*artist_\w+$/.test(u) ? 'spotify:artist:' + u.split('artist_')[1] : /^spotify:(album|playlist|artist|show):\w+$/.test(u) ? u : null; };
+// The Spotify app on this PC keeps its own last 500 plays (days, not the Web API's 50 songs). Read only; protobuf: 1 = play { 2 = context, 4 = time { 1 = seconds } }
+function appHistory() {
+  const base = [path.join(process.env.APPDATA || '', 'Spotify', 'Users')]; try { const P = path.join(process.env.LOCALAPPDATA, 'Packages'); for (const d of fs.readdirSync(P)) if (d.startsWith('SpotifyAB.')) base.push(path.join(P, d, 'LocalState', 'Spotify', 'Users')); } catch {}
+  const files = base.flatMap(b => { try { return fs.readdirSync(b).map(u => path.join(b, u, 'list_player_play_history')).filter(f => fs.existsSync(f)); } catch { return []; } });
+  const num = (b, i) => { let r = 0, s = 1, x; do { x = b[i++]; if (x === undefined) throw 0; r += (x & 127) * s; s *= 128; } while (x & 128); return [r, i]; };
+  const fields = b => { const o = {}; for (let i = 0, t, l; i < b.length;) { [t, i] = num(b, i); const w = t & 7, n = Math.floor(t / 8); if (w === 0) [l, i] = num(b, i); else if (w === 2) { [t, i] = num(b, i); l = b.subarray(i, i += t); } else if (w === 5) i += 4; else if (w === 1) i += 8; else throw 0; if (w === 0 || w === 2) (o[n] ||= []).push(l); } return o; };
+  const out = {}; for (const f of files) try { for (const p of fields(fs.readFileSync(f))[1] || []) { const x = fields(p), u = ctxUri({ uri: x[2]?.toString() }), at = x[4] ? fields(x[4][0])[1]?.[0] * 1000 : 0; if (u && at > 1e12 && at <= Date.now() + 6e4) out[u] = Math.max(out[u] || 0, at); } } catch {}   // another format one day: just skip it
+  return out;
+}
+const recentsMap = () => { if (!recents) { let r = {}; try { r = JSON.parse(fs.readFileSync(RECENTS, 'utf8')); } catch {} recents = {}; for (const [k, t] of Object.entries(r)) { const u = k === 'liked' ? k : ctxUri({ uri: k }); if (u) recents[u] = Math.max(recents[u] || 0, t); } } return recents; };
 function stamp(uri, at = Date.now()) {
   const m = recentsMap(), was = m[uri] || 0; if (at <= was) return;
   m[uri] = at; stamp.disk ||= {}; if (at - (stamp.disk[uri] || 0) < 60e3) return; stamp.disk[uri] = at;   // one listen writes the file once a minute, not every 4 s
@@ -1242,18 +1252,25 @@ function stamp(uri, at = Date.now()) {
     fs.writeFile(RECENTS + '.tmp', JSON.stringify(recents), e => e || fs.rename(RECENTS + '.tmp', RECENTS, () => {})); }, 1000);
 }
 async function spRecents() {
-  const linked = spScope().includes('user-read-recently-played');
+  const linked = spScope().includes('user-read-recently-played'); for (const [u, t] of Object.entries(appHistory())) stamp(u, t);
   if (linked) { const r = await spCall({ p: '/me/player/recently-played?limit=50' }).catch(() => null);
     for (const x of r?.json?.items || []) { const u = ctxUri(x.context); if (u) stamp(u, Date.parse(x.played_at)); } }
-  return { at: recentsMap(), linked };
+  return { at: recentsMap(), linked, top: spScope().includes('user-top-read') };
 }
+// Made-for-you playlists. The Web API won't list them, so: the daylist (same address for everyone), any you've played, and any added by hand to sp-mixes.json
+const DAYLIST = '37i9dQZF1EP6YuccBxUcC1';
+function spMixes() { let own = []; try { own = JSON.parse(fs.readFileSync(path.join(app.getPath('userData'), 'sp-mixes.json'), 'utf8')); } catch {}
+  return [...new Set([DAYLIST, ...own, ...Object.keys(recentsMap()).map(u => u.split(':')[2])])].filter(id => /^37i9dQ\w{16}$/.test(id)); }
+// Spotify updates (sp-watch.js): the installed version (Store app, read from the registry), what the Web API allows today, and Spotify's own news
+const spVersion = () => new Promise(r => execFile('reg', ['query', 'HKCU\\Software\\Classes\\Local Settings\\Software\\Microsoft\\Windows\\CurrentVersion\\AppModel\\Repository\\Packages', '/f', 'SpotifyAB.SpotifyMusic', '/k'], { windowsHide: true, timeout: 5000 }, (e, o = '') => r(/SpotifyMusic_([\d.]+)_/.exec(o)?.[1] || '')));
+let watcher = null; const spWatch = () => watcher ||= require('./sp-watch').create({ file: path.join(app.getPath('userData'), 'sp-watch.json'), api: p => spCall({ p }), fetch, version: spVersion });
 // ---- Re-link: one trip through Spotify's own consent page for the permissions the first login didn't ask for (play history, followed artists, saving songs)
 const spScope = () => { try { return JSON.parse(fs.readFileSync(SP_CACHE, 'utf8')).scope || ''; } catch { return ''; } };
 let linking = null;
 function spLink() {
   linking?.close(); let env; try { env = JSON.parse(fs.readFileSync(path.join(os.homedir(), '.claude.json'), 'utf8')).mcpServers.spotify.env; } catch { return { error: 'Spotify isn\'t set up yet (see docs/companion.md)' }; }
   const back = new URL(env.SPOTIFY_REDIRECT_URI || 'http://127.0.0.1:8888/callback'), state = require('crypto').randomBytes(16).toString('hex');
-  const scope = [...new Set([...spScope().split(' ').filter(Boolean), 'user-read-recently-played', 'user-follow-read', 'user-library-read', 'user-library-modify'])].join(' ');
+  const scope = [...new Set([...spScope().split(' ').filter(Boolean), 'user-read-recently-played', 'user-follow-read', 'user-library-read', 'user-library-modify', 'user-follow-modify', 'user-top-read'])].join(' ');
   return new Promise(res => {
     const srv = linking = http.createServer(async (q, a) => {
       const u = new URL(q.url, back); if (u.pathname !== back.pathname || u.searchParams.get('state') !== state) { a.writeHead(404); return a.end(); }
@@ -1522,6 +1539,8 @@ ipcMain.handle('call', async (e, name, a) => {
   if (name === 'sp-recents') return spRecents();
   if (name === 'sp-stamp') return stamp(String(a));
   if (name === 'sp-link') return spLink();
+  if (name === 'sp-mixes') return spMixes();
+  if (name === 'sp-watch') return a === 'get' ? spWatch().get() : a === 'seen' ? spWatch().markSeen() : spWatch().check(a === 'now');
   if (name === 'sp-oembed') return spOembed(String(a)).catch(() => null);
   if (name === 'mix-clip') return mixClip(String(a)).catch(() => 'retry');
   if (name === 'mix-play') return playMix(a || {}).catch(e => ({ status: 0, error: String(e.message) }));
