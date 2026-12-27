@@ -59,12 +59,12 @@ static class AltHook {
     { "Discord", "discord" }, { "steamwebhelper", "steam" }, { "FL64", "fl" }, { "FL64 (scaled)", "fl" } };
   static bool Running(string name) { var ps = Process.GetProcessesByName(name); foreach (var p in ps) p.Dispose(); return ps.Length > 0; }
   static void Watch() {
-    string last = "", lastFull = "", name = ""; bool key = false; uint namePid = 0; var greeted = new Dictionary<string, string>();
+    string last = "", lastFull = "", name = ""; bool key = false; IntPtr seen = IntPtr.Zero; uint namePid = 0; var greeted = new Dictionary<string, string>();
     for (int i = 0; ; i++, Thread.Sleep(50)) try {
       bool d = (GetAsyncKeyState(0xA5) & 0x8000) != 0;           // VK_RMENU = Right Alt / AltGr
       if (d != key) { key = d; Out("KEY " + (d ? 1 : 0)); }
-      if (i % 5 != 0) continue;
-      IntPtr h = GetForegroundWindow(); var sb = new StringBuilder(256); GetClassName(h, sb, 256); string cls = sb.ToString();
+      IntPtr h = GetForegroundWindow(); if (h == seen && i % 5 != 0) continue; seen = h;   // a switch of window is noticed at once: closing the chat gives the keys back to exactly that one
+      var sb = new StringBuilder(256); GetClassName(h, sb, 256); string cls = sb.ToString();
       uint pid; GetWindowThreadProcessId(h, out pid); RECT r; GetWindowRect(h, out r);
       bool fills = r.R - r.L >= GetSystemMetrics(0) && r.B - r.T >= GetSystemMetrics(1);
       bool full = fills && !IsZoomed(h) && cls != "Progman" && cls != "WorkerW";   // full screen + not the desktop = game mode in main.js
