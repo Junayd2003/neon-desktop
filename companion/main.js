@@ -719,6 +719,8 @@ app.whenReady().then(() => {
     prewarm();
   });
   // the page has played his teleport-out at the dragged spot: forget it and let the wallpaper teleport him in at home
+  win.on('focus', () => { warmBack(); }); win.on('blur', coolBack);
+  ipcMain.on('focus-back', (_, closed) => { focusBack.open = !closed; if (closed) focusBack(); });   // the chat closed / opened again
   ipcMain.on('unpin', () => { if (st.lock) return; pin = null; comp.copy = false; send('pin', pinInfo()); push({ teleport: 1 }); });
   // drag him while the chat is open (window follows the cursor, kept inside the work area); lock = stay there, on top, across restarts
   ipcMain.on('drag', (_, on) => {
@@ -1007,6 +1009,7 @@ function setApp(on, reopen, now) {                        // reopen: dock back i
   if (spOn) { spOn = false; send('spview', false); }   // docking closes the Spotify panel too
   showClaude(false);
   // closing: hidden while it turns back into the overlay, so nothing flashes; he goes home to the wallpaper (teleport in)
+  if (!reopen) focusBack();
   win.hide(); if (pin && !st.lock) pin = null;
   win.setSkipTaskbar(true); win.setAlwaysOnTop(true, 'screen-saver'); win.setIgnoreMouseEvents(true, { forward: true });
   const at = pin ? pin.pos : lastPos || st.home?.pos;   // remembered spot: where the small window belongs next to him
@@ -1173,13 +1176,30 @@ const cameoSeen = new Set();   // apps he has already greeted since the companio
 // desktop in front? Only then are clicks on the wallpaper character caught (otherwise an app window covers him)
 // lines come from tools/althook.exe (startHook)
 function onForeground(l) {
-  const [tag, pid, cls] = l.split(' ');
+  const [tag, pid, cls, hwnd] = l.split(' ');
   if (tag === 'KEY') return VOICE && send('ptt', pid === '1');   // push-to-talk: hold Right Alt (AltGr) anywhere
   if (tag === 'FULL') { if (+pid !== process.pid) { busy.full = cls === '1'; if (busy.full) busy.fullPid = pid; gameCheck(); } return; }   // our own full-screen overlay doesn't count
   // a known app/game just came up: he pops up over it, waves, says his line. Never focus: the app keeps the keyboard
   if (tag === 'GAME') { const c = CAMEO[pid]; if (c && !st.app && !cameoSeen.has(pid)) { cameoSeen.add(pid); win.showInactive(); send('cameo', c[st.style === 'cyberpunk' ? 0 : 1]); } return; }   // only the app's first launch this session
   if (!cls || +pid === process.pid || /^Shell_(Secondary)?TrayWnd$/.test(cls)) return;   // our own window / taskbar: keep the mode
-  send('mode', /^(Progman|WorkerW)$/.test(cls) ? 'desk' : 'app');
+  const desk = /^(Progman|WorkerW)$/.test(cls); send('mode', desk ? 'desk' : 'app');
+  if (!desk && !/^(ForegroundStaging|XamlExplorerHostIslandWindow|MultitaskingViewFrame|Windows\.UI\.Core\.CoreWindow)$/.test(cls)) lastApp = +hwnd || 0;   // a real app, not Alt+Tab, Start or search
+}
+// ---- Closing the chat hands the keyboard straight back to the app you came from. His overlay stays up (invisible), so Windows would leave the keys with it.
+// tools/focus-back.ps1 starts when the chat gets the keyboard and waits, because PowerShell takes about half a second to start
+let lastApp = 0, back = null;
+function warmBack() {
+  if (back) return;
+  const b = back = spawn('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'tools', 'focus-back.ps1')], { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
+  const gone = () => { if (back === b) back = null; }; b.on('error', gone); b.on('exit', gone); b.stdin.on('error', () => {});
+  b.stdout.on('data', d => /False/.test(d) && win.isFocused() && win.blur());
+}
+const coolBack = () => { back?.stdin.end(); back = null; };
+function focusBack() {
+  if (!win.isFocused()) return;                            // you're already in another app
+  if (!lastApp || !back) return win.blur();                // nothing noted yet: the next window down
+  back.stdin.write(lastApp + '\n');
+  clearTimeout(focusBack.t); focusBack.t = setTimeout(() => back && !focusBack.open && !st.app && win.isFocused() && win.blur(), 900);   // the script never answered
 }
 
 // ---- Spotify now-playing strip: Web API with the login the spotify MCP saved (~/.spotify-mcp/.cache-neon) ----
@@ -1543,7 +1563,7 @@ Write one short, playful message the user might send next: a fun twist on this e
   if (name === 'fork') { forks.set(a.tab, a.at && a.sid ? { sid: a.sid, at: a.at } : null); return true; }
 });
 let quitting = false;
-app.on('will-quit', () => { quitting = true; globalShortcut.unregisterAll(); cancel(); hook?.kill(); fader?.stdin.end();
+app.on('will-quit', () => { quitting = true; globalShortcut.unregisterAll(); cancel(); hook?.kill(); fader?.stdin.end(); coolBack();
   stopWarm();
   // sync: on Restart the new copy must find port 8765 free
   for (const p of [voiceProc, ollamaProc]) if (p) try { require('child_process').execFileSync('taskkill', ['/pid', String(p.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }); } catch {} });

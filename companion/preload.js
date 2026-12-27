@@ -14,6 +14,7 @@ contextBridge.exposeInMainWorld('cc', {
   lock: () => ipcRenderer.send('lock'),
   app: a => ipcRenderer.send('app', a),                  // 'on' | 'off' | 'min'
   resize: on => ipcRenderer.send('resize', on),
+  focusBack: closed => ipcRenderer.send('focus-back', closed),   // chat closed: the keyboard goes back to the last app
   unpin: () => ipcRenderer.send('unpin'),
   warm: () => ipcRenderer.send('warm'),
   icon: url => ipcRenderer.send('icon', url),

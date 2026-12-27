@@ -4,7 +4,7 @@
 // stdin: "copy" = Ctrl+C now (reports "C"), "paste <hwnd>" = bring that window forward and Ctrl+V (reports "V"),
 //   "game 1|0" = game mode: both Alt gestures off, clicks go straight to the game.
 // It also reports, for game mode, desktop mode and push-to-talk (polling, no keyboard hook):
-//   "FG <pid> <class>" foreground window changed, "FULL <pid> 0|1" it fills the screen, "KEY 1|0" Right Alt down / up,
+//   "FG <pid> <class> <hwnd>" foreground window changed, "FULL <pid> 0|1" it fills the screen, "KEY 1|0" Right Alt down / up,
 //   "GAME <key>" once per app run when a known app comes to the front (games: once their window fills the screen)
 // Exits when the companion closes its stdin. Build: csc /target:winexe /r:UIAutomationClient.dll /r:UIAutomationTypes.dll /r:WindowsBase.dll althook.cs
 using System; using System.Collections.Generic; using System.Diagnostics; using System.Runtime.InteropServices; using System.Text; using System.Threading;
@@ -68,7 +68,7 @@ static class AltHook {
       uint pid; GetWindowThreadProcessId(h, out pid); RECT r; GetWindowRect(h, out r);
       bool fills = r.R - r.L >= GetSystemMetrics(0) && r.B - r.T >= GetSystemMetrics(1);
       bool full = fills && !IsZoomed(h) && cls != "Progman" && cls != "WorkerW";   // full screen + not the desktop = game mode in main.js
-      string f = "FULL " + pid + " " + (full ? 1 : 0), s = "FG " + pid + " " + cls;
+      string f = "FULL " + pid + " " + (full ? 1 : 0), s = "FG " + pid + " " + cls.Replace(' ', '_') + " " + h.ToInt64();
       if (f != lastFull) { lastFull = f; Out(f); }
       if (s != last) { last = s; Out(s); }
       if (pid != namePid) {                                      // looked up only when the window changes

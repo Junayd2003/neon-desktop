@@ -637,13 +637,14 @@ function boxFx(dir, done) {
 function showBubble() {
   lastAct = performance.now(); clearTimeout(outT); hideAt = 0;
   const fresh = !bubble.classList.contains('show') || bubble.classList.contains('out');
-  bubble.classList.remove('out'); if (!bubble.classList.contains('show')) cc.np(); bubble.classList.add('show');
+  bubble.classList.remove('out'); cc.focusBack(false); if (!bubble.classList.contains('show')) cc.np(); bubble.classList.add('show');
   if (fresh) { boxFx('in'); cc.warm(); }
 }
 function hideBubble() {                          // play the glitch-out, then really hide
   if (locked || appMode) return;                   // locked: stays until unlocked; app mode: it's a window (minimise or dock it)
   closeMenu(); endNudge(); inp.style.display = 'none'; if (!busy) setMood('idle');   // his side-line goes with the chat
   if (!bubble.classList.contains('show') || bubble.classList.contains('out')) return;
+  cc.focusBack(true);                              // at once, not after the animation
   bubble.classList.add('out'); boxFx('out', () => { if (bubble.classList.contains('out')) bubble.classList.remove('show', 'out'); });
 }
 const GREET = {"neutral": {"m": ["Morning! What can I help with?", "Good morning. What are we working on?", "Morning. What's first today?", "Hey, early start. What do you need?", "Morning! Coffee first, or straight to it?", "Good morning. What's on the list?", "Up and running. What's the plan?", "Morning. Ready when you are.", "Fresh start. What are we tackling?", "Morning! Anything I can take off your plate?"],

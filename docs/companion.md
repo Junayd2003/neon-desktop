@@ -35,7 +35,8 @@ local or cloud models through Ollama are optional extra providers, each signed i
   login), and update each one. New Claude models are found in Anthropic's public model list and added with one click. The menus only list what you have installed. It also updates the companion itself to
   the latest commit on `main`, keeping a backup of every file it replaces.
 - **Keyboard**: Esc leaves the text box, then arrows / WASD move around every button (Enter clicks). Esc always goes
-  back one level. **Alt + right-click** or **Alt + drag** anywhere on the PC opens a menu at the cursor (explain,
+  back one level. Closing the chat
+  puts the keyboard straight back in the app you came from (`tools/focus-back.ps1`). **Alt + right-click** or **Alt + drag** anywhere on the PC opens a menu at the cursor (explain,
   fix, translate, search, snip, add to chat).
 
 ### Picking the next songs
