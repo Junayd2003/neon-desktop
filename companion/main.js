@@ -1183,20 +1183,21 @@ function onForeground(l) {
   if (tag === 'GAME') { const c = CAMEO[pid]; if (c && !st.app && !cameoSeen.has(pid)) { cameoSeen.add(pid); win.showInactive(); send('cameo', c[st.style === 'cyberpunk' ? 0 : 1]); } return; }   // only the app's first launch this session
   if (!cls || +pid === process.pid || /^Shell_(Secondary)?TrayWnd$/.test(cls)) return;   // our own window / taskbar: keep the mode
   const desk = /^(Progman|WorkerW)$/.test(cls); send('mode', desk ? 'desk' : 'app');
-  if (!/^(ForegroundStaging|XamlExplorerHostIslandWindow|MultitaskingViewFrame|Windows\.UI\.Core\.CoreWindow)$/.test(cls)) { lastApp = +hwnd || 0; lastPid = pid; }   // a real app or the desktop, not Alt+Tab, Start or search
+  if (!/^(ForegroundStaging|XamlExplorerHostIslandWindow|MultitaskingViewFrame|Windows\.UI\.Core\.CoreWindow)$/.test(cls)) { clearTimeout(deskT); const set = () => { lastApp = +hwnd || 0; lastPid = pid; }; desk ? deskT = setTimeout(() => win.isFocused() || set(), 1500) : set(); }   // a real app, not Alt+Tab, Start or search. The desktop counts only if you stay on it: clicking him on the wallpaper passes through it
 }
 // ---- Closing the chat hands the keyboard straight back to the app you came from. His overlay stays up (invisible), so Windows would leave the keys with it.
 // tools/focus-back.ps1 starts when the chat gets the keyboard and waits, because PowerShell takes about half a second to start
-let lastApp = 0, lastPid = '', back = null, handing = false;
+let lastApp = 0, lastPid = '', deskT = 0, back = null, handing = false;
 function warmBack() {
   if (back) return;
   const b = back = spawn('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'tools', 'focus-back.ps1')], { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
   const gone = () => { if (back === b) { back = null; handing = false; } }; b.on('error', gone); b.on('exit', gone); b.stdin.on('error', () => {});
-  b.stdout.on('data', () => { handing = false; });
+  b.stdout.on('data', d => { handing = false; focusLog('answer ' + String(d).trim()); });
 }
+const focusLog = s => fs.appendFile(path.join(app.getPath('userData'), 'focus.log'), new Date().toISOString().slice(11, 23) + ' ' + s + '\n', () => {});   // window numbers only, no titles
 const coolBack = () => { back?.stdin.end(); back = null; };
 function focusBack() {                                     // never win.blur(): it picks the next window down, which can be the taskbar
-  if (!win.isFocused()) return;                            // you're already in another app
+  focusLog(`close focused=${win.isFocused()} last=${lastApp} pid=${lastPid} warm=${!!back} big=${!!st.app}`); if (!win.isFocused()) return;   // you're already in another app
   warmBack(); handing = true; back.stdin.write(`${lastApp} ${+(lastPid === busy.fullPid)}\n`);   // 0 = nothing noted yet: the script takes the top app window
 }
 

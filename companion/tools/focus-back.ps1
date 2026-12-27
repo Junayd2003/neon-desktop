@@ -1,7 +1,8 @@
 # Gives the keyboard back to the app or game you were in when the chat closes. main.js starts it when the chat gets the keyboard, so it's
 # ready by the time you press Esc. stdin: "<window handle> <1 if it was a full-screen game>"; answers True / False. Ends when stdin closes.
 # Windows refuses SetForegroundWindow from a background program and flashes the app's taskbar button instead, which brings up an auto-hidden
-# taskbar. So it first joins the input queue of the window that has the keyboard (the chat), which carries the right to pass it on.
+# taskbar. The program that made the last input may, so it first sends an empty mouse event: no movement, no click. (Joining the chat's
+# input queue with AttachThreadInput isn't enough: live test 2026-12-27, it worked once and then was refused.)
 $w = Add-Type -PassThru -TypeDefinition @'
 using System; using System.Runtime.InteropServices; using System.Text; using System.Threading;
 public static class NeonFocus {
@@ -10,7 +11,8 @@ public static class NeonFocus {
   [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
   [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] static extern IntPtr GetShellWindow();
-  [DllImport("user32.dll")] static extern bool AttachThreadInput(uint a, uint b, bool on);
+  [StructLayout(LayoutKind.Sequential)] struct INPUT { public uint type, pad; public int dx, dy; public uint data, flags, time, pad2; public IntPtr extra; }   // 64-bit layout; type 0 = mouse
+  [DllImport("user32.dll")] static extern uint SendInput(uint n, INPUT[] i, int size);
   [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
   [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
   [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
@@ -21,7 +23,6 @@ public static class NeonFocus {
   [DllImport("user32.dll")] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
   [DllImport("user32.dll")] static extern bool FlashWindowEx(ref FLASH f);
   [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int a, out int v, int n);
-  [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
   static uint Pid(IntPtr h) { uint p; GetWindowThreadProcessId(h, out p); return p; }
   // the top ordinary app window that isn't the chat's; none = the desktop. Never the taskbar
   public static IntPtr Next(uint chat) {
@@ -36,11 +37,10 @@ public static class NeonFocus {
   public static bool Go(IntPtr h, bool game) {
     if (!IsWindowVisible(h) || IsIconic(h) && !game) h = Next(Pid(GetForegroundWindow()));   // closed or minimised since
     else if (IsIconic(h)) ShowWindowAsync(h, 9);           // exclusive full screen minimises itself when it loses the keyboard
-    uint me = GetCurrentThreadId(), pid = Pid(h), x;
+    uint pid = Pid(h);
     for (int i = 0; i < 12; i++) {
-      IntPtr f = GetForegroundWindow(); if (Pid(f) == pid) return true;
-      uint t = GetWindowThreadProcessId(f, out x);
-      if (t != 0 && AttachThreadInput(me, t, true)) { SetForegroundWindow(h); AttachThreadInput(me, t, false); }
+      if (Pid(GetForegroundWindow()) == pid) return true;
+      SendInput(1, new INPUT[1], Marshal.SizeOf(typeof(INPUT))); SetForegroundWindow(h);
       if (Pid(GetForegroundWindow()) == pid) return true;
       Thread.Sleep(25);
     }
