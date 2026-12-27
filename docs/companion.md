@@ -14,7 +14,14 @@ local or cloud models through Ollama are optional extra providers, each signed i
 - **Tabs**: each tab is its own conversation. `Ctrl+T` new, `Ctrl+W` close, `Ctrl+←/→` switch. These keys only
   work while the chat window has focus, so they never fire in other apps.
 - **Look at my screen**: he hides with an animation, takes a screenshot, comes back and answers about it.
-- **Spotify**: now-playing strip with controls, plus play/skip/queue by asking (Spotify MCP).
+- **Spotify**: now-playing strip with controls, plus play/skip/queue by asking (Spotify MCP). The big window has a full
+  panel: library, home, search, artist / album / playlist pages, queue and player.
+  - *Recents*: playlists, albums, EPs and artists sorted by when you last played them. **Link play history** on Home asks
+    Spotify once for the extra permissions (play history from every device, saving songs, followed artists).
+  - *Mix*: per playlist, the tempo and key of each song, **Smart Reorder**, and a transition for every gap (Fade, Rise, Blend,
+    Slam, or Auto). Spotify gives apps one stream and no access to its own Mix, so songs dip into each other instead of overlapping,
+    and only when Spotify plays on this PC. Tempo and key are worked out on your PC from 30-second Deezer clips, looked up
+    by recording code; the first 100 songs are covered, and the playlist in Spotify isn't changed.
 - **Song suggestions straight into your queue**: ask for songs that fit what's playing, say "queue them", and he
   adds them to your Spotify queue himself. The tool line shows him doing it (`▸ spotify__SpotifyQueue`).
 - **Usage gauge**: Claude's 5-hour usage window, live.
@@ -82,6 +89,8 @@ Background lines (quips, song comments) never load a model: they are only writte
 | `companion/index.html` | The overlay: chat box, tabs, menu, on-top copy of him, animations |
 | `companion/preload.js` | The page's bridge to the main process |
 | `companion/approve-mcp.js` | Small MCP server: permission prompts in the bubble, `set_model`, `screenshot` |
+| `companion/sp.js` | The big window's Spotify panel |
+| `companion/mix.js`, `companion/tools/spfade.cs` | Mix: tempo / key readings, order, transitions, and the volume moves on Spotify's own sound |
 | `companion/models.js` | The Claude models on offer (menu, new-tab picker, `/model`, `set_model`), and how new releases are picked up |
 | `companion/persona.md` | His system prompt |
 | `companion/tools/althook.cs` | Small helper, compiled on first launch: Alt + cursor menu, foreground window (desktop, app, full screen) and push-to-talk |

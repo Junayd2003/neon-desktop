@@ -1197,22 +1197,98 @@ async function spToken() {
   fs.writeFileSync(SP_CACHE + '.tmp', JSON.stringify(t), { flush: true }); fs.renameSync(SP_CACHE + '.tmp', SP_CACHE);   // atomic + flushed to disk: a hard crash mid-write zeroed the login once (2026-12-19)
   return t.access_token;
 }
-const spApi = async (method, p) => fetch('https://api.spotify.com/v1' + p, { method, headers: { Authorization: 'Bearer ' + await spToken() } });
+const spApi = async (method, p) => fetch('https://api.spotify.com/v1' + p, { method, signal: AbortSignal.timeout(10e3), headers: { Authorization: 'Bearer ' + await spToken() } });
 let lastNp = null;
 async function nowPlaying() {
   try {
     const r = await spApi('GET', '/me/player');   // not /currently-playing: this one also has shuffle_state
     const d = r.status === 200 ? await r.json() : null, it = d && d.item;
-    lastNp = it ? { title: it.name, artist: (it.artists || []).map(a => a.name).join(', '), art: it.album?.images?.at(-1)?.url,
-      playing: d.is_playing, pos: d.progress_ms, dur: it.duration_ms, shuffle: !!d.shuffle_state, repeat: d.repeat_state, uri: it.uri, vol: d.device?.volume_percent } : null;
-    send('np', lastNp);
-  } catch { send('np', null); }
+    lastNp = it ? { title: it.name, artist: (it.artists || []).map(a => a.name).join(', '), art: it.album?.images?.at(-1)?.url, big: it.album?.images?.[0]?.url,
+      playing: d.is_playing, pos: d.progress_ms, dur: it.duration_ms, shuffle: !!d.shuffle_state, repeat: d.repeat_state, uri: it.uri, vol: d.device?.volume_percent,
+      ctx: ctxUri(d.context), album: it.album?.name, albumId: it.album?.id, artistId: it.artists?.[0]?.id, artistName: it.artists?.[0]?.name,
+      local: d.device?.type === 'Computer' && d.device.name?.toLowerCase() === os.hostname().toLowerCase() } : null;
+    if (lastNp?.playing && lastNp.ctx) stamp(lastNp.ctx);
+    send('np', lastNp); return lastNp;
+  } catch { send('np', null); return null; }
+}
+// ---- Recents: when each album / playlist / artist was last played, for Your Library's order. Spotify only hands out the last 50 songs, so what's seen is kept here
+const RECENTS = path.join(app.getPath('userData'), 'sp-recents.json'); let recents = null;
+const ctxUri = c => !c?.uri ? null : /:collection$/.test(c.uri) ? 'liked' : c.uri.replace(/^spotify:user:[^:]+:(?=playlist:)/, '');
+const recentsMap = () => { if (!recents) try { recents = JSON.parse(fs.readFileSync(RECENTS, 'utf8')); } catch { recents = {}; } return recents; };
+function stamp(uri, at = Date.now()) {
+  const m = recentsMap(), was = m[uri] || 0; if (at <= was) return;
+  m[uri] = at; stamp.disk ||= {}; if (at - (stamp.disk[uri] || 0) < 60e3) return; stamp.disk[uri] = at;   // one listen writes the file once a minute, not every 4 s
+  clearTimeout(stamp.t); stamp.t = setTimeout(() => { recents = Object.fromEntries(Object.entries(m).sort((a, b) => b[1] - a[1]).slice(0, 1000));
+    fs.writeFile(RECENTS + '.tmp', JSON.stringify(recents), e => e || fs.rename(RECENTS + '.tmp', RECENTS, () => {})); }, 1000);
+}
+async function spRecents() {
+  const linked = spScope().includes('user-read-recently-played');
+  if (linked) { const r = await spCall({ p: '/me/player/recently-played?limit=50' }).catch(() => null);
+    for (const x of r?.json?.items || []) { const u = ctxUri(x.context); if (u) stamp(u, Date.parse(x.played_at)); } }
+  return { at: recentsMap(), linked };
+}
+// ---- Re-link: one trip through Spotify's own consent page for the permissions the first login didn't ask for (play history, followed artists, saving songs)
+const spScope = () => { try { return JSON.parse(fs.readFileSync(SP_CACHE, 'utf8')).scope || ''; } catch { return ''; } };
+let linking = null;
+function spLink() {
+  linking?.close(); let env; try { env = JSON.parse(fs.readFileSync(path.join(os.homedir(), '.claude.json'), 'utf8')).mcpServers.spotify.env; } catch { return { error: 'Spotify isn\'t set up yet (see docs/companion.md)' }; }
+  const back = new URL(env.SPOTIFY_REDIRECT_URI || 'http://127.0.0.1:8888/callback'), state = require('crypto').randomBytes(16).toString('hex');
+  const scope = [...new Set([...spScope().split(' ').filter(Boolean), 'user-read-recently-played', 'user-follow-read', 'user-library-read', 'user-library-modify'])].join(' ');
+  return new Promise(res => {
+    const srv = linking = http.createServer(async (q, a) => {
+      const u = new URL(q.url, back); if (u.pathname !== back.pathname || u.searchParams.get('state') !== state) { a.writeHead(404); return a.end(); }
+      let ok = false;
+      try { const r = await fetch('https://accounts.spotify.com/api/token', { method: 'POST', headers: { Authorization: 'Basic ' + Buffer.from(env.SPOTIFY_CLIENT_ID + ':' + env.SPOTIFY_CLIENT_SECRET).toString('base64'), 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams({ grant_type: 'authorization_code', code: u.searchParams.get('code') || '', redirect_uri: back.href }) });
+        const n = await r.json(); if (n.access_token && n.refresh_token) { fs.writeFileSync(SP_CACHE + '.tmp', JSON.stringify({ ...n, scope: n.scope || scope, expires_at: Math.floor(Date.now() / 1000) + n.expires_in }), { flush: true }); fs.renameSync(SP_CACHE + '.tmp', SP_CACHE); ok = true; } } catch {}   // the old login stays unless a whole new one arrived
+      a.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', Connection: 'close' }); a.end(`<body style="background:#061029;color:#e8fbff;font:20px system-ui;display:grid;place-items:center;height:90vh">${ok ? 'Spotify linked. You can close this tab.' : 'Spotify wasn\'t linked. Your old login still works.'}</body>`);
+      srv.close(); send('sp-linked', ok); if (ok && st.app) win.focus();
+    });
+    srv.on('close', () => { clearTimeout(t); if (linking === srv) linking = null; });
+    srv.on('error', e => { linking = null; res({ error: e.code === 'EADDRINUSE' ? 'Port ' + back.port + ' is busy. Try again in a moment.' : e.message }); });
+    const t = setTimeout(() => srv.close(), 5 * 60e3);
+    srv.listen(+back.port || 80, back.hostname, () => { shell.openExternal('https://accounts.spotify.com/authorize?' + new URLSearchParams({ client_id: env.SPOTIFY_CLIENT_ID, response_type: 'code', redirect_uri: back.href, scope, state })); res({ ok: true }); });
+  });
+}
+// Name and cover of something the Web API won't show apps (Daily Mix and other made-for-you lists): Spotify's public embed info
+async function spOembed(uri) {
+  const m = /^spotify:(playlist|album|artist):(\w+)$/.exec(uri); if (!m) return null;
+  const r = await fetch(`https://open.spotify.com/oembed?url=https://open.spotify.com/${m[1]}/${m[2]}`, { signal: AbortSignal.timeout(8000) }), j = r.ok ? await r.json() : null;
+  return j && { name: j.title, art: j.thumbnail_url };
+}
+// ---- Mix (mix.js): a 30 s clip of a song for the tempo / key reading, found on Deezer by its recording code (ISRC); no account, nothing about you is sent
+async function mixClip(isrc) {
+  if (!/^[A-Z0-9]{12}$/i.test(isrc)) return null;
+  const j = await (await fetch('https://api.deezer.com/track/isrc:' + isrc, { signal: AbortSignal.timeout(10e3) })).json();
+  if (j.error) { if (j.error.code === 4) throw new Error('busy'); return null; }   // 4 = too many requests: worth another go
+  if (!j.preview || !/\.dzcdn\.net$/.test(new URL(j.preview).hostname)) return null;
+  const r = await fetch(j.preview, { signal: AbortSignal.timeout(15e3) }); return r.ok ? new Uint8Array(await r.arrayBuffer()) : null;
+}
+// Transitions move Spotify's own level in the Windows mixer (tools/spfade.exe, built once like althook): smooth, and no Web API lag. It only runs while a mix plays
+let mix = null, fader = null;
+async function startFader() {
+  const exe = path.join(__dirname, 'tools', 'spfade.exe'), src = path.join(__dirname, 'tools', 'spfade.cs'), mt = f => { try { return fs.statSync(f).mtimeMs; } catch { return 0; } };
+  if (mt(src) > mt(exe)) await new Promise(r => execFile(path.join(process.env.WINDIR || 'C:\\Windows', 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe'), ['-nologo', '-target:winexe', '-out:' + exe, src], { windowsHide: true, timeout: 60e3 }, r));
+  if (!mt(exe)) return null;
+  const f = spawn(exe, [], { windowsHide: true, stdio: ['pipe', 'ignore', 'ignore'] }); f.on('error', () => {}); f.stdin.on('error', () => {}); return f;
+}
+function stopMix() { const m = mix; mix = null; m?.stop(); }
+async function playMix({ uris, tr, pos }) {
+  stopMix(); if (!Array.isArray(uris) || !uris.length) return { status: 400 };
+  await spApi('PUT', '/me/player/shuffle?state=false').catch(() => {});   // the order is the point of a mix
+  const r = await spCall({ m: 'PUT', p: '/me/player/play', body: { uris, position_ms: +pos || 0 } }, true); if (!(r.status < 300)) return r;
+  const f = await startFader(); if (!f) return { ...r, nofade: true };
+  fader = f; const wait = ms => new Promise(z => setTimeout(z, ms));
+  const mine = mix = require('./mix').startMix({ poll: nowPlaying, wait, next: () => spApi('POST', '/me/player/next').catch(() => {}), fade: (v, ms) => f.stdin.write(`${Math.round(v * 1000)} ${Math.round(ms)}\n`),
+    end: () => { setTimeout(() => f.stdin.end(), 400); if (mix === mine) mix = null; if (fader === f) { fader = null; send('sp-mix', false); } } }, uris, tr || {});   // closing its stdin puts the volume back
+  send('sp-mix', true); return r;
 }
 // sp.js -> Web API (api.spotify.com/v1 paths only). Play with no active device: wake the Spotify app and hand playback to it
-async function spCall({ m = 'GET', p, body } = {}) {
+async function spCall({ m = 'GET', p, body } = {}, ofMix) {
   if (!/^\/[\w\/?=&%.,:+'()!*~-]*$/.test(String(p))) return { status: 400 };   // what encodeURIComponent leaves as-is (Don't, (Remix), !)
-  const go = async q => { const r = await fetch('https://api.spotify.com/v1' + q, { method: m, headers: { Authorization: 'Bearer ' + await spToken(), 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) });
+  const go = async q => { const r = await fetch('https://api.spotify.com/v1' + q, { method: m, headers: { Authorization: 'Bearer ' + await spToken(), 'Content-Type': 'application/json' }, body: body && JSON.stringify(body), signal: AbortSignal.timeout(20e3) });
     const t = await r.text(); let j = null; try { j = JSON.parse(t); } catch {} return { status: r.status, json: j }; };
+  if (!ofMix && body && p.startsWith('/me/player/play')) stopMix();   // you put something else on
   let r = await go(p);
   if (r.status === 404 && m === 'PUT' && p.startsWith('/me/player/play')) {
     let dev; for (let i = 0; i < 8 && !dev; i++) {
@@ -1222,6 +1298,7 @@ async function spCall({ m = 'GET', p, body } = {}) {
     }
     if (dev) r = await go(p + (p.includes('?') ? '&' : '?') + 'device_id=' + dev.id);
   }
+  if (m === 'GET' && p.startsWith('/me/albums')) r.json?.items?.forEach(x => delete x.album?.tracks);   // ~1 MB a page the panel never reads
   if (m !== 'GET') setTimeout(nowPlaying, 500);
   return r;
 }
@@ -1422,6 +1499,13 @@ ipcMain.handle('call', async (e, name, a) => {
   if (name === 'skills') return listSkills();
   if (name === 'cmd') return (SYS_CMDS.includes(a?.c) ? sysCmd : musicCmd)(a || {});
   if (name === 'sp') return spCall(a).catch(e => ({ status: 0, error: String(e.message) }));
+  if (name === 'sp-recents') return spRecents();
+  if (name === 'sp-stamp') return stamp(String(a));
+  if (name === 'sp-link') return spLink();
+  if (name === 'sp-oembed') return spOembed(String(a)).catch(() => null);
+  if (name === 'mix-clip') return mixClip(String(a)).catch(() => 'retry');
+  if (name === 'mix-play') return playMix(a || {}).catch(e => ({ status: 0, error: String(e.message) }));
+  if (name === 'mix-set') return mix?.set(a || {});
   if (name === 'files') return listFiles();
   if (name === 'bash') return new Promise(res => execFile('powershell', ['-NoProfile', '-Command', String(a)], { cwd: HOME, windowsHide: true, timeout: 120e3, maxBuffer: 1 << 23 },
     (err, out = '', er = '') => res({ out: String(out + er).trim().slice(-20000), code: err ? err.code ?? 1 : 0 })));   // ! bash mode (the user's own command, like the terminal)
@@ -1459,7 +1543,7 @@ Write one short, playful message the user might send next: a fun twist on this e
   if (name === 'fork') { forks.set(a.tab, a.at && a.sid ? { sid: a.sid, at: a.at } : null); return true; }
 });
 let quitting = false;
-app.on('will-quit', () => { quitting = true; globalShortcut.unregisterAll(); cancel(); hook?.kill();
+app.on('will-quit', () => { quitting = true; globalShortcut.unregisterAll(); cancel(); hook?.kill(); fader?.stdin.end();
   stopWarm();
   // sync: on Restart the new copy must find port 8765 free
   for (const p of [voiceProc, ollamaProc]) if (p) try { require('child_process').execFileSync('taskkill', ['/pid', String(p.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }); } catch {} });

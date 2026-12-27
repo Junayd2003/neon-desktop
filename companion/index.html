@@ -175,8 +175,8 @@
   #menu .seg span:hover { border-color: #00F0FF; color: #fff; }
   #menu .dd { flex: 1; min-width: 0; } #menu .ddcur { display: flex; justify-content: space-between; align-items: center; padding: 3px 8px; font-size: 11px; cursor: pointer; color: #fff; background: rgba(0, 240, 255, .12); border: 1px solid #00F0FF; }
   #menu .ddcur i { font-style: normal; opacity: .7; margin-left: 6px; } #menu .dd.open .ddcur i { transform: rotate(180deg); }
-  #menu .dd.open .ddlist, .sppop, body.app.sp #spp, #cshot.fxin, .vin { animation: mIn .16s steps(4); }   /* the settings menu's glitch, on every menu and view */
-  .sppop.out, body.app.sp #spp.spout, #cshot.fxout { animation: mOut .16s steps(4) forwards; pointer-events: none; }
+  #menu .dd.open .ddlist, #cshot.fxin, .vin { animation: mIn .16s steps(4); }   /* the settings menu's glitch, on every menu and view */
+  #cshot.fxout { animation: mOut .16s steps(4) forwards; pointer-events: none; }
   #menu .ddlist { display: none; flex-direction: column; gap: 2px; margin-top: 3px; max-height: 150px; overflow-y: auto; } #menu .dd.open .ddlist { display: flex; }
   #menu .ddlist::-webkit-scrollbar, .pick .vers::-webkit-scrollbar { width: 5px; } #menu .ddlist::-webkit-scrollbar-thumb, .pick .vers::-webkit-scrollbar-thumb { background: #1E8FD8; } #menu .ddlist::-webkit-scrollbar-button, .pick .vers::-webkit-scrollbar-button { display: none; }
   #menu .seg small { display: block; font-size: 9px; opacity: .7; } #menu .ddcur.none { background: none; color: #8fbfcf; border-color: rgba(0, 240, 255, .3); }
@@ -365,14 +365,15 @@
   .splibrow b, .spqrow b { color: #e8fbff; font-weight: 400; } .splibrow.on b, .spqrow.now b { color: #00F0FF; } .splibrow i, .spqrow i { font-size: 12px; }
   .spqlist h3 { color: #e8fbff; font-size: 13px; margin: 10px 8px 4px; }
   .splikedart { display: grid; place-items: center; background: linear-gradient(135deg, #0a2a6b, #00F0FF); } .splikedart svg { width: 42%; }
-  .spmain { position: relative; }
+  @property --tint { syntax: '<color>'; inherits: true; initial-value: rgba(0, 110, 160, .55); }   /* a real colour, so it can fade from one cover to the next */
+  .spmain { position: relative; transition: --tint .7s ease; }
   .spbar1 { display: flex; align-items: center; gap: 8px; padding: 10px 14px; position: absolute; top: 0; left: 0; right: 0; z-index: 2; }
-  .spnav { width: 30px; height: 30px; border-radius: 50%; background: rgba(0, 0, 0, .7); color: #e8fbff !important; display: grid; place-items: center; font-size: 22px; line-height: 1; }
+  .spnav { width: 30px; height: 30px; border-radius: 50%; background: rgba(0, 0, 0, .45); color: #e8fbff !important; display: grid; place-items: center; font-size: 22px; line-height: 1; transition: opacity .2s; } .spnav.off { opacity: .3; pointer-events: none; }
   .sphomeb { width: 40px; height: 40px; border-radius: 50%; background: rgba(0, 240, 255, .07); display: grid; place-items: center; color: #e8fbff !important; } .sphomeb svg { width: 22px; }
   .spsearch { flex: 1; max-width: 420px; display: flex; align-items: center; gap: 8px; background: rgba(0, 240, 255, .07); border-radius: 500px; padding: 0 14px; height: 40px; border: 1px solid transparent; }
   .spsearch:hover { background: rgba(0, 240, 255, .13); } .spsearch:focus-within { border-color: #00F0FF; box-shadow: 0 0 8px rgba(0, 240, 255, .3); } .spsearch svg { width: 18px; color: #8fb3c9; flex: none; }
   .spq { flex: 1; min-width: 0; background: none; border: 0; outline: none; color: #e8fbff; font: inherit; font-size: 14px; }
-  .spview { flex: 1; overflow-y: auto; padding: 64px 20px 24px; background: linear-gradient(var(--tint, rgba(0, 240, 255, .14)), rgba(4, 12, 32, 0) 300px); }
+  .spview { flex: 1; overflow-y: auto; padding: 64px 20px 24px; background: linear-gradient(var(--tint), rgba(4, 12, 32, 0) 340px) local; }
   .spmsg { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); background: rgba(4, 12, 32, .96); color: #00F0FF; border: 1px solid #00F0FF; box-shadow: 0 0 12px rgba(0, 240, 255, .35); padding: 7px 14px; border-radius: 6px; font-size: 12px; opacity: 0; pointer-events: none; transition: opacity .2s; max-width: 90%; }
   .spmsg.on { opacity: 1; }
   .sphi { color: #e8fbff; font-size: 26px; margin: 4px 0 16px; }
@@ -384,7 +385,7 @@
   .spchips { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 18px; }
   .spchips a { padding: 6px 13px; border-radius: 32px; background: rgba(0, 240, 255, .07); color: #e8fbff !important; font-size: 13px; } .spchips a:hover { background: rgba(0, 240, 255, .12); }
   .spchips a.on { background: #00F0FF; color: #000 !important; }
-  .spgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px; } .spgrid.onerow { grid-auto-rows: 0; grid-template-rows: auto; overflow: hidden; row-gap: 0; }
+  .spgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px; } 
   .spcard { position: relative; padding: 12px; border-radius: 6px; cursor: pointer; transition: background .2s; min-width: 0; } .spcard:hover { background: rgba(0, 240, 255, .07); }
   .spcard img, .spcard .splikedart { display: block; width: 100%; aspect-ratio: 1; height: auto; border-radius: 6px; margin-bottom: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, .5); }
   .spcard.round img { border-radius: 50%; }
@@ -421,7 +422,7 @@
   .sptr { cursor: pointer; } .sptr:hover { background: rgba(0, 240, 255, .1); } .spn { text-align: right; font-variant-numeric: tabular-nums; } .spdur { text-align: right; font-variant-numeric: tabular-nums; font-size: 12px; }
   .sptt { display: flex; gap: 12px; align-items: center; min-width: 0; } .sptt img { width: 40px; height: 40px; border-radius: 4px; } .sptt > span { min-width: 0; }
   .sptt b, .sptt i, .spal { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-style: normal; } .sptt b { color: #e8fbff; font-weight: 400; font-size: 14px; } .sptt i, .spal { font-size: 12px; }
-  .sptr.now b, .sptr.now .spn { color: #00F0FF; }
+  .sptr.now b { color: #00F0FF; }
   .spadd { opacity: 0; font-size: 16px; text-align: center; } .sptr:hover .spadd { opacity: .8; } .spadd:hover { opacity: 1 !important; color: #e8fbff !important; }
   .spbanner { display: flex; gap: 20px; align-items: flex-end; margin: 0 0 20px; } .spbanner img, .spbanner .splikedart { width: 168px; height: 168px; border-radius: 6px; box-shadow: 0 8px 40px rgba(0, 0, 0, .5); }
   .spbanner.round img { border-radius: 50%; } .spbanner > div { min-width: 0; } .spbanner span { font-size: 13px; color: #e8fbff; }
@@ -440,7 +441,61 @@
   .spprog { display: flex; align-items: center; gap: 8px; width: 100%; max-width: 560px; font-size: 11px; font-variant-numeric: tabular-nums; }
   .spseek { flex: 1; height: 4px; border-radius: 2px; background: rgba(0, 240, 255, .18); cursor: pointer; } .spseek i { display: block; height: 100%; width: 0; border-radius: 2px; background: #00F0FF; box-shadow: 0 0 6px #00F0FF; } .spseek:hover i { background: #00F0FF; }
   .spvol { display: flex; align-items: center; gap: 8px; justify-content: flex-end; } .spvol svg { width: 16px; height: 16px; }
-  .spvol input { width: 96px; accent-color: #00F0FF; } .spvol input:hover { accent-color: #00F0FF; }
+  .spvol input { width: 96px; height: 14px; margin: 0; appearance: none; background: linear-gradient(#00F0FF, #00F0FF) 0 / var(--v, 50%) 4px no-repeat, linear-gradient(rgba(0, 240, 255, .18), rgba(0, 240, 255, .18)) 0 / 100% 4px no-repeat; background-position: 0 50%; border-radius: 2px; cursor: pointer; outline: none; }
+  .spvol input::-webkit-slider-thumb { appearance: none; width: 12px; height: 12px; border-radius: 50%; background: #e8fbff; opacity: 0; transition: opacity .15s; } .spvol input:is(:hover, :focus-visible)::-webkit-slider-thumb { opacity: 1; }
+  .spmute { display: grid; } .spmute:hover { color: #e8fbff; }
+  /* motion: one curve everywhere (Spotify's), nothing longer than .4 s */
+  #spp { --ease: cubic-bezier(.3, 0, 0, 1); } body.app.sp #spp { animation: spFade .22s ease-out; } body.app.sp #spp.spout { animation: spFadeOut .16s ease-in forwards; pointer-events: none; }
+  @keyframes spFade { from { opacity: 0; } } @keyframes spFadeOut { to { opacity: 0; } } @keyframes spPopOut { to { opacity: 0; transform: scale(.96); } } @keyframes spUp { from { opacity: 0; transform: translateY(10px); } } @keyframes spPop { from { opacity: 0; transform: scale(.94); } }
+  .sppage.in { animation: spUp .32s var(--ease); }
+  .sppop { border-radius: 8px; animation: spPop .14s var(--ease); } .sppop.out { animation: spPopOut .12s ease-in forwards; pointer-events: none; }
+  #spp img { opacity: 0; transition: opacity .28s ease-out; } #spp img.ld { opacity: 1; }
+  #spp a, .splibrow, .spqrow, .sptr { transition: background-color .15s, color .15s, opacity .2s, transform .2s var(--ease); }
+  .spctl a:active, .spbig:active, .spfab:active, .splove:active, .spnav:active, .sphomeb:active { transform: scale(.92) !important; }
+  .spcard img, .spcard .splikedart { transition: opacity .28s ease-out, box-shadow .3s; }
+  .sptr, .splibrow { content-visibility: auto; contain-intrinsic-size: auto 56px; } .sptracks.mix .sptr { content-visibility: visible; }   /* rows off screen cost nothing: 1,000-song lists scroll like short ones */
+  .spseek i { transition: width .52s linear; } .spseek i.jump { transition: none; }
+  /* skeleton while a page is on its way */
+  .spsk { pointer-events: none; } .spsk u, .spsk s { display: block; background: rgba(140, 200, 230, .1); border-radius: 4px; animation: spBreathe 1.4s ease-in-out infinite alternate; } .spsk u { width: 40px; height: 40px; flex: none; } .spsk s { height: 10px; width: 180px; } .spsk s + s { width: 110px; margin-top: 7px; }
+  @keyframes spBreathe { to { opacity: .4; } }
+  /* the bar over the page takes the page's colour as you scroll, then shows its name and play button */
+  .spbar1 { pointer-events: none; } .spbar1 > * { pointer-events: auto; position: relative; } .spbar1::before { content: ''; position: absolute; inset: 0; background: linear-gradient(var(--tint), var(--tint)), #061029; opacity: var(--sc, 0); border-bottom: 1px solid rgba(0, 240, 255, .12); }
+  .spstick { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 0 1 260px; opacity: 0; transform: translateY(6px); transition: opacity .2s, transform .25s var(--ease); pointer-events: none !important; } .stuck .spstick { opacity: 1; transform: none; pointer-events: auto !important; }
+  .spstick .spfab { position: static; opacity: 1; transform: none; width: 36px; height: 36px; flex: none; box-shadow: none; } .spstick b { color: #e8fbff; font-size: 16px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .spsearch, .sphomeb { background: rgba(4, 12, 32, .55); } .spsearch:hover, .sphomeb:hover { background: rgba(4, 12, 32, .8); } .spq::placeholder { color: #9dbccb; }
+  .spbanner h1 { padding-bottom: .12em; margin-bottom: 4px; }
+  .spview { isolation: isolate; } .spmsg { z-index: 4; }   /* transition chips stay under the top bar and messages */
+  .spsearch.busy svg { animation: spBreathe .5s ease-in-out infinite alternate; }
+  /* shelves */
+  .spshelf { position: relative; } .spcar { display: grid; grid-auto-flow: column; grid-auto-columns: 164px; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; margin: 0 -12px; } .spcar .spcard { scroll-snap-align: start; } #spp .spcar::-webkit-scrollbar { display: none; }
+  .sparr { position: absolute; right: 0; top: 0; display: flex; gap: 6px; opacity: 0; transition: opacity .2s; } .spshelf:hover .sparr { opacity: 1; } .sparr a { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: rgba(0, 240, 255, .1); color: #e8fbff !important; font-size: 18px; line-height: 1; } .sparr a:hover { background: rgba(0, 240, 255, .22); }
+  .spcard.now b, .sptile.now b { color: #00F0FF; } .playing .spcard.now .spfab, .playing .sptile.now .spfab { opacity: 1; transform: none; }
+  .splinkit { display: flex; align-items: center; gap: 16px; padding: 12px 16px; margin-bottom: 22px; border-radius: 8px; background: rgba(0, 240, 255, .07); } .splinkit span { flex: 1; } .splinkit b, .splinkit i { display: block; font-style: normal; } .splinkit b { color: #e8fbff; } .splinkit i { font-size: 12px; margin-top: 2px; }
+  .splinkit a { padding: 8px 16px; border-radius: 32px; background: #00F0FF; color: #000 !important; font-weight: 600; white-space: nowrap; } .splinkit a:hover { transform: scale(1.04); }
+  /* song rows: the number turns into play / pause, the playing one has moving bars */
+  .spn { position: relative; display: block; height: 18px; line-height: 18px; } .spn em { font-style: normal; } .spn a { position: absolute; right: -2px; top: 1px; width: 16px; height: 16px; opacity: 0; color: #e8fbff !important; } .spn a svg { width: 16px; height: 16px; display: block; }
+  .sptr:hover .spn em, .sptr:hover .speq, .sptr.now .spn em { opacity: 0; } .sptr:hover .spn a { opacity: 1; } .spal[data-alb]:hover { text-decoration: underline; color: #e8fbff; }
+  .speq { pointer-events: none; position: absolute; right: 0; bottom: 3px; height: 12px; display: flex; gap: 2px; align-items: flex-end; } .speq s { width: 2px; height: 12px; background: #00F0FF; transform: scaleY(.25); transform-origin: bottom; }
+  .playing .speq s { animation: spEq .9s ease-in-out infinite alternate; } .playing .speq s:nth-child(2) { animation-duration: .62s; animation-delay: -.3s; } .playing .speq s:nth-child(3) { animation-duration: .78s; animation-delay: -.5s; } .playing .speq s:nth-child(4) { animation-duration: .55s; animation-delay: -.1s; }
+  @keyframes spEq { to { transform: none; } }
+  /* library: filters, search, sort */
+  .splibc { display: flex; gap: 6px; padding: 4px 14px 8px; overflow-x: auto; scrollbar-width: none; flex: none; } #spp .splibc::-webkit-scrollbar { display: none; } .splibc a { padding: 5px 11px; border-radius: 32px; font-size: 12px; white-space: nowrap; background: rgba(0, 240, 255, .09); color: #e8fbff !important; } .splibc a:hover { background: rgba(0, 240, 255, .16); } .splibc a.on { background: #00F0FF; color: #000 !important; }
+  .splibs { display: flex; align-items: center; gap: 8px; padding: 0 14px 6px; flex: none; font-size: 12px; } .splibs label { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; } .splibs svg { width: 15px; height: 15px; flex: none; } .splibs input { width: 100%; min-width: 0; background: none; border: 0; outline: none; font: inherit; color: #e8fbff; caret-color: #00F0FF; }
+  .spsort { display: flex; align-items: center; gap: 6px; white-space: nowrap; } .spsort:hover { color: #e8fbff; } .libmini .splibc, .libmini .splibs { display: none; }
+  .spcov { position: relative; flex: none; display: block; line-height: 0; } .spcov a { position: absolute; inset: 0; display: grid; place-items: center; border-radius: 4px; background: rgba(4, 12, 32, .6); color: #e8fbff !important; opacity: 0; } .spcov a svg { width: 20px; } .splibrow:hover .spcov a { opacity: 1; } .splibrow.round :is(img, .spcov a) { border-radius: 50%; }
+  .splibrow.now b { color: #00F0FF; } .splibrow i svg { width: 11px; height: 11px; margin-right: 5px; vertical-align: -1px; color: #00F0FF; }
+  /* right side: the song big, then what's next */
+  .spqscroll { flex: 1; overflow-y: auto; padding: 0 8px 8px; } .spqueue .spqlist { overflow: visible; padding: 0; } .spbignow { padding: 0 8px 6px; } .spbignow img { width: 100%; aspect-ratio: 1; border-radius: 8px; display: block; margin-bottom: 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, .4); }
+  .spbignow b, .spbignow span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .spbignow b { color: #e8fbff; font-size: 17px; } .spbignow span { font-size: 13px; }
+  .splove { display: grid; margin-left: 8px; } .splove svg { width: 17px; height: 17px; } .splove:hover { color: #e8fbff; } .splove.on { color: #00F0FF; } .spnow [data-to]:hover { text-decoration: underline; cursor: pointer; } .spart { cursor: pointer; }
+  /* Mix */
+  .spmixb { display: flex; align-items: center; gap: 6px; padding: 5px 13px; border-radius: 32px; border: 1px solid rgba(0, 240, 255, .35); font-size: 13px; font-weight: 600; color: #e8fbff !important; } .spacts .spmixb svg, .spmixon svg { width: 15px; height: 15px; } .spmixb:hover { border-color: #00F0FF; } .spmixb.on { background: #00F0FF; color: #000 !important; }
+  .spmixbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; font-size: 12px; } .spmixbar a { padding: 6px 12px; border-radius: 32px; background: rgba(0, 240, 255, .09); color: #e8fbff !important; } .spmixbar a:hover { background: rgba(0, 240, 255, .18); } .spmixst { margin-left: auto; font-variant-numeric: tabular-nums; }
+  .sptracks.mix .sptr, .sptracks.mix .sptrh { grid-template-columns: 26px minmax(0, 1fr) 44px 40px 28px 46px 28px; } .sptracks.mix .sptr { height: 64px; position: relative; } .spkey, .spbpm { text-align: center; font-size: 12px; font-variant-numeric: tabular-nums; } .spkey u { text-decoration: none; padding: 2px 7px; border-radius: 4px; font-weight: 600; color: hsl(var(--h) 90% 78%); background: hsl(var(--h) 80% 50% / .18); }
+  .sptx { position: absolute; left: 50%; bottom: -10px; z-index: 2; transform: translateX(-50%); display: flex; align-items: center; gap: 5px; height: 20px; padding: 0 10px; border-radius: 10px; font-size: 11px; background: #0b2145; border: 1px solid rgba(0, 240, 255, .25); color: #a9d3e6 !important; } .sptx svg { width: 12px; height: 12px; } .sptx:hover { border-color: #00F0FF; color: #e8fbff !important; }
+  .spwide { width: 330px; } .spwide .sppopl { max-height: 330px; } .spwide .spcm div span { flex: 1; } #spp .spwide .spcm div i { margin: 1px 0 0; padding: 0; display: block; }
+  .spmixon { display: none; align-items: center; gap: 5px; margin-right: 10px; font-size: 11px; font-weight: 600; color: #00F0FF; } .mixon .spmixon { display: flex; }
+  @media (prefers-reduced-motion: reduce) { #spp *, #spp { animation: none !important; transition: none !important; } }
   /* one-time nudge toward the big window: ⧉ blips for as long as his line is up */
   #pop.blip { animation: blip .7s ease-out infinite; } @keyframes blip { 0% { opacity: 1; color: #fff; text-shadow: 0 0 4px #00F0FF, 0 0 14px #00F0FF; transform: scale(1.5); } 100% { opacity: .35; transform: none; } }
   #foot { display: flex; gap: 10px; flex-shrink: 0; min-height: 1.35em; padding: 3px 2px 0; font-size: 10.5px; color: #5f8fa0; white-space: nowrap; overflow: hidden; }
@@ -1420,22 +1475,31 @@ function seekBar(r, fail) { let t = 0;
   for (const ev of ['pointerup', 'pointercancel']) r.addEventListener(ev, () => setTimeout(() => { npHold = null; r.blur(); }));   // after the mouse, typing goes back to the chat
 }
 seekBar(npEl.querySelector('.npseek'));
-cc.on('np', d => { const now = performance.now(); if (d && np && d.uri === np.uri && now < npSeekT) d.pos = Math.min(np.dur, np.pos + (np.playing ? now - npAt : 0));
+// A click shows its result at once: npGuess draws what should happen, and for 2.5 s answers from Spotify that don't show it yet are ignored
+const npSubs = []; let npWant = null, npNext = () => null;   // npSubs: who else draws np (the panel, sp.js); npNext: the queue's first song, if known
+function npGuess(ch) { if (!np) return; const now = performance.now(), pos = Math.min(np.dur, np.pos + (np.playing ? now - npAt : 0)); npWant = { t: now + 2500, ch: Object.entries(ch).filter(([k]) => ['uri', 'playing', 'shuffle', 'repeat'].includes(k)) };
+  npShow({ ...np, pos, ...ch }); setTimeout(() => cc.np(), 2600); }
+function npDo(a) {
+  if (a === 'play' || a === 'pause') npGuess({ playing: a === 'play' }); else if (a === 'shuffle') npGuess({ shuffle: !np?.shuffle });
+  else if (a === 'next') { const n = npNext(); if (n) npGuess({ ...n, pos: 0, playing: true }); }
+  cc.npAct(a); }
+cc.on('np', d => { if (npWant && performance.now() < npWant.t && !(d && npWant.ch.every(([k, v]) => d[k] === v))) return; npWant = null; npShow(d); });
+const npShow = d => { const now = performance.now(); if (d && np && d.uri === np.uri && now < npSeekT) d.pos = Math.min(np.dur, np.pos + (np.playing ? now - npAt : 0));
   np = d; npAt = now;
   if (d && d.playing) { clearTimeout(npMini); npMini = null; setMini(false); }
   else if (!npEl.classList.contains('mini') && !npMini) npMini = setTimeout(() => { npMini = null; setMini(true); }, 3000);
-  if (!d) return;
+  npSubs.forEach(f => f(d)); if (!d) return;
   document.getElementById('npt').textContent = d.title + ' · ' + d.artist;
   const art = document.getElementById('npart'); if (d.art && art.src !== d.art) art.src = d.art;
   document.getElementById('npp').textContent = d.playing ? '⏸' : '▶';
-  npEl.querySelector('[data-a=shuffle]').classList.toggle('on', !!d.shuffle); });
+  npEl.querySelector('[data-a=shuffle]').classList.toggle('on', !!d.shuffle); };
 // Spotify logo (circle + three arcs), drawn in currentColor; filled into every .splogo
 const SP_SVG = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="currentColor"/><g fill="none" stroke="#061029" stroke-linecap="round"><path d="M6 9.2c4-1.2 8.6-.8 12 1.2" stroke-width="2"/><path d="M6.7 12.6c3.3-.9 6.9-.6 9.7 1" stroke-width="1.7"/><path d="M7.3 15.8c2.6-.7 5.3-.4 7.5.8" stroke-width="1.4"/></g></svg>';
 document.querySelectorAll('.splogo').forEach(el => el.innerHTML = SP_SVG);
 const npFlash = b => { if (!b) return; b.classList.remove('flash'); void b.offsetWidth; b.classList.add('flash'); };   // same flash for a click and a . command
 npEl.addEventListener('click', e => { const b = e.target.closest('[data-a]'), a = b?.dataset.a; if (!a || (a === 'sp' && document.body.classList.contains('game'))) return; npFlash(b);   // game mode: the logo is greyed out
   if (a === 'sp') return npEl.classList.contains('mini') && !appMode ? cc.npAct('play') : cc.app('spotify');   // folded logo = play in the bubble (boots the Spotify app if it's closed); the big window always opens the panel (no title-bar Spotify button now)
-  cc.npAct(a === 'toggle' ? (np && np.playing ? 'pause' : 'play') : a); });
+  npDo(a === 'toggle' ? (np && np.playing ? 'pause' : 'play') : a); });
 setInterval(() => { if (bubble.classList.contains('show')) cc.np(); }, 4000);
 // a . music command landed: flash the strip button it maps to; .queue "song": a card pops up under the strip, then flies into it
 cc.on('npfx', d => {
@@ -1479,5 +1543,5 @@ const wakeLoop = () => { if (loopT) { clearTimeout(loopT); loopT = 0; requestAni
 requestAnimationFrame(loop);
 </script>
 <script src="cli.js"></script>
-<script src="sp.js"></script>
+<script src="mix.js"></script><script src="sp.js"></script>
 </body></html>
