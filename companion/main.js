@@ -720,7 +720,7 @@ app.whenReady().then(() => {
   });
   // the page has played his teleport-out at the dragged spot: forget it and let the wallpaper teleport him in at home
   win.on('focus', () => { warmBack(); }); win.on('blur', coolBack);
-  ipcMain.on('focus-back', (_, closed) => { focusBack.open = !closed; if (closed) focusBack(); });   // the chat closed / opened again
+  ipcMain.on('focus-back', (_, closed) => { if (closed) focusBack(); else if (handing) { back?.kill(); back = null; handing = false; } });   // the chat closed / opened again
   ipcMain.on('unpin', () => { if (st.lock) return; pin = null; comp.copy = false; send('pin', pinInfo()); push({ teleport: 1 }); });
   // drag him while the chat is open (window follows the cursor, kept inside the work area); lock = stay there, on top, across restarts
   ipcMain.on('drag', (_, on) => {
@@ -1183,23 +1183,21 @@ function onForeground(l) {
   if (tag === 'GAME') { const c = CAMEO[pid]; if (c && !st.app && !cameoSeen.has(pid)) { cameoSeen.add(pid); win.showInactive(); send('cameo', c[st.style === 'cyberpunk' ? 0 : 1]); } return; }   // only the app's first launch this session
   if (!cls || +pid === process.pid || /^Shell_(Secondary)?TrayWnd$/.test(cls)) return;   // our own window / taskbar: keep the mode
   const desk = /^(Progman|WorkerW)$/.test(cls); send('mode', desk ? 'desk' : 'app');
-  if (!desk && !/^(ForegroundStaging|XamlExplorerHostIslandWindow|MultitaskingViewFrame|Windows\.UI\.Core\.CoreWindow)$/.test(cls)) lastApp = +hwnd || 0;   // a real app, not Alt+Tab, Start or search
+  if (!/^(ForegroundStaging|XamlExplorerHostIslandWindow|MultitaskingViewFrame|Windows\.UI\.Core\.CoreWindow)$/.test(cls)) { lastApp = +hwnd || 0; lastPid = pid; }   // a real app or the desktop, not Alt+Tab, Start or search
 }
 // ---- Closing the chat hands the keyboard straight back to the app you came from. His overlay stays up (invisible), so Windows would leave the keys with it.
 // tools/focus-back.ps1 starts when the chat gets the keyboard and waits, because PowerShell takes about half a second to start
-let lastApp = 0, back = null;
+let lastApp = 0, lastPid = '', back = null, handing = false;
 function warmBack() {
   if (back) return;
   const b = back = spawn('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'tools', 'focus-back.ps1')], { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
-  const gone = () => { if (back === b) back = null; }; b.on('error', gone); b.on('exit', gone); b.stdin.on('error', () => {});
-  b.stdout.on('data', d => /False/.test(d) && win.isFocused() && win.blur());
+  const gone = () => { if (back === b) { back = null; handing = false; } }; b.on('error', gone); b.on('exit', gone); b.stdin.on('error', () => {});
+  b.stdout.on('data', () => { handing = false; });
 }
 const coolBack = () => { back?.stdin.end(); back = null; };
-function focusBack() {
+function focusBack() {                                     // never win.blur(): it picks the next window down, which can be the taskbar
   if (!win.isFocused()) return;                            // you're already in another app
-  if (!lastApp || !back) return win.blur();                // nothing noted yet: the next window down
-  back.stdin.write(lastApp + '\n');
-  clearTimeout(focusBack.t); focusBack.t = setTimeout(() => back && !focusBack.open && !st.app && win.isFocused() && win.blur(), 900);   // the script never answered
+  warmBack(); handing = true; back.stdin.write(`${lastApp} ${+(lastPid === busy.fullPid)}\n`);   // 0 = nothing noted yet: the script takes the top app window
 }
 
 // ---- Spotify now-playing strip: Web API with the login the spotify MCP saved (~/.spotify-mcp/.cache-neon) ----
