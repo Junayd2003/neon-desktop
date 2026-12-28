@@ -161,7 +161,7 @@ async function restOllama() {
 // ---- game mode: a full-screen app (games) or a busy CPU switches local models off; . commands keep working
 // st.game: 'auto' (default) | 'on' | 'off', set with .GAME
 const busy = { full: false, cpu: false }, cpuLoad = [];
-const gameMode = () => st.game === 'on' || (st.game !== 'off' && (busy.full || busy.cpu));
+const gameMode = () => !st.app && (st.game === 'on' || (st.game !== 'off' && (busy.full || busy.cpu)));   // never in the big window
 let wasGame = false;
 const gameSeen = new Set();   // full-screen pids (and 'cpu') whose couch cameo already played this session
 // game mode runs Haiku-class models only: Claude = Haiku; ChatGPT/Gemini only if their list has a mini/flash model (none known = not allowed)
@@ -1000,7 +1000,7 @@ function setApp(on, reopen, now) {                        // reopen: dock back i
     if (setApp.go) return;
     setApp.go = true; send('appgo'); return setTimeout(() => { setApp.go = false; setApp(true, reopen, true); }, 540);
   }
-  st.app = !!on; save(); clearInterval(dragT); dragT = null;
+  st.app = !!on; save(); gameCheck(); clearInterval(dragT); dragT = null;
   if (on) {
     const wa = screen.getPrimaryDisplay().workArea, b = st.appBounds || { width: 520, height: 720, x: wa.x + Math.round((wa.width - 520) / 2), y: wa.y + Math.round((wa.height - 720) / 2) };
     win.setAlwaysOnTop(false); win.setSkipTaskbar(false); win.setIgnoreMouseEvents(false); win.setBounds(b); win.show(); win.focus();
@@ -1348,7 +1348,7 @@ async function sysCmd({ c, arg }) {
   const L = (cp, n) => st.style === 'cyberpunk' ? cp : n, gb = b => (b / 2 ** 30).toFixed(1) + ' GB';
   try {
     if (c === 'DISK') { const s = await fs.promises.statfs('C:\\'); const t = `C: ${gb(s.bavail * s.bsize)} free of ${gb(s.blocks * s.bsize)}`; return '💾 ' + L(t + (s.bavail / s.blocks > .2 ? '. Plenty of room for loot.' : '. Getting tight, choom.'), t + '.'); }
-    if (c === 'GAME') { let a = arg.toLowerCase(); if (a === 'toggle') a = !gameMode() ? 'on' : busy.full || busy.cpu ? 'off' : 'auto';   // the 🎮 button
+    if (c === 'GAME') { if (st.app) return '🎮 Game mode is off in the big window. Dock the chat first.'; let a = arg.toLowerCase(); if (a === 'toggle') a = !gameMode() ? 'on' : busy.full || busy.cpu ? 'off' : 'auto';   // the 🎮 button
       if (['on', 'off', 'auto'].includes(a)) { st.game = a; save(); gameCheck(); }
       return `🎮 Game mode ${gameMode() ? 'ON' : 'off'} (${st.game || 'auto'}${(st.game || 'auto') === 'auto' ? ': full-screen app ' + (busy.full ? 'yes' : 'no') + ', CPU busy ' + (busy.cpu ? 'yes' : 'no') : ''}). .game on / off / auto`; }
     if (c === 'RAM') { const t = `RAM: ${gb(os.freemem())} free of ${gb(os.totalmem())}`; return '🧠 ' + t + '.'; }

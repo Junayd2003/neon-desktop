@@ -48,7 +48,7 @@
   /* game cameo: a one-line tag over his head (Cyberpunk 2077 launch), not the chat */
   #cameo { position: absolute; display: none; pointer-events: none; white-space: nowrap; padding: 5px 10px; font-size: 12px; color: #fff;
     background: rgba(6, 18, 46, .88); border: 1px solid rgba(0, 240, 255, .6); box-shadow: 0 0 14px rgba(0, 240, 255, .3); text-shadow: 0 0 6px #00F0FF; }
-  #cameo.on { display: block; animation: hIn .42s linear both; } #cameo.nudge { white-space: normal; width: max-content; line-height: 1.35; }   /* side lines wrap to the room beside him */
+  #cameo.on { display: block; animation: hIn .42s linear both; } #cameo.nudge { white-space: normal; box-sizing: border-box; width: max-content; line-height: 1.35; }   /* side lines wrap to the room beside him */
   #cameo.bang { background: none; border: 0; box-shadow: none; padding: 0; font: 900 38px/1 'Arial Black', Impact, sans-serif; color: #FF2E4D;
     text-shadow: -2px 0 #fff, 2px 0 #fff, 0 -2px #fff, 0 2px #fff, 0 0 14px #FF2E4D; animation: bang .3s cubic-bezier(.2, 1.8, .4, 1) both; }
   #cameo { z-index: 9; }   /* above the chat box: where they meet, the box used to hide part of his line */
@@ -288,7 +288,7 @@
   #gbtn { display: inline-flex; align-items: center; gap: 4px; align-self: center; cursor: pointer; padding: 1px 5px; font-size: 9.5px; letter-spacing: .14em; line-height: 1.2;
     color: #00F0FF; border: 1px solid rgba(0, 240, 255, .5); background: rgba(0, 240, 255, .06); opacity: .8; transition: opacity .15s, background .15s, box-shadow .15s; }
   #gbtn svg { width: 16px; height: 10px; display: block; pointer-events: none; }
-  #gbtn:hover { opacity: 1; background: rgba(0, 240, 255, .16); box-shadow: 0 0 8px rgba(0, 240, 255, .45); } body.app #gbtn { -webkit-app-region: no-drag; }
+  #gbtn:hover { opacity: 1; background: rgba(0, 240, 255, .16); box-shadow: 0 0 8px rgba(0, 240, 255, .45); } body.app #gbtn { display: none; }   /* no game mode in the big window */
   body.game #gbtn { opacity: 1; color: #fff; background: rgba(0, 240, 255, .28); border-color: #00F0FF; animation: gbtnOn 1.6s steps(2) infinite; }
   @keyframes gbtnOn { 50% { box-shadow: 0 0 10px rgba(0, 240, 255, .7); } }
   /* game mode: chat, settings (game-safe options only) and the Spotify strip; the strip never folds, its logo is greyed + glitching */
