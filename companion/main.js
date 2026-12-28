@@ -1319,6 +1319,36 @@ async function playMix({ uris, tr, pos }) {
     end: () => { setTimeout(() => f.stdin.end(), 400); if (mix === mine) mix = null; if (fader === f) { fader = null; send('sp-mix', false); } } }, uris, tr || {});   // closing its stdin puts the volume back
   send('sp-mix', true); return r;
 }
+// Spotify's real Mix lives on the playlist and is played by the Spotify app; tools/spmix.ps1 presses its switch there
+function realMix({ uri, on } = {}) {
+  if (!/^spotify:playlist:\w{22}$/.test(uri)) return 'none';
+  return new Promise(res => execFile('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'tools', 'spmix.ps1')], { windowsHide: true, timeout: 40e3, env: { ...process.env, SPMIX_URI: uri, SPMIX_ON: on ? '1' : '0' } },
+    (e, o = '') => { if (st.app) win.focus(); res(o.trim().split(/\s+/).pop() || 'stuck'); }));
+}
+// Queue moves the Web API doesn't have, through the command-line tool that comes with the Spotify app (needs the app open on this PC)
+const spCli = (...a) => new Promise((ok, no) => execFile(path.join(process.env.LOCALAPPDATA, 'Microsoft', 'WindowsApps', 'spotify_cli.exe'), a, { windowsHide: true, timeout: 10e3, maxBuffer: 1 << 23 }, (e, o) => e ? no(e) : ok(o)));
+async function spQueue({ op, uri, i } = {}) {
+  if (!/^spotify:(track|episode):\w{22}$/.test(uri)) return false;
+  const next = async () => JSON.parse(await spCli('queue', 'list', '--format', 'json')).next_tracks || [];
+  if (op === 'next') { await spCli('queue', 'add', uri); const at = (await next()).findLastIndex(t => t.uri === uri && t.provider === 'queue'); if (at < 0) return false; if (at > 0) await spCli('queue', 'move', String(at), '0'); return true; }
+  if (op === 'drop') { const l = await next(), at = l[i]?.uri === uri ? i : l.findIndex(t => t.uri === uri); if (at < 0) return false; await spCli('queue', 'remove', String(at)); return true; }
+  return false;
+}
+// Sleep timer: after some minutes the music fades out and pauses; 'song' = pause at the end of the song that's on
+let nap = null;
+function spSleep(a) {
+  clearTimeout(nap?.t); nap = null; const min = +a, song = a === 'song'; if (!song && !(min > 0 && min <= 720)) { send('sp-nap', null); return; }
+  const n = nap = { t: 0 }; send('sp-nap', { song, at: song ? 0 : Date.now() + min * 6e4 });
+  if (!song) { n.t = setTimeout(() => napNow(true), min * 6e4); return; }
+  const look = async () => { const s = await nowPlaying(); if (nap !== n) return; const left = s?.playing ? s.dur - s.pos : 15e3;
+    n.t = left > 6000 ? setTimeout(look, Math.min(left - 4000, 10e3)) : setTimeout(() => napNow(false), Math.max(0, left - 600)); };
+  look();
+}
+async function napNow(slow) {
+  nap = null; send('sp-nap', null); const wait = ms => new Promise(z => setTimeout(z, ms)); if (mix) { stopMix(); await wait(slow ? 800 : 0); }
+  const f = slow && (await nowPlaying())?.local ? await startFader().catch(() => null) : null; if (f) { f.stdin.write('0 8000\n'); await wait(8000); }
+  await spApi('PUT', '/me/player/pause').catch(() => {}); setTimeout(() => { f?.stdin.end(); nowPlaying(); }, 1000);   // closing its stdin puts the volume back
+}
 // sp.js -> Web API (api.spotify.com/v1 paths only). Play with no active device: wake the Spotify app and hand playback to it
 async function spCall({ m = 'GET', p, body } = {}, ofMix) {
   if (!/^\/[\w\/?=&%.,:+'()!*~-]*$/.test(String(p))) return { status: 400 };   // what encodeURIComponent leaves as-is (Don't, (Remix), !)
@@ -1544,6 +1574,9 @@ ipcMain.handle('call', async (e, name, a) => {
   if (name === 'mix-clip') return mixClip(String(a)).catch(() => 'retry');
   if (name === 'mix-play') return playMix(a || {}).catch(e => ({ status: 0, error: String(e.message) }));
   if (name === 'mix-set') return mix?.set(a || {});
+  if (name === 'sp-mix-real') return realMix(a);
+  if (name === 'sp-queue') return spQueue(a).catch(() => false);
+  if (name === 'sp-sleep') return spSleep(a);
   if (name === 'files') return listFiles();
   if (name === 'bash') return new Promise(res => execFile('powershell', ['-NoProfile', '-Command', String(a)], { cwd: HOME, windowsHide: true, timeout: 120e3, maxBuffer: 1 << 23 },
     (err, out = '', er = '') => res({ out: String(out + er).trim().slice(-20000), code: err ? err.code ?? 1 : 0 })));   // ! bash mode (the user's own command, like the terminal)

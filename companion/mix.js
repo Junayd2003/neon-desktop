@@ -37,6 +37,17 @@
     return out.concat(rest);
   }
 
+  // a playlist in another order than its own; equal songs keep the playlist's order. dupes = only songs that are in it more than once, copies together
+  const text = (a, b) => (a || '').localeCompare(b || '', undefined, { sensitivity: 'base', numeric: true });
+  const ORDERS = { added: ['Recently added', (a, b) => b.added - a.added], old: ['First added', (a, b) => a.added - b.added], name: ['Title', (a, b) => text(a.name, b.name)],
+    artist: ['Artist', (a, b) => text(a.sub, b.sub)], album: ['Album', (a, b) => text(a.album, b.album)], dur: ['Duration', (a, b) => a.dur - b.dur], dupes: ['Duplicates'] };
+  function arrange(items, how) {
+    if (how !== 'dupes') return ORDERS[how] ? items.slice().sort(ORDERS[how][1]) : items;
+    const by = new Map(); for (const t of items) { const k = (t.name + '|' + t.sub).toLowerCase(); by.set(k, [...(by.get(k) || []), t]); }
+    return [...by.values()].filter(l => l.length > 1).flat();
+  }
+  function shuffled(list) { const a = list.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+
   function fft(re, im) {
     const n = re.length;
     for (let i = 1, j = 0; i < n; i++) { let b = n >> 1; for (; j & b; b >>= 1) j ^= b; j ^= b; if (i < j) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; } }
@@ -104,6 +115,6 @@
     return { stop, done, set: t => { tr = t; }, has: u => set.has(u) };
   }
 
-  const api = { TRANS, CAM, tempoGap, keyGap, autoPick, smartOrder, analyse, startMix, MIX_RATE: RATE };
+  const api = { TRANS, CAM, tempoGap, keyGap, autoPick, smartOrder, ORDERS, arrange, shuffled, analyse, startMix, MIX_RATE: RATE };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.MIX = api;
 })(globalThis);

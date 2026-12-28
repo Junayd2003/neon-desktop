@@ -1,11 +1,15 @@
 // node mix.test.js
-const assert = require('assert'), { CAM, keyGap, tempoGap, autoPick, smartOrder, analyse, startMix, MIX_RATE } = require('./mix');
+const assert = require('assert'), { CAM, keyGap, tempoGap, autoPick, smartOrder, arrange, shuffled, analyse, startMix, MIX_RATE } = require('./mix');
 assert.deepEqual([CAM(0, true), CAM(9, false), CAM(7, true), CAM(5, true), CAM(11, false)], ['8B', '8A', '9B', '7B', '10A']);
 assert.deepEqual([keyGap('8A', '8A'), keyGap('12A', '1A'), keyGap('8A', '8B'), keyGap('8A', '2A')], [0, 1, 1, 6]);
 assert(tempoGap(70, 140) < 1e-9);
 assert.equal(autoPick({ bpm: 120, key: '8A' }, { bpm: 122, key: '9A' }), 'blend'); assert.equal(autoPick({ bpm: 90, key: '8A' }, { bpm: 125, key: '8A' }), 'rise'); assert.equal(autoPick(null, { bpm: 90, key: '8A' }), 'fade');
 const info = { a: { bpm: 100, key: '8A' }, b: { bpm: 140, key: '3A' }, c: { bpm: 102, key: '9A' }, d: { bpm: 138, key: '4A' } };
 assert.deepEqual(smartOrder(['x', 'a', 'b', 'c', 'd'], info).sort(), ['a', 'b', 'c', 'd', 'x']); const o = smartOrder(['x', 'a', 'b', 'c', 'd'], info); assert.equal(o[0], 'a'); assert.equal(o[1], 'c'); assert.equal(o[4], 'x');
+
+const pl = [{ name: 'b', sub: 'X', added: 1, dur: 3 }, { name: 'A', sub: 'Y', added: 5, dur: 1 }, { name: 'B', sub: 'x', added: 5, dur: 2 }], names = l => l.map(t => t.name).join('');
+assert.equal(names(arrange(pl, 'added')), 'ABb'); assert.equal(names(arrange(pl, 'old')), 'bAB'); assert.equal(names(arrange(pl, 'name')), 'AbB'); assert.equal(names(arrange(pl, 'dupes')), 'bB'); assert.equal(arrange(pl, ''), pl); assert.equal(names(pl), 'bAB', 'the list itself is left alone');
+assert.deepEqual(shuffled([1, 2, 3, 4]).sort(), [1, 2, 3, 4]);
 
 // a made-up song: clicks at a tempo over an A minor chord
 const song = bpm => { const n = MIX_RATE * 20, x = new Float32Array(n), beat = MIX_RATE * 60 / bpm;

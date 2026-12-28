@@ -27,10 +27,15 @@ local or cloud models through Ollama are optional extra providers, each signed i
   - *Updates*: twice a day at most, while you use the panel, `sp-watch.js` checks the app version, Spotify's news and which Web API
     features are open. It never downloads code: features the panel already knows (Fans also like, top songs) switch on when they open.
   - Right-click anything for its menu: save, rename, copy link, add to or remove from a playlist. The + makes a new playlist.
-  - *Mix*: per playlist, the tempo and key of each song, **Smart Reorder**, and a transition for every gap (Fade, Rise, Blend,
-    Slam, or Auto). Spotify gives apps one stream and no access to its own Mix, so songs dip into each other instead of overlapping,
-    and only when Spotify plays on this PC. Tempo and key are worked out on your PC from 30-second Deezer clips, looked up
-    by recording code; the first 100 songs are covered, and the playlist in Spotify isn't changed.
+  - *Mix*: on playlists you made, the Mix button turns on **Spotify's own Mix** (songs overlap, with EQ, filters and effects).
+    Spotify gives apps no access to it, so `tools/spmix.ps1` presses the switch in the Spotify app, which has to be open and in
+    English. Transitions are edited in Spotify; the menu takes you there. Other lists can be copied to a playlist Spotify can mix.
+    *Tempo, key and Smart Reorder* works on any list: tempo and key are worked out on your PC from 30-second Deezer clips, looked up
+    by recording code, for the first 100 songs. Its own transitions only move the volume. **Save as playlist** keeps that order.
+  - *Sort*: any playlist by date added, title, artist, album or duration, and play follows the order on screen (the first 500 songs
+    from where you start). Also **True shuffle** and **Show duplicates**. The playlist in Spotify isn't changed.
+  - *Sleep timer* (moon, bottom right), and *Play next* / *Remove from queue* on right-click (these two use the command-line tool that
+    comes with the Spotify app).
 - **Song suggestions straight into your queue**: ask for songs that fit what's playing, say "queue them", and he
   adds them to your Spotify queue himself. The tool line shows him doing it (`▸ spotify__SpotifyQueue`).
 - **Usage gauge**: Claude's 5-hour usage window, live.
@@ -101,6 +106,7 @@ Background lines (quips, song comments) never load a model: they are only writte
 | `companion/approve-mcp.js` | Small MCP server: permission prompts in the bubble, `set_model`, `screenshot` |
 | `companion/sp.js` | The big window's Spotify panel |
 | `companion/sp-watch.js` | Notices Spotify updates: app version, news, and Web API features that open or close |
+| `companion/tools/spmix.ps1` | Presses Spotify's own Mix switch for a playlist |
 | `companion/mix.js`, `companion/tools/spfade.cs` | Mix: tempo / key readings, order, transitions, and the volume moves on Spotify's own sound |
 | `companion/models.js` | The Claude models on offer (menu, new-tab picker, `/model`, `set_model`), and how new releases are picked up |
 | `companion/persona.md` | His system prompt |
