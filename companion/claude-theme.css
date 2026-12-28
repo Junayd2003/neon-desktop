@@ -1,6 +1,7 @@
 /* claude.ai skin for the companion's big window: navy glass, cyan neon, red accents (same palette as index.html).
    Overrides claude.ai's own design tokens (--cds-*), read from its bundle 2026-12-13; if they rename them, this quietly stops applying. */
-:root, html[data-mode], [data-mode] {
+/* .cds-root: file cards can sit in nested roots that reset the tokens; without it they follow light mode (black on navy) */
+:root, html[data-mode], [data-mode], .cds-root {
   color-scheme: dark !important;
   --cds-page-bg: #061029 !important; --cds-ground: #061029 !important; --cds-ground-fill: #061029 !important;
   --cds-surface-0: #061029 !important; --cds-surface-1: #0a1838 !important; --cds-surface-2: #0d1e44 !important; --cds-surface-3: #112550 !important;
@@ -15,7 +16,8 @@
   --cds-fill-accent: #FF2E4D !important; --cds-fill-accent-hover: #ff5068 !important; --cds-fill-brand: #FF2E4D !important; --cds-fill-brand-hover: #ff5068 !important; --cds-fill-brand-icon-only: #FF2E4D !important;
   --cds-fill-primary: #00F0FF !important; --cds-fill-primary-hover: #5ff6ff !important;
   --cds-fill-secondary: rgba(0, 240, 255, .08) !important; --cds-fill-secondary-hover: rgba(0, 240, 255, .16) !important;
-  --cds-fill-card: #0a1838 !important; --cds-fill-card-hover: #0f2148 !important; --cds-fill-control: rgba(0, 240, 255, .08) !important; --cds-fill-control-hover: rgba(0, 240, 255, .16) !important;
+  /* card fills must stay see-through: claude.ai paints them OVER the card (::after), so a solid one blanks file cards */
+  --cds-fill-card: rgba(0, 240, 255, .05) !important; --cds-fill-card-hover: rgba(0, 240, 255, .1) !important; --cds-fill-control: rgba(0, 240, 255, .08) !important; --cds-fill-control-hover: rgba(0, 240, 255, .16) !important;
   --cds-fill-field: rgba(0, 0, 0, .3) !important; --cds-fill-ghost-hover: rgba(0, 240, 255, .1) !important; --cds-fill-ghost-selected: rgba(0, 240, 255, .16) !important;
   --cds-font-sans: 'Cascadia Mono', Consolas, monospace !important; --cds-font-sans-display: 'Cascadia Mono', Consolas, monospace !important;
   --cds-font-mono: 'Cascadia Mono', Consolas, monospace !important;
