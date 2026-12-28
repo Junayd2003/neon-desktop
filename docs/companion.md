@@ -26,14 +26,21 @@ local or cloud models through Ollama are optional extra providers, each signed i
   - *Profile* (your picture, top right): top artists and songs, links to every account page, and what's new in Spotify.
   - *Updates*: twice a day at most, while you use the panel, `sp-watch.js` checks the app version, Spotify's news and which Web API
     features are open. It never downloads code: features the panel already knows (Fans also like, top songs) switch on when they open.
-  - Right-click anything for its menu: save, rename, copy link, add to or remove from a playlist. The + makes a new playlist.
+  - Right-click anything for its menu: save, copy link, add to or remove from a playlist. Artist names are links to their pages.
+  - *Your playlists*: the + makes a playlist or a folder. **Edit details** (⋯) sets the cover (pick, drop or paste a picture; it's
+    cropped square), name, description, public / private, collaborative and folder. You can also add one playlist's songs to another
+    without duplicates, and delete one. Private, covers and folders go through Spotify's `spotify_cli.exe`, so Spotify has to be
+    open. Inviting people and pinning are only in Spotify; ⋯ takes you there.
+  - *Your own order*: drag songs, or Move to top / bottom. It changes the playlist in Spotify and keeps the added dates.
   - *Mix*: on playlists you made, the Mix button turns on **Spotify's own Mix** (songs overlap, with EQ, filters and effects).
     Spotify gives apps no access to it, so `tools/spmix.ps1` presses the switch in the Spotify app, which has to be open and in
-    English. Transitions are edited in Spotify; the menu takes you there. Other lists can be copied to a playlist Spotify can mix.
+    English. Its window shows for about 15 seconds, because Spotify doesn't save the switch while minimised. Transitions are edited in Spotify; the menu takes you there. Other lists can be copied to a playlist Spotify can mix.
     *Tempo, key and Smart Reorder* works on any list: tempo and key are worked out on your PC from 30-second Deezer clips, looked up
-    by recording code, for the first 100 songs. Its own transitions only move the volume. **Save as playlist** keeps that order.
+    by recording code, for the first 100 songs. Its own transitions only move the volume; with Spotify's Mix on, **Hear transition** plays
+    the real one. On other people's playlists, **Save as playlist** keeps that order as one of yours.
   - *Sort*: any playlist by date added, title, artist, album or duration, and play follows the order on screen (the first 500 songs
-    from where you start). Also **True shuffle** and **Show duplicates**. The playlist in Spotify isn't changed.
+    from where you start). Also **True shuffle** and **Show duplicates**, and ↓ / ↑ turns the list over. The playlist in Spotify only changes with
+    **Save this order in Spotify**.
   - *Sleep timer* (moon, bottom right), and *Play next* / *Remove from queue* on right-click (these two use the command-line tool that
     comes with the Spotify app).
 - **Song suggestions straight into your queue**: ask for songs that fit what's playing, say "queue them", and he

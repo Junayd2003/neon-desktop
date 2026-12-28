@@ -37,14 +37,24 @@
     return out.concat(rest);
   }
 
-  // a playlist in another order than its own; equal songs keep the playlist's order. dupes = only songs that are in it more than once, copies together
+  // a playlist in another order than its own; equal songs keep the playlist's order. A '-' at the end = bottom to top ('-' alone = its own order, turned over). dupes = only songs that are in it more than once, copies together
   const text = (a, b) => (a || '').localeCompare(b || '', undefined, { sensitivity: 'base', numeric: true });
-  const ORDERS = { added: ['Recently added', (a, b) => b.added - a.added], old: ['First added', (a, b) => a.added - b.added], name: ['Title', (a, b) => text(a.name, b.name)],
+  const ORDERS = { added: ['Recently added', (a, b) => b.added - a.added], name: ['Title', (a, b) => text(a.name, b.name)],
     artist: ['Artist', (a, b) => text(a.sub, b.sub)], album: ['Album', (a, b) => text(a.album, b.album)], dur: ['Duration', (a, b) => a.dur - b.dur], dupes: ['Duplicates'] };
   function arrange(items, how) {
+    if (how?.endsWith('-')) return arrange(items, how.slice(0, -1)).slice().reverse();
     if (how !== 'dupes') return ORDERS[how] ? items.slice().sort(ORDERS[how][1]) : items;
     const by = new Map(); for (const t of items) { const k = (t.name + '|' + t.sub).toLowerCase(); by.set(k, [...(by.get(k) || []), t]); }
     return [...by.values()].filter(l => l.length > 1).flat();
+  }
+  // fewest single moves that turn one order into another (both hold the same unique values): [{ range_start, insert_before }], as Spotify's reorder call takes them
+  function moves(now, want) {
+    const cur = now.slice(), at = new Map(want.map((x, i) => [x, i])), seq = cur.map(x => at.get(x)), tails = [], prev = [];   // the longest run already in order stays put
+    seq.forEach((v, i) => { let lo = 0, hi = tails.length; while (lo < hi) { const m = lo + hi >> 1; if (seq[tails[m]] < v) lo = m + 1; else hi = m; } prev[i] = lo ? tails[lo - 1] : -1; tails[lo] = i; });
+    const stay = new Set(); for (let i = tails.at(-1) ?? -1; i >= 0; i = prev[i]) stay.add(cur[i]);
+    const out = []; want.forEach((x, i) => { if (stay.has(x)) return; const from = cur.indexOf(x), to = i ? cur.indexOf(want[i - 1]) + 1 : 0; if (from === to) return;
+      out.push({ range_start: from, insert_before: to }); cur.splice(from, 1); cur.splice(to > from ? to - 1 : to, 0, x); });
+    return out;
   }
   function shuffled(list) { const a = list.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 
@@ -115,6 +125,6 @@
     return { stop, done, set: t => { tr = t; }, has: u => set.has(u) };
   }
 
-  const api = { TRANS, CAM, tempoGap, keyGap, autoPick, smartOrder, ORDERS, arrange, shuffled, analyse, startMix, MIX_RATE: RATE };
+  const api = { TRANS, CAM, tempoGap, keyGap, autoPick, smartOrder, ORDERS, arrange, moves, shuffled, analyse, startMix, MIX_RATE: RATE };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.MIX = api;
 })(globalThis);

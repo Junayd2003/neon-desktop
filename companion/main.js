@@ -1326,7 +1326,7 @@ function realMix({ uri, on } = {}) {
     (e, o = '') => { if (st.app) win.focus(); res(o.trim().split(/\s+/).pop() || 'stuck'); }));
 }
 // Queue moves the Web API doesn't have, through the command-line tool that comes with the Spotify app (needs the app open on this PC)
-const spCli = (...a) => new Promise((ok, no) => execFile(path.join(process.env.LOCALAPPDATA, 'Microsoft', 'WindowsApps', 'spotify_cli.exe'), a, { windowsHide: true, timeout: 10e3, maxBuffer: 1 << 23 }, (e, o) => e ? no(e) : ok(o)));
+const spCli = (...a) => new Promise((ok, no) => execFile(path.join(process.env.LOCALAPPDATA, 'Microsoft', 'WindowsApps', 'spotify_cli.exe'), a, { windowsHide: true, timeout: 30e3, maxBuffer: 1 << 23 }, (e, o) => e ? no(e) : ok(o)));
 async function spQueue({ op, uri, i } = {}) {
   if (!/^spotify:(track|episode):\w{22}$/.test(uri)) return false;
   const next = async () => JSON.parse(await spCli('queue', 'list', '--format', 'json')).next_tracks || [];
@@ -1334,6 +1334,21 @@ async function spQueue({ op, uri, i } = {}) {
   if (op === 'drop') { const l = await next(), at = l[i]?.uri === uri ? i : l.findIndex(t => t.uri === uri); if (at < 0) return false; await spCli('queue', 'remove', String(at)); return true; }
   return false;
 }
+// What the Web API can't do for a playlist: private (it answers 200 and leaves it public, seen 2026-12-28), a cover without re-linking, and folders
+const PL_URI = /^spotify:playlist:\w{22}$/, FOLDER = /^spotify:user:[^\s:]+:folder:[0-9a-f]+$/;
+async function spPlaylist({ uri, pub, cover } = {}) {
+  if (!PL_URI.test(uri)) return false; const a = ['playlist', 'update', uri]; let f = null;
+  if (typeof pub === 'boolean') a.push(pub ? '--public' : '--private');
+  if (cover) { f = path.join(app.getPath('temp'), `neon-cover-${Date.now()}.jpg`); fs.writeFileSync(f, Buffer.from(cover, 'base64')); a.push('--image-file', f); }
+  try { if (a.length > 3) await spCli(...a); return true; } finally { if (f) fs.unlink(f, () => {}); }
+}
+async function spFolder({ op, uri, to, name } = {}) {
+  if (op === 'list') return JSON.parse(await spCli('folder', 'list', '--format', 'json')).items || [];
+  if (op === 'create' && String(name || '').trim()) return FOLDER_ID((await spCli('folder', 'create', String(name).trim().replace(/^-+/, ''))));
+  if (op === 'move' && PL_URI.test(uri) && (to === 'root' || FOLDER.test(to))) { await spCli('folder', 'move', uri, '--to', to); return true; }
+  return false;
+}
+const FOLDER_ID = o => /spotify:user:[^\s:]+:folder:[0-9a-f]+/.exec(o)?.[0] || false;
 // Sleep timer: after some minutes the music fades out and pauses; 'song' = pause at the end of the song that's on
 let nap = null;
 function spSleep(a) {
@@ -1577,6 +1592,8 @@ ipcMain.handle('call', async (e, name, a) => {
   if (name === 'sp-mix-real') return realMix(a);
   if (name === 'sp-queue') return spQueue(a).catch(() => false);
   if (name === 'sp-sleep') return spSleep(a);
+  if (name === 'sp-pl') return spPlaylist(a).catch(() => false);
+  if (name === 'sp-folder') return spFolder(a).catch(() => false);
   if (name === 'files') return listFiles();
   if (name === 'bash') return new Promise(res => execFile('powershell', ['-NoProfile', '-Command', String(a)], { cwd: HOME, windowsHide: true, timeout: 120e3, maxBuffer: 1 << 23 },
     (err, out = '', er = '') => res({ out: String(out + er).trim().slice(-20000), code: err ? err.code ?? 1 : 0 })));   // ! bash mode (the user's own command, like the terminal)
