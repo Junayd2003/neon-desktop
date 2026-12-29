@@ -71,7 +71,7 @@
   const episode = (t, show) => ({ kind: 'track', ep: 1, name: t.name, sub: show || t.show?.name || 'Podcast', art: art(t.images), big: art(t.images, 1), uri: t.uri, dur: t.duration_ms, album: t.release_date || '', showId: t.show?.id });
   const track = (t, cover) => t?.uri?.startsWith('spotify:episode') ? episode(t) : t && t.uri?.startsWith('spotify:track') && { kind: 'track', name: t.name, sub: who(t), art: cover || art(t.album?.images), big: art(t.album?.images, 1) || cover, uri: t.uri, dur: t.duration_ms, album: t.album?.name || '', albumId: t.album?.id, arts: artsOf(t), artistId: t.artists?.[0]?.id, artistName: t.artists?.[0]?.name, isrc: t.external_ids?.isrc };
   const artistIt = a => a && { kind: 'artist', name: a.name, sub: 'Artist', art: art(a.images, 1), uri: a.uri, id: a.id };
-  const albumIt = a => a && { kind: 'album', name: a.name, sub: [(a.release_date || '').slice(0, 4), typeOf(a)].filter(Boolean).join(' • '), art: art(a.images, 1), full: a.images?.[0]?.url, uri: a.uri, id: a.id, by: who(a), arts: artsOf(a), type: typeOf(a) };
+  const albumIt = a => a && { kind: 'album', name: a.name, sub: [(a.release_date || '').slice(0, 4), typeOf(a)].filter(Boolean).join(' • '), art: art(a.images, 1), full: a.images?.[0]?.url, uri: a.uri, id: a.id, by: who(a), arts: artsOf(a), type: typeOf(a), rel: a.release_date || '' };
   const byLine = a => a && { ...a, sub: a.type + ' • ' + a.by };                                       // in the library and home: who it's by, not the year
   const plIt = p => p && { kind: 'playlist', name: p.name, sub: 'Playlist • ' + (p.owner?.display_name || ''), art: art(p.images, 1), full: p.images?.[0]?.url, uri: p.uri, id: p.id, by: p.owner?.display_name, own: p.owner?.id, collab: p.collaborative };
   const showIt = s => s && { kind: 'show', name: s.name, sub: 'Podcast' + (s.publisher ? ' • ' + s.publisher : ''), art: art(s.images, 1), full: s.images?.[0]?.url, uri: s.uri, id: s.id, by: s.publisher };
@@ -204,18 +204,15 @@
     return now(ok);
   }
   const byUri = async uris => { const out = []; for (let i = 0; i < (uris?.length || 0); i += 50) { const r = await api('GET', '/tracks?ids=' + uris.slice(i, i + 50).map(u => u.split(':')[2]).join()); out.push(...(r.json?.tracks || []).map(t => track(t)).filter(Boolean)); } return out; };
-  // an artist's releases, kept 3 days: Spotify only allows so many of these lists a day. Refused = found by name instead (up to 50); { list: null } = neither worked
+  // an artist's full list of releases from the Web API, kept 3 days: Spotify only allows so many of these a day. Refused = what's saved, with `until`
   const DISC = 3 * 864e5;
-  async function albumsOf(a, name) {
-    const all = store('spDisc', {}), was = all[a.id]; if (was && Date.now() - was.t < (was.part ? DISC / 6 : DISC)) return was;
-    const { all: got, r } = await pages(`/artists/${a.id}/albums?include_groups=album,single,compilation&limit=10`, null, 80); let list = got, part = r?.status !== 200;   // 10 a page is Spotify's max here
-    if (part) { const ids = await cc.call('sp-albums', name).catch(() => null) || [], have = new Set(list.map(x => x.id)), more = ids.filter(id => !have.has(id));
-      for (let i = 0; i < more.length; i += 20) { const x = await api('GET', '/albums?ids=' + more.slice(i, i + 20).join()); list.push(...(x.json?.albums || []).filter(y => y?.artists?.some(z => z.id === a.id))); }
-      if (!list.length) return was || { list: null, until: r?.until };
-      const seen = new Set(); list = list.sort((x, y) => (y.release_date || '').localeCompare(x.release_date || '')).filter(x => { const k = (x.name + x.album_type).toLowerCase(); return !seen.has(k) && seen.add(k); }); }   // the search lists clean and explicit editions separately
-    const now = { t: Date.now(), part, list: list.map(albumIt).filter(Boolean) }; if (was && part && was.list.length > now.list.length) return was;
-    const keepers = Object.entries({ ...store('spDisc', {}), [a.id]: now }).sort((x, y) => y[1].t - x[1].t).slice(0, 60); keep('spDisc', Object.fromEntries(keepers)); return now;
+  async function albumsOf(a) {
+    const was = store('spDisc', {})[a.id]; if (was && !was.part && Date.now() - was.t < DISC) return was;
+    const { all, r } = await pages(`/artists/${a.id}/albums?include_groups=album,single,compilation&limit=10`, null, 80), list = all.map(albumIt).filter(Boolean);   // 10 a page is Spotify's max here
+    if (r?.status !== 200) return { list: [...list, ...(was?.list || [])], until: r?.until, short: true };
+    const now = { t: Date.now(), list }, keepers = Object.entries({ ...store('spDisc', {}), [a.id]: now }).sort((x, y) => y[1].t - x[1].t).slice(0, 60); keep('spDisc', Object.fromEntries(keepers)); return now;
   }
+  const newest = l => { const seen = new Set(); return l.sort((x, y) => (y.rel || y.sub).localeCompare(x.rel || x.sub)).filter(x => { const k = (x.name + x.sub).toLowerCase(); return !seen.has(k) && seen.add(k); }); };   // clean and explicit editions come separately
   const PAGES = {
     async playlist(p, part) {
       const x = await longList(`/playlists/${p.id}/items`, 100, 1000, y => dated(track(y.item || y.track), y.added_at), (items, total, done) => ({ items, done, opt: { album: 1, head: 1 },   // every song, liked or not
@@ -236,17 +233,17 @@
       const [i, x] = await Promise.all([api('GET', '/shows/' + a.id), longList(`/shows/${a.id}/episodes`, 50, 200, e => e && episode(e, a.name), (items, total, done) => ({ items, done, opt: { album: 1, head: 1, col: 'Released' }, b: { ...a, label: 'Podcast', info: `${a.by || ''} • ${total} episodes` } }), () => {})]);
       return x.fail ? { fail: why(x.fail) } : { ...x, b: { ...x.b, art: art(i.json?.images, 1) || a.art } };
     },
-    async artist(a) {
-      // Spotify no longer gives apps an artist's top tracks (403): Popular = a search for their songs, which Spotify ranks by popularity
-      const [info, pop, disco] = await Promise.all([api('GET', '/artists/' + a.id), api('GET', '/search?type=track&limit=10&q=' + encodeURIComponent('artist:"' + a.name + '"')),
-        albumsOf(a, a.name)]);
-      if (info.status !== 200 && !disco.list) return { fail: why(info) };
-      const [top, rel] = await Promise.all([caps.artistTop === 'yes' ? api('GET', `/artists/${a.id}/top-tracks`) : 0, caps.related === 'yes' ? api('GET', `/artists/${a.id}/related-artists`) : 0]);   // closed to apps today; sp-watch notices if they open
-      const items = (top?.json?.tracks || (pop.json?.tracks?.items || []).filter(t => t.artists?.some(x => x.id === a.id))).map(t => track(t)).filter(Boolean).slice(0, 10);
-      const f = await Promise.race([cc.call('sp-facts', { id: a.id, uris: items.map(t => t.uri) }).catch(() => null), new Promise(z => setTimeout(z, 5000))]);
-      if (f) { items.forEach(t => { t.plays = f.plays[t.uri]; }); items.sort((x, y) => (y.plays || 0) - (x.plays || 0)); }
-      const genres = info.json?.genres?.length ? info.json.genres.join(', ') : f?.genres || '';
-      return { items, done: !!disco.list, albums: disco.list || [], shut: disco.list ? '' : disco.until ? `Spotify has stopped sending album lists until ${new Date(disco.until).toLocaleString('en-GB', { weekday: 'long', hour: '2-digit', minute: '2-digit' })}.` : 'Spotify didn\'t send the albums. Open the page again to retry.',  fans: (rel?.json?.artists || []).map(artistIt), facts: f && { ...f, genres }, b: { kind: 'artist', name: info.json?.name || a.name, art: info.json?.images?.[0]?.url || a.art, round: 1, label: 'Artist', info: f ? [f.verified && 'Verified', f.listeners && num(f.listeners) + ' monthly listeners', f.followers && num(f.followers) + ' followers'].filter(Boolean).join(' • ') : '' } };
+    async artist(a, part) {
+      // the app's command-line tool has everything at once; the Web API only fills in (its top tracks are closed, its album lists rationed)
+      const x = await cc.call('sp-artist', { id: a.id, name: a.name }).catch(() => null), f = x?.facts;
+      const [info, pop] = await Promise.all([f ? 0 : api('GET', '/artists/' + a.id), x?.tracks.length >= 10 ? 0 : api('GET', '/search?type=track&limit=10&q=' + encodeURIComponent('artist:"' + a.name + '"'))]), i = info?.json;
+      const had = new Set((x?.tracks || []).map(t => t.name)), web = (pop?.json?.tracks?.items || []).filter(t => t.artists?.some(y => y.id === a.id) && !had.has(t.name)), items = [...(x?.tracks || []), ...web].slice(0, 10).map(t => ({ ...track(t), plays: t.plays }));
+      const page = (more, rel) => { const albums = newest([...(x?.albums || []).map(albumIt), ...(more?.list || [])]); return { items, albums, done: !!albums.length || !!more && !more.short, fans: (rel?.json?.artists || []).map(artistIt), facts: f,
+        shut: albums.length || !more?.short ? '' : more.until ? `Spotify has stopped sending album lists until ${new Date(more.until).toLocaleString('en-GB', { weekday: 'long', hour: '2-digit', minute: '2-digit' })}.` : 'Spotify didn\'t send the albums. Open the page again to retry.',
+        b: { kind: 'artist', name: f?.name || i?.name || a.name, art: f?.art || i?.images?.[0]?.url || a.art, round: 1, label: 'Artist', info: f ? [f.verified && 'Verified', f.listeners && num(f.listeners) + ' monthly listeners', f.followers && num(f.followers) + ' followers'].filter(Boolean).join(' • ') : '' } }; };
+      if (x?.albums.length) part?.(page());
+      const [more, rel] = await Promise.all([albumsOf(a), caps.related === 'yes' ? api('GET', `/artists/${a.id}/related-artists`) : 0]);   // related: closed to apps today; sp-watch notices if it opens
+      return info && info.status !== 200 && !more.list.length && !x?.albums.length ? { fail: why(info) } : page(more, rel);
     },
   };
   let disc = 'album';
@@ -312,7 +309,7 @@
 
   // ---- Profile: what Spotify tells apps about you, your account pages (they open in your browser), and what's new in Spotify
   const ACCOUNT = [['overview', 'Account overview'], ['profile', 'Edit profile'], ['manage-your-plan', 'Your plan'], ['security', 'Password and security'], ['privacy', 'Privacy'], ['notifications', 'Notifications'], ['apps', 'Apps with access'], ['content-settings', 'Content settings'], ['recover-playlists', 'Recover playlists'], ['order-history', 'Order history'], ['sign-out-everywhere', 'Sign out everywhere']];
-  const RANGE = { short_term: 'Last 4 weeks', medium_term: 'Last 6 months', long_term: 'Last year' }, WAITS = { artistTop: 'an artist\'s real top songs', related: 'Fans also like' };
+  const RANGE = { short_term: 'Last 4 weeks', medium_term: 'Last 6 months', long_term: 'Last year' }, WAITS = { related: 'Fans also like' };
   let me = store('spMe', null), watch = null, topR = 'short_term'; const tops = {};
   const unread = () => watch?.news.filter(n => n.found > watch.seenAt).length || 0;
   const drawMe = () => { swapImg($('.spme img'), me?.art || ''); $('.spme').dataset.l = (me?.name || '?')[0].toUpperCase(); $('.spme').classList.toggle('new', !!unread()); };
@@ -337,7 +334,7 @@
   function userView(v, keepPos) {
     rows = []; const u = v.item, p = users.get(u.id), a = soc.activity.find(x => x.id === u.id);
     paint(`<div class="spbanner round">${cover(u)}<div><span>${p?.follows ? 'Profile • Follows you' : 'Profile'}</span><h1>${esc(u.name)}</h1><i>${esc((p?.stats || []).join(' • '))}</i></div></div><p class="spsmall">${v.busy ? L('Reading the wire…', 'Reading from the Spotify app…') : esc(v.err || '')}${v.busy ? '' : ' <a data-act="social">Refresh</a>'} <a data-act="app">Open in Spotify</a></p>
-      ${a ? section('Listening activity', `<div class="spfrs">${actRow(a)}</div>`) : ''}${(p?.secs || []).map((s, i) => shelf(s.title, subbed(s.items), 40 + i)).join('')}`, null, keepPos);
+      ${a ? section('Listening activity', `<div class="spfrs">${actRow(a)}</div>`) : ''}${(p?.secs || []).map((s, i) => s.songs ? section(s.title, tracks(s.items.map(t => track(t)).filter(Boolean), 40 + i, { album: 1 })) : shelf(s.title, subbed(s.items), 40 + i)).join('')}`, null, keepPos);
     tintOf(u.art).then(t => cur === v && setTint(t)); if (!p && !v.busy && !v.err) getUser(v);
   }
   async function getUser(v, force) { if (v.busy || (!force && users.has(v.item.id))) return; v.busy = true; v.err = ''; userView(v, true);

@@ -1397,16 +1397,19 @@ const spSocial = async ({ id, one, artist } = {}) => {
   if (/^closed/.test(out)) return { error: 'closed' };
   const got = S.split(out); if (!got[page]?.length) return { error: 'none' };
   if (artist) { const p = S.artist(got[page], id); await S.pictures([...p.secs.flatMap(s => s.items), ...(p.pick ? [p.pick] : [])], spCli); return p; }
-  if (one) { const p = S.profile(got[page]); await S.pictures(p.secs.flatMap(s => s.items), spCli); return p; }
+  if (one) { const p = S.profile(got[page]), songs = p.secs.find(s => s.songs); await Promise.all([S.pictures(p.secs.filter(s => !s.songs).flatMap(s => s.items), spCli), songs && spLook(songs.items.map(x => x.uri), 'duration').then(l => { songs.items = l.map(S.webTrack); })]); return p; }
   const r = { followers: S.people(got[page]), activity: S.activity(got.activity) }; await S.pictures([...r.followers, ...r.activity], spCli); return r;
 };
-// an artist's numbers and biography, and how often songs were played: also only in the app's command-line tool
-const spFacts = async ({ id, uris = [] } = {}) => { if (!/^\w{22}$/.test(id)) return null;
-  const ask = async (list, f) => list.length ? JSON.parse(await spCli('lookup', ...list, '--fields', f, '--format', 'json')).entities || [] : [], val = (e, k) => e?.metadata?.find(m => m.field === k)?.value;
-  const [[a], songs] = await Promise.all([ask(['spotify:artist:' + id], 'monthly_listeners,followers,is_verified,genres'), ask(uris.filter(u => /^spotify:track:\w{22}$/.test(u)).slice(0, 40), 'total_plays').catch(() => [])]);
-  return { bio: a?.description || '', listeners: +val(a, 'monthly_listeners') || 0, followers: +val(a, 'followers') || 0, verified: val(a, 'is_verified') === 'true', genres: val(a, 'genres') || '', plays: Object.fromEntries(songs.map(e => [e.uri, +val(e, 'total_plays') || 0])) }; };
-// up to 50 releases that match an artist's name, best known first: the app's command-line tool has its own, separate allowance
-const spAlbums = async name => (JSON.parse(await spCli('search', name.replace(/^-+/, ''), '--type', 'album', '--limit', '50', '--format', 'json')).albums || []).filter(a => a.artists?.includes(name)).map(a => a.uri?.split(':')[2]).filter(id => /^\w{22}$/.test(id));
+// an artist's page in about a second: numbers, biography, releases and most played songs, all from the app's command-line tool. The Web API rations these by the day (2026-12-29)
+const spLook = async (uris, f) => { const l = [...new Set(uris)], at = []; for (let i = 0; i < l.length; i += 50) at.push(l.slice(i, i + 50)); return (await Promise.all(at.map(async p => JSON.parse(await spCli('lookup', ...p, '--fields', f, '--format', 'json')).entities || []))).flat(); };
+const spArtist = async ({ id, name } = {}) => { if (!/^\w{22}$/.test(id) || !String(name || '').trim()) return null;
+  const S = require('./sp-social'), me = 'spotify:artist:' + id, q = String(name).replace(/"/g, '').replace(/^-+/, '');
+  const find = async (type, n, f) => {   // each way of asking finds releases the other misses; same-named artists are dropped by id
+    const got = await Promise.allSettled([q, `artist:"${q}"`].map(async s => JSON.parse(await spCli('search', s, '--type', type, '--limit', String(n), '--format', 'json'))[type + 's'] || []));
+    if (got.every(g => g.status === 'rejected')) throw got[0].reason;
+    return (await spLook(got.flatMap(g => g.value || []).map(x => x.uri), f)).filter(e => e.contributors?.some(c => c.uri === me)); };
+  const [a, al, tr] = (await Promise.allSettled([spLook([me], 'monthly_listeners,followers,is_verified,genres'), find('album', 100, 'release_date'), find('track', 50, 'total_plays,duration')])).map(x => x.value), e = a?.[0];
+  return { albums: al?.map(S.webAlbum) || [], tracks: S.popular(tr?.map(S.webTrack) || []), facts: e ? { name: e.name, art: (e.image_url || '').replace('ab6761610000f178', 'ab6761610000e5eb'), bio: e.description || '', listeners: +S.val(e, 'monthly_listeners') || 0, followers: +S.val(e, 'followers') || 0, verified: S.val(e, 'is_verified') === 'true', genres: S.val(e, 'genres') || '' } : null }; };
 // the songs of a playlist the Web API keeps shut (daylist, Daily Mix...): the app's own command-line tool lists them
 const spList = async uri => /^spotify:playlist:\w{22}$/.test(uri) ? (JSON.parse(await spCli('playlist', 'get', uri, '--limit', '500', '--format', 'json')).tracks || []).map(t => t.uri).filter(u => /^spotify:track:\w{22}$/.test(u)) : null;
 async function spQueue({ op, uri, i, to, at } = {}) {   // move: from i to `to`, where the song `at` is now
@@ -1681,8 +1684,7 @@ ipcMain.handle('call', async (e, name, a) => {
   if (name === 'mix-set') return mix?.set(a || {});
   if (name === 'sp-mix-real') return realMix(a);
   if (name === 'sp-social') return spSocial(a).catch(() => ({ error: 'none' }));
-  if (name === 'sp-facts') return spFacts(a).catch(() => null);
-  if (name === 'sp-albums') return spAlbums(String(a)).catch(() => null);
+  if (name === 'sp-artist') return spArtist(a).catch(() => null);
   if (name === 'sp-list') return spList(String(a)).catch(() => null);
   if (name === 'sp-queue') return spQueue(a).catch(() => false);
   if (name === 'art') return viewArt(String(a || ''));

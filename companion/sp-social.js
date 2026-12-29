@@ -10,9 +10,10 @@ const people = l => { const m = new Map(); for (const x of l || []) if (x.link?.
 function profile(l, skip = ['track', 'album']) {
   const secs = [], stats = []; let sec = null, follows = false;
   (l || []).forEach((x, i) => { const n = l[i + 1];
+    if (x.t === 'Group' && x.name === 'Duration') { if (!sec || sec.items.length) secs.push(sec = { title: 'Top tracks this month', items: [] }); sec.songs = true; return; }   // not a heading: the last column label above their top songs
     if (x.t === 'Group' && (n?.t === 'Group' || n?.name === 'Show all')) return secs.push(sec = { title: x.name, items: [] });
     if (!sec) { if (x.name === '(Follows you)') follows = true; else if (/^[\d.,]+[KM]? (Public Playlists?|Followers?|Following)$/i.test(x.name)) stats.push(x.name); return; }
-    if (x.link && !skip.includes(x.link.kind) && !sec.items.some(y => y.uri === x.link.uri)) sec.items.push({ ...x.link, name: x.name }); });
+    if (x.link && (sec.songs ? x.link.kind === 'track' : !skip.includes(x.link.kind)) && !sec.items.some(y => y.uri === x.link.uri)) sec.items.push({ ...x.link, name: x.name }); });
   return { stats, follows, secs: secs.filter(s => s.items.length) };
 }
 // an artist's page: the shelves the Web API doesn't have, and what they pinned
@@ -41,4 +42,13 @@ async function pictures(items, cli) {
   for (let i = 0; i < uris.length; i += 40) try { for (const e of JSON.parse(await cli('lookup', ...uris.slice(i, i + 40), '--format', 'json')).entities || []) art[e.uri] = big(e.image_url); } catch {}
   for (const x of items) x.art = art[x.uri] || '';
 }
-module.exports = { split, people, profile, artist, activity, pictures };
+// what the command-line tool's lookup says about a song or release, in the Web API's own shape, so sp.js draws both alike
+const val = (e, k) => e?.metadata?.find(m => m.field === k)?.value, idOf = u => (u || '').split(':')[2];
+const images = u => u ? (u.includes('ab67616d00004851') ? ['b273', '1e02', '4851'].map(s => ({ url: u.replace('ab67616d00004851', 'ab67616d0000' + s) })) : [{ url: u }]) : [];
+const artists = e => (e.contributors || []).map(c => ({ id: idOf(c.uri), name: c.name }));
+const webTrack = e => ({ uri: e.uri, name: e.name, artists: artists(e), duration_ms: +val(e, 'duration') || 0, plays: +val(e, 'total_plays') || 0, album: { id: idOf(e.parent?.uri), name: e.parent?.name, images: images(e.image_url) } });
+const webAlbum = e => ({ uri: e.uri, id: idOf(e.uri), name: e.name, artists: artists(e), images: images(e.image_url), release_date: (val(e, 'release_date') || '').replace(/-(\d)(?!\d)/g, '-0$1'),
+  album_type: { Compilation: 'compilation', Single: 'single', EP: 'single' }[e.type] || 'album', total_tracks: e.type === 'EP' ? 4 : 1 });   // 4 = how sp.js tells an EP from a single
+// most played first; the same recording on several releases shares one play count, so it's listed once
+const popular = l => { const seen = new Set(); return [...l].sort((a, b) => b.plays - a.plays).filter(t => !t.plays || !seen.has(t.plays) && seen.add(t.plays)).slice(0, 10); };
+module.exports = { split, people, profile, artist, activity, pictures, val, webTrack, webAlbum, popular };

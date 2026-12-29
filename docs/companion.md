@@ -25,7 +25,7 @@ local or cloud models through Ollama are optional extra providers, each signed i
     `%APPDATA%\neon-companion\sp-mixes.json` (`["37i9dQ..."]`). Their songs can't be listed here, only played.
   - *Profile* (your picture, top right): top artists and songs, links to every account page, and what's new in Spotify.
   - *Updates*: twice a day at most, while you use the panel, `sp-watch.js` checks the app version, Spotify's news and which Web API
-    features are open. It never downloads code: features the panel already knows (Fans also like, top songs) switch on when they open.
+    features are open. It never downloads code: features the panel already knows (Fans also like) switch on when they open.
   - Right-click anything for its menu: save, copy link, add to or remove from a playlist. Artist names are links to their pages.
   - *Your playlists*: the + makes a playlist or a folder. **Edit details** (⋯) sets the cover (pick, drop or paste a picture; it's
     cropped square), name, description, public / private, collaborative and folder. You can also add one playlist's songs to another
