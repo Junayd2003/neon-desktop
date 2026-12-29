@@ -67,7 +67,7 @@ then queued all five in Spotify when told "sure queue them":
 
 <img src="companion/spotify.png" width="560" alt="The Spotify hub in the big window">
 
-<img src="companion/menu.png" width="440" alt="Settings menu"> <img src="companion/models.png" width="440" alt="Models and updates">
+<img src="companion/menu.png" width="216" alt="Settings menu"> <img src="companion/models.png" width="216" alt="Models and updates">
 
 ## Look and motion
 

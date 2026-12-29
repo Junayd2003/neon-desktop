@@ -2,7 +2,7 @@
 Just felt like making this because I've been playing too much cyberpunk.
 Was also inspired by the Capricore fan made AI assistant.
 
-![Wallpaper still](docs/preview.png)
+![The wallpaper with music playing: EQ, album cover, lyrics on the grid, and him at his desk](docs/wallpaper/scene.png)
 
 I designed and built it with agentic workflows, mainly for fun on my own PC. If you like it, take it.
 
@@ -25,18 +25,18 @@ powershell -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\neon-desktop\app\uni
 - **Windhawk mods** install from inside Windhawk. The installer opens it and lists the 7 to grab.
 
 ## The wallpaper
-Drawn live in code, no video loop. It reacts to whatever's playing.
+Drawn live in code, no video loop. It reacts to whatever's playing. That's the picture at the top:
 
-- **EQ on the horizon**: 64 cyan bars with red peak caps, auto-levelled so Spotify, YouTube and games all hit the same height.
-- **Ignores your calls**: Discord or Teams voice won't make it bounce.
-- **The sky's alive**: drifting code with Cyberpunk 2077 easter eggs and maths constants hidden in it, plus glitches on the bass.
-- **A guy lives in it**: shows up when music plays, teleports around, leans on the EQ, chills at his desk and nods to the beat.
+- **EQ on the horizon**: levels itself so Spotify, YouTube and games all hit the same height, and ignores Discord and Teams calls.
+- **Album cover**: the playing album, see-through behind the EQ.
+- **Lyrics**: the song's words typed in as they're sung, flowing along the grid toward you.
+- **The sky's alive**: drifting code with Cyberpunk 2077 easter eggs and maths constants hidden in it.
+- **A guy lives in it**: shows up when music plays, teleports around and nods to the beat.
 
-![The wallpaper with music playing](docs/wallpaper/scene.png)
+The cover and lyrics are switches in the companion's menu. Lyrics need Spotify and come from [lrclib.net](https://lrclib.net), free.
 
 <p>
   <img src="docs/wallpaper/lean.png" width="200" alt="Leaning on the EQ">
-  <img src="docs/wallpaper/couch.png" width="200" alt="At his desk">
   <img src="docs/wallpaper/phone.png" width="200" alt="On his phone">
   <img src="docs/wallpaper/lay.png" width="200" alt="Lying back">
 </p>
@@ -44,36 +44,32 @@ Drawn live in code, no video loop. It reacts to whatever's playing.
 ## The companion (xxtremegoku)
 My favourite bit: the guy from the wallpaper as an AI assistant. xxtremegoku was my old gamertag.
 
-**Chat**: hotkey or right-click him. Tabs, live tool lines, and the tokens each reply used. Small box beside him,
-or a big window with him on a stage.
+### Chat
+Runs commands, reads files, looks at your screen, and checks before anything you can't undo. Small box beside him, or a big window.
 
-<img src="docs/companion/chat.png" width="640" alt="The big window: his stage with the Spotify bar, and the chat">
+<img src="docs/companion/chat.png" width="640" alt="The chat in the big window, with him and the mini player on top">
 
-**He does stuff**: runs commands, reads files, looks at your screen, and checks before anything you can't undo.
+### Spotify hub
+Library, queue, search, playlists and devices. He'll queue his own song suggestions too.
 
-**Any model, your own account**: Claude, ChatGPT, Gemini, Grok, GitHub Copilot, and Ollama models on your PC or
-in the cloud (DeepSeek, Kimi, GLM...). No API keys. Install, sign in and update each one from the menu.
+<img src="docs/companion/spotify.png" width="640" alt="The Spotify hub: library, home and queue">
 
-<p>
-  <img src="docs/companion/menu.png" width="420" alt="Settings menu">
-  <img src="docs/companion/models.png" width="420" alt="Models and updates">
-</p>
+### Equalizer
+Spotify's presets, or draw your own curve.
 
-**Spotify**: a mini player on his stage, and a full hub in the big window (library, queue, search, playlists, devices, equalizer).
-He'll queue his own song suggestions too.
+<img src="docs/companion/equalizer.png" width="420" alt="The equalizer page with a curve on six bands">
 
-<img src="docs/companion/spotify.png" width="640" alt="The Spotify hub">
+### Game mode
+One switch for a small, light version of him while you play. The bars are your live Claude usage.
 
-**Alt cursor**: hold Alt and right-click anything, or drag over text, for a menu right at the cursor: explain,
-fix, translate, search, snip an area, or add it to the chat. Maths and symbols that don't copy get read off the screen.
-Off in game mode, so games keep their Alt clicks.
+<img src="docs/companion/game.png" width="420" alt="The small chat box in game mode, with the usage bars open">
 
-<img src="docs/companion/cursor.png" width="260" alt="The Alt cursor menu">
+### Menus
 
-**No mouse needed**: Esc leaves the text box, arrows / WASD move around everything, Enter clicks, Esc goes back.
-
-**Also**: Neutral or Cyberpunk personality, quick `.commands` for music and PC stats that skip the AI entirely,
-files and images by drag and drop, and it updates itself from this repo.
+| Settings | Models and updates | Alt cursor |
+|:---:|:---:|:---:|
+| <img src="docs/companion/menu.png" width="216" alt="Settings menu with the wallpaper switches"> | <img src="docs/companion/models.png" width="216" alt="Installing apps and models"> | <img src="docs/companion/cursor.png" width="260" alt="The menu at the cursor"> |
+| Model, talking style, wallpaper extras | Claude, ChatGPT, Gemini, Grok, Copilot or Ollama, on your own account. No API keys | Alt + right-click anything, or Alt + drag over text |
 
 Setup and the full tour: [docs/companion.md](docs/companion.md).
 
