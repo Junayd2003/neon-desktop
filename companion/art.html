@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>artwork</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; cursor: zoom-out; user-select: none; }
+  body { background: rgba(2, 5, 14, .9); opacity: 0; transition: opacity .2s; } body.on { opacity: 1; }
+  img { position: fixed; opacity: 0; transition: opacity .25s; box-shadow: 0 0 60px rgba(0, 240, 255, .18); } img.on { opacity: 1; }
+  #hint { position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); font: 12px Consolas, 'Cascadia Mono', monospace; color: #8fb3c9; animation: gone .4s 2.5s forwards; } @keyframes gone { to { opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { body, img { transition: none; } }
+</style></head>
+<body><img alt="Album artwork"><div id="hint">Esc to close</div>
+<script>
+// main sends the cover's addresses, sharpest first. Shown pixel for pixel; only a cover bigger than the screen is scaled, down to fit, never up
+const img = document.querySelector('img'); let done = false;
+const close = () => { if (done) return; done = true; document.body.classList.remove('on'); setTimeout(() => cc.call('art-close'), 200); };
+function fit() { const D = devicePixelRatio || 1, W = Math.round(innerWidth * D), H = Math.round(innerHeight * D), k = Math.min(1, W / img.naturalWidth, H / img.naturalHeight), w = Math.round(img.naturalWidth * k), h = Math.round(img.naturalHeight * k);   // whole screen pixels, so nothing is blurred by landing between two
+  Object.assign(img.style, { width: w / D + 'px', height: h / D + 'px', left: Math.floor((W - w) / 2) / D + 'px', top: Math.floor((H - h) / 2) / D + 'px' }); }
+cc.on('art', async urls => { document.body.classList.add('on');
+  for (const u of urls) { img.src = u; const ok = await Promise.race([img.decode().then(() => true, () => false), new Promise(r => setTimeout(r, 6000, false))]); if (done) return; if (ok) { fit(); return img.classList.add('on'); } }
+  close(); });                                     // no cover came: don't leave a dark screen
+addEventListener('resize', () => img.naturalWidth && fit());
+addEventListener('keydown', e => { if (e.key === 'Escape') close(); }); addEventListener('mousedown', close); addEventListener('blur', close);   // blur: alt-tab must never leave the screen dark
+</script></body></html>
