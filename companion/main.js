@@ -1391,7 +1391,7 @@ function realMix({ uri, on } = {}) {
 const spCli = (...a) => new Promise((ok, no) => execFile(path.join(process.env.LOCALAPPDATA, 'Microsoft', 'WindowsApps', 'spotify_cli.exe'), a, { windowsHide: true, timeout: 30e3, maxBuffer: 1 << 23 }, (e, o) => e ? no(e) : ok(o)));
 // Followers + what friends are playing (id = you), or one person's profile (one = true): tools/spsocial.exe reads the app's own pages, unseen. { error } if it can't
 const spSocial = async ({ id, one, artist } = {}) => {
-  if (!/^[\w.%~!*'()@+-]{1,128}$/.test(id)) return { error: 'none' }; if (gameMode() && busy.full) return { error: 'game' };
+  if (!/^[\w.%~!*'()@+-]{1,128}$/.test(id)) return { error: 'none' }; if (gameMode() && busy.full) return { error: 'game' }; if (artist && !JSON.parse(await spCli('status', '--format', 'json')).running) return { error: 'closed' };   // looking at an artist never starts the app
   const S = require('./sp-social'), who = `spotify:${artist ? 'artist' : 'user'}:${id}`, page = one || artist ? who : who + ':followers';
   const out = await ghosted(async () => { const exe = await built('spsocial', uiaRefs); return exe ? new Promise(res => execFile(exe, one || artist ? [page] : [page, 'activity'], { windowsHide: true, timeout: 45e3, maxBuffer: 1 << 23 }, (e, o) => res(o || ''))) : ''; });
   if (/^closed/.test(out)) return { error: 'closed' };
@@ -1405,6 +1405,8 @@ const spFacts = async ({ id, uris = [] } = {}) => { if (!/^\w{22}$/.test(id)) re
   const ask = async (list, f) => list.length ? JSON.parse(await spCli('lookup', ...list, '--fields', f, '--format', 'json')).entities || [] : [], val = (e, k) => e?.metadata?.find(m => m.field === k)?.value;
   const [[a], songs] = await Promise.all([ask(['spotify:artist:' + id], 'monthly_listeners,followers,is_verified,genres'), ask(uris.filter(u => /^spotify:track:\w{22}$/.test(u)).slice(0, 40), 'total_plays').catch(() => [])]);
   return { bio: a?.description || '', listeners: +val(a, 'monthly_listeners') || 0, followers: +val(a, 'followers') || 0, verified: val(a, 'is_verified') === 'true', genres: val(a, 'genres') || '', plays: Object.fromEntries(songs.map(e => [e.uri, +val(e, 'total_plays') || 0])) }; };
+// up to 50 releases that match an artist's name, best known first: the app's command-line tool has its own, separate allowance
+const spAlbums = async name => (JSON.parse(await spCli('search', name.replace(/^-+/, ''), '--type', 'album', '--limit', '50', '--format', 'json')).albums || []).filter(a => a.artists?.includes(name)).map(a => a.uri?.split(':')[2]).filter(id => /^\w{22}$/.test(id));
 // the songs of a playlist the Web API keeps shut (daylist, Daily Mix...): the app's own command-line tool lists them
 const spList = async uri => /^spotify:playlist:\w{22}$/.test(uri) ? (JSON.parse(await spCli('playlist', 'get', uri, '--limit', '500', '--format', 'json')).tracks || []).map(t => t.uri).filter(u => /^spotify:track:\w{22}$/.test(u)) : null;
 async function spQueue({ op, uri, i, to, at } = {}) {   // move: from i to `to`, where the song `at` is now
@@ -1450,10 +1452,14 @@ async function napNow(slow) {
   await spApi('PUT', '/me/player/pause').catch(() => {}); setTimeout(() => { f?.stdin.end(); nowPlaying(); }, 1000);   // closing its stdin puts the volume back
 }
 // sp.js -> Web API (api.spotify.com/v1 paths only). Play with no active device: wake the Spotify app and hand playback to it
+// Spotify counts some requests by the day (artists' album lists: refused for 18 h on 2026-12-29). Once refused for long, that kind of request isn't sent again until its time is up
+const spShut = new Map(), spKind = (m, p) => m + p.split('?')[0].replace(/\/[A-Za-z0-9]{22}(?=\/|$)/g, '/*');
 async function spCall({ m = 'GET', p, body } = {}, ofMix) {
   if (!/^\/[\w\/?=&%.,:+'()!*~-]*$/.test(String(p))) return { status: 400 };   // what encodeURIComponent leaves as-is (Don't, (Remix), !)
+  const kind = spKind(m, p), shut = spShut.get(kind); if (shut > Date.now()) return { status: 429, until: shut };
   const go = async q => { const r = await fetch('https://api.spotify.com/v1' + q, { method: m, headers: { Authorization: 'Bearer ' + await spToken(), 'Content-Type': 'application/json' }, body: body && JSON.stringify(body), signal: AbortSignal.timeout(20e3) });
-    const t = await r.text(); let j = null; try { j = JSON.parse(t); } catch {} return { status: r.status, json: j }; };
+    const t = await r.text(); let j = null; try { j = JSON.parse(t); } catch {}
+    const wait = r.status === 429 ? +r.headers.get('retry-after') || 0 : 0; if (wait > 60) spShut.set(kind, Date.now() + wait * 1000); return { status: r.status, json: j, ...(wait && { until: Date.now() + wait * 1000 }) }; };
   if (!ofMix && body && p.startsWith('/me/player/play')) stopMix();   // you put something else on
   let r = await go(p);
   if (r.status === 404 && m === 'PUT' && p.startsWith('/me/player/play')) {
@@ -1461,6 +1467,7 @@ async function spCall({ m = 'GET', p, body } = {}, ofMix) {
     const dev = await find() || await ghosted(async () => { let v; for (let i = 0; i < 8 && !(v = await find()); i++) { if (i === 1) shell.openExternal('spotify:').catch(() => {}); await new Promise(z => setTimeout(z, 1500)); } return v; }).then(v => v?.id && v);
     if (dev) r = await go(p + (p.includes('?') ? '&' : '?') + 'device_id=' + dev.id);
   }
+  if (m === 'GET' && p.startsWith('/albums?ids')) r.json?.albums?.forEach(x => { delete x?.tracks; });
   if (m === 'GET' && p.startsWith('/me/albums')) r.json?.items?.forEach(x => delete x.album?.tracks);   // ~1 MB a page the panel never reads
   if (m !== 'GET') setTimeout(nowPlaying, 500);
   return r;
@@ -1675,6 +1682,7 @@ ipcMain.handle('call', async (e, name, a) => {
   if (name === 'sp-mix-real') return realMix(a);
   if (name === 'sp-social') return spSocial(a).catch(() => ({ error: 'none' }));
   if (name === 'sp-facts') return spFacts(a).catch(() => null);
+  if (name === 'sp-albums') return spAlbums(String(a)).catch(() => null);
   if (name === 'sp-list') return spList(String(a)).catch(() => null);
   if (name === 'sp-queue') return spQueue(a).catch(() => false);
   if (name === 'art') return viewArt(String(a || ''));

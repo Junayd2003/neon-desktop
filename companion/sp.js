@@ -130,7 +130,7 @@
   let cur = null, hist = [], fwd = [];
   const depth = () => { el.dataset.depth = hist.length; $('[data-nav=back]').classList.toggle('off', !hist.length); $('[data-nav=fwd]').classList.toggle('off', !fwd.length); };
   const leave = () => { if (cur) cur.top = view.scrollTop; };
-  const go = v => { leave(); if (cur) hist.push(cur); fwd = []; cur = v; depth(); markLib(); return show(v); };
+  const go = v => { leave(); disc = 'album'; if (cur) hist.push(cur); fwd = []; cur = v; depth(); markLib(); return show(v); };
   const step = (from, to) => { if (!from.length) return; leave(); to.push(cur); cur = from.pop(); depth(); markLib(); show(cur); };
   $('.spbar1').addEventListener('click', e => { const n = e.target.closest('[data-nav]')?.dataset.nav;
     if (n === 'back') step(hist, fwd); if (n === 'fwd') step(fwd, hist);
@@ -152,7 +152,8 @@
   }
   let warmT = 0;                                // resting on a cover fetches its page, so the click finds it ready
   el.addEventListener('mouseover', e => { clearTimeout(warmT); const n = e.target.closest('[data-i], [data-l]'); if (!n) return;
-    const it = n.dataset.l ? libShown[+n.dataset.l] : rows[+n.dataset.i]; if (!it || !PAGES[it.kind]) return;
+    const it = n.dataset.l ? libShown[+n.dataset.l] : rows[+n.dataset.i]; if (!it || !PAGES[it.kind] || it.kind === 'artist') return;   // artists only on a click: their album lists are rationed
+   
     warmT = setTimeout(() => { if (!cache.has(keyOf(it)) && loading.size < 2) load(it); }, 140); });
   const sig = p => (p.items || []).map(t => t.uri).join() + (p.albums?.length || 0) + p.b.info;
   async function show(v) {
@@ -170,7 +171,7 @@
     if (cur !== v) return;                      // you went somewhere else meanwhile
     if (p.fail) { if (!v.page) { view.querySelector('.sptracks').innerHTML = `<p class="spnone">${esc(p.fail)}</p>`; } return; }
     if (!v.page || sig(v.page) !== sig(p)) draw(v, p); else { if (v.page.items) p.items = v.page.items; v.page = p; }   // the rows on screen hold these very songs: moving one needs to find it in the page
-    if (!p.done) say(L('Some tracks got lost on the wire.', 'Some songs didn\'t load. Open the playlist again to retry.'));
+    if (!p.done && !p.albums) say(L('Some tracks got lost on the wire.', 'Some songs didn\'t load. Open the playlist again to retry.'));
   }
   function draw(v, p) {
     const opt = { ...p.opt, drag: mine(v.item) && !orders[keyOf(v.item)] };
@@ -203,6 +204,18 @@
     return now(ok);
   }
   const byUri = async uris => { const out = []; for (let i = 0; i < (uris?.length || 0); i += 50) { const r = await api('GET', '/tracks?ids=' + uris.slice(i, i + 50).map(u => u.split(':')[2]).join()); out.push(...(r.json?.tracks || []).map(t => track(t)).filter(Boolean)); } return out; };
+  // an artist's releases, kept 3 days: Spotify only allows so many of these lists a day. Refused = found by name instead (up to 50); { list: null } = neither worked
+  const DISC = 3 * 864e5;
+  async function albumsOf(a, name) {
+    const all = store('spDisc', {}), was = all[a.id]; if (was && Date.now() - was.t < (was.part ? DISC / 6 : DISC)) return was;
+    const { all: got, r } = await pages(`/artists/${a.id}/albums?include_groups=album,single,compilation&limit=10`, null, 80); let list = got, part = r?.status !== 200;   // 10 a page is Spotify's max here
+    if (part) { const ids = await cc.call('sp-albums', name).catch(() => null) || [], have = new Set(list.map(x => x.id)), more = ids.filter(id => !have.has(id));
+      for (let i = 0; i < more.length; i += 20) { const x = await api('GET', '/albums?ids=' + more.slice(i, i + 20).join()); list.push(...(x.json?.albums || []).filter(y => y?.artists?.some(z => z.id === a.id))); }
+      if (!list.length) return was || { list: null, until: r?.until };
+      const seen = new Set(); list = list.sort((x, y) => (y.release_date || '').localeCompare(x.release_date || '')).filter(x => { const k = (x.name + x.album_type).toLowerCase(); return !seen.has(k) && seen.add(k); }); }   // the search lists clean and explicit editions separately
+    const now = { t: Date.now(), part, list: list.map(albumIt).filter(Boolean) }; if (was && part && was.list.length > now.list.length) return was;
+    const keepers = Object.entries({ ...store('spDisc', {}), [a.id]: now }).sort((x, y) => y[1].t - x[1].t).slice(0, 60); keep('spDisc', Object.fromEntries(keepers)); return now;
+  }
   const PAGES = {
     async playlist(p, part) {
       const x = await longList(`/playlists/${p.id}/items`, 100, 1000, y => dated(track(y.item || y.track), y.added_at), (items, total, done) => ({ items, done, opt: { album: 1, head: 1 },   // every song, liked or not
@@ -225,15 +238,15 @@
     },
     async artist(a) {
       // Spotify no longer gives apps an artist's top tracks (403): Popular = a search for their songs, which Spotify ranks by popularity
-      const [info, pop, { all, r }] = await Promise.all([api('GET', '/artists/' + a.id), api('GET', '/search?type=track&limit=10&q=' + encodeURIComponent('artist:"' + a.name + '"')),
-        pages(`/artists/${a.id}/albums?include_groups=album,single,compilation&limit=10`, null, 80)]);   // 10 a page is Spotify's max here
-      if (info.status !== 200 && r.status !== 200) return { fail: why(info) };
+      const [info, pop, disco] = await Promise.all([api('GET', '/artists/' + a.id), api('GET', '/search?type=track&limit=10&q=' + encodeURIComponent('artist:"' + a.name + '"')),
+        albumsOf(a, a.name)]);
+      if (info.status !== 200 && !disco.list) return { fail: why(info) };
       const [top, rel] = await Promise.all([caps.artistTop === 'yes' ? api('GET', `/artists/${a.id}/top-tracks`) : 0, caps.related === 'yes' ? api('GET', `/artists/${a.id}/related-artists`) : 0]);   // closed to apps today; sp-watch notices if they open
       const items = (top?.json?.tracks || (pop.json?.tracks?.items || []).filter(t => t.artists?.some(x => x.id === a.id))).map(t => track(t)).filter(Boolean).slice(0, 10);
-      const f = await cc.call('sp-facts', { id: a.id, uris: items.map(t => t.uri) }).catch(() => null);
+      const f = await Promise.race([cc.call('sp-facts', { id: a.id, uris: items.map(t => t.uri) }).catch(() => null), new Promise(z => setTimeout(z, 5000))]);
       if (f) { items.forEach(t => { t.plays = f.plays[t.uri]; }); items.sort((x, y) => (y.plays || 0) - (x.plays || 0)); }
       const genres = info.json?.genres?.length ? info.json.genres.join(', ') : f?.genres || '';
-      return { items, done: true, albums: all.map(albumIt).filter(Boolean), fans: (rel?.json?.artists || []).map(artistIt), facts: f && { ...f, genres }, b: { kind: 'artist', name: info.json?.name || a.name, art: info.json?.images?.[0]?.url || a.art, round: 1, label: 'Artist', info: f ? [f.verified && 'Verified', f.listeners && num(f.listeners) + ' monthly listeners', f.followers && num(f.followers) + ' followers'].filter(Boolean).join(' • ') : '' } };
+      return { items, done: !!disco.list, albums: disco.list || [], shut: disco.list ? '' : disco.until ? `Spotify has stopped sending album lists until ${new Date(disco.until).toLocaleString('en-GB', { weekday: 'long', hour: '2-digit', minute: '2-digit' })}.` : 'Spotify didn\'t send the albums. Open the page again to retry.',  fans: (rel?.json?.artists || []).map(artistIt), facts: f && { ...f, genres }, b: { kind: 'artist', name: info.json?.name || a.name, art: info.json?.images?.[0]?.url || a.art, round: 1, label: 'Artist', info: f ? [f.verified && 'Verified', f.listeners && num(f.listeners) + ' monthly listeners', f.followers && num(f.followers) + ' followers'].filter(Boolean).join(' • ') : '' } };
     },
   };
   let disc = 'album';
@@ -247,7 +260,7 @@
   const extraHtml = x => !x || x.busy ? `<p class="spsmall">${L('Pulling the rest off the wire…', 'Reading the rest from the Spotify app…')}</p>` : x.err ? `<p class="spsmall">${esc(x.err)} <a data-act="extras">Try again</a></p>` : x.secs.map((s, i) => shelf(s.title, subbed(s.items), 60 + i)).join('');
   const artistBody = (p, x = extras.get(cur.item.id)) => section('Popular', p.items.length ? tracks(p.items, 0, { album: 1, plays: 1 }) : '') + (x?.pick ? section('Artist pick', grid(subbed([x.pick]), 59)) : '')
     + `<div class="spsec"><h2>Discography</h2><div class="spchips" data-chips="disc"><a data-f="album" class="${disc === 'album' ? 'on' : ''}">Albums</a><a data-f="single" class="${disc === 'single' ? 'on' : ''}">Singles and EPs</a><a data-f="compilation" class="${disc === 'compilation' ? 'on' : ''}">Compilations</a></div>`
-    + (grid(p.albums.filter(x => (['Single', 'EP'].includes(x.type) ? 'single' : x.type === 'Compilation' ? 'compilation' : 'album') === disc), 1) || '<p class="spsmall">None.</p>') + '</div>' + about(p.facts) + (x?.secs?.some(s => s.title === 'Fans also like') ? '' : shelf('Fans also like', p.fans || [], 2)) + extraHtml(x);
+    + (grid(p.albums.filter(x => (['Single', 'EP'].includes(x.type) ? 'single' : x.type === 'Compilation' ? 'compilation' : 'album') === disc), 1) || `<p class="spsmall">${esc(p.shut || 'None.')}</p>`) + '</div>' + about(p.facts) + (x?.secs?.some(s => s.title === 'Fans also like') ? '' : shelf('Fans also like', p.fans || [], 2)) + extraHtml(x);
 
   // ---- Home: the last things you played as tiles, then as shelves
   let homeKey = '';
@@ -278,19 +291,20 @@
       const ids = await cc.call('sp-mixes') || [], got = await each(ids, 3, mixInfo), day = got.find(x => x.id === ids[0]);
       if (day) { day.day = 1; const m = [...day.raw.matchAll(/spotify:playlist:(\w{22})/g)].map(x => x[1]), same = fy.moods.length && m.join() === fy.moods.map(x => x.id).join(); if (!same) fy.moods = await each(m, 3, mixInfo); }
       if (got.length) { fy.mixes = got.map(({ raw, ...x }) => x); fy.moods = fy.moods.map(({ raw, ...x }) => x); fy.mt = Date.now(); refresh(); } }
-    if (!force && Date.now() - fy.t < 6 * 36e5) return;
+    if (!force && Date.now() - fy.t < 24 * 36e5) return;   // once a day: this alone asks for 30 of the rationed album lists
     const [r, top] = await Promise.all([api('GET', '/me/player/recently-played?limit=50'), topOk ? api('GET', '/me/top/artists?time_range=short_term&limit=10') : {}]), n = new Map(), VA = '0LyfQWJT6nXafLPZqxe9Of';   // Various Artists
     const add = (a, w) => { if (!a?.id || a.id === VA) return; const x = n.get(a.id) || { a, w: 0 }; x.w += w; n.set(a.id, x); };
     for (const x of r.json?.items || []) (x.track?.artists || []).forEach((a, i) => add(a, i ? .5 : 1)); (top.json?.items || []).forEach((a, i) => add(a, 12 - i));
     if (!n.size) return;
     const rank = [...n.values()].sort((x, y) => y.w - x.w).map(x => x.a), follows = lib.filter(x => x.kind === 'artist'), known = new Set(follows.map(x => x.id)), near = new Map();
     const own = await each(rank.slice(0, 10), 3, async a => ({ a, l: (await api('GET', `/artists/${a.id}/albums?include_groups=album,single&limit=10`)).json?.items || [] }));
+    if (!own.some(x => x.l.length)) return;   // refused: what's shown stays
     const seen = new Set(), pick = []; for (let round = 0; round < 3; round++) for (const { l } of own) { const x = l.filter(y => { const key = (y.artists[0]?.id + y.name).toLowerCase().replace(/\s*[([].*/, ''); return y.total_tracks > 3 && !seen.has(key) && !lib.some(z => z.uri === y.uri); })[0];   // an album or EP, one edition of each, artists taking turns
       if (x) { seen.add((x.artists[0]?.id + x.name).toLowerCase().replace(/\s*[([].*/, '')); pick.push(byLine(albumIt(x))); } }
     for (const { a, l } of own) for (const y of l) for (const b of y.artists || []) if (b.id !== a.id && b.id !== VA && !near.has(b.id)) near.set(b.id, 'Plays with ' + a.name);   // who the artists you play make records with
     if (caps.related === 'yes') for (const a of rank.slice(0, 4)) for (const b of (await api('GET', `/artists/${a.id}/related-artists`)).json?.artists || []) if (!near.has(b.id)) near.set(b.id, 'Fans of ' + a.name + ' like them');
     const want = [...rank.filter(a => !known.has(a.id)).map(a => [a.id, 'You\'ve been playing them']).slice(0, 10), ...[...near].filter(([id]) => !known.has(id) && !n.has(id))].slice(0, 20), inf = want.length ? (await api('GET', '/artists?ids=' + want.map(x => x[0]).join(','))).json?.artists || [] : [];
-    const turn = Math.floor(Date.now() / (6 * 36e5)) * 20 % (follows.length || 1), some = [...follows, ...follows].slice(turn, turn + Math.min(20, follows.length)), since = new Date(Date.now() - 120 * 864e5).toISOString().slice(0, 10);   // shortcut: 20 followed artists each time, so everyone's new releases take a few days to come round
+    const turn = Math.floor(Date.now() / (24 * 36e5)) * 20 % (follows.length || 1), some = [...follows, ...follows].slice(turn, turn + Math.min(20, follows.length)), since = new Date(Date.now() - 120 * 864e5).toISOString().slice(0, 10);   // shortcut: 20 followed artists each time, so everyone's new releases take a few days to come round
     const news = (await each(some, 3, async a => (await api('GET', `/artists/${a.id}/albums?include_groups=album,single&limit=5`)).json?.items || [])).flat().filter(x => x.release_date >= since).map(x => ({ ...byLine(albumIt(x)), rel: x.release_date }));
     fy.fresh = [...new Map([...news, ...fy.fresh.filter(x => x.rel >= since)].map(x => [x.uri, x])).values()].sort((a, b) => b.rel.localeCompare(a.rel)).slice(0, 30);
     fy.albums = pick.slice(0, 20); fy.artists = inf.filter(Boolean).map(a => ({ ...artistIt(a), sub: want.find(x => x[0] === a.id)?.[1] || 'Artist' })); fy.t = Date.now();
@@ -392,7 +406,7 @@
       if (meId) r = await play({ context_uri: `spotify:user:${meId}:collection`, ...(t && { offset: { uri: t.uri } }) }, k, first);
       if (!r?.ok && r?.status !== 404) { const p = c || await load(it), i = Math.max(0, p.items?.findIndex(x => x.uri === t?.uri) ?? 0), u = (p.items || []).slice(i, i + 50).map(x => x.uri); if (u.length) { from = { key: k, uris: new Set(u) }; r = await play({ uris: u }, k, first); } } }
     else { r = await play({ context_uri: it.uri, ...(t && { offset: { uri: t.uri } }) }, k, first);
-      if (!r.ok && /:37i9dQ\w+$/.test(it.uri)) { const p = c || await load(it), i = Math.max(0, p.items?.findIndex(x => x.uri === t?.uri) ?? 0), u = (p.items || []).slice(i).map(x => x.uri); if (u.length) { from = { key: k, uris: new Set(u) }; r = await play({ uris: u }, null, p.items[i]); } } }   // a daylist or mix Spotify won't start by name: its songs are handed over instead
+      if ([400, 403, 404].includes(r.status) && /:37i9dQ\w+$/.test(it.uri)) { const p = c || await load(it), i = Math.max(0, p.items?.findIndex(x => x.uri === t?.uri) ?? 0), u = (p.items || []).slice(i).map(x => x.uri); if (u.length) { from = { key: k, uris: new Set(u) }; r = await play({ uris: u }, null, p.items[i]); } } }   // a daylist or mix Spotify won't start by name: its songs are handed over instead
     if (r && !r.ok) say(why(r));
   }
   async function playOrder(k, list, t) {        // a list in an order Spotify doesn't know (sorted, true shuffle): the songs are handed over one by one, top to bottom
@@ -421,7 +435,7 @@
       disc = chip.dataset.f; return draw(cur, cur.page); }
     const mx = e.target.closest('[data-mx]'); if (mx) return mixAct(mx);
     const act = e.target.closest('[data-act]')?.dataset.act; if (act === 'bio') return e.target.closest('.spbio').classList.toggle('all'); if (act === 'extras') return getExtras(cur, true); if (act === 'social') return cur.type === 'user' ? getUser(cur, true) : getSoc(true);
-    const fr = e.target.closest('[data-friend]'); if (fr) return go({ type: 'user', item: friend(soc.activity.find(x => x.id === fr.dataset.friend)) });
+    const fr = e.target.closest('[data-friend]'); if (fr) { const x = soc.activity.find(x => x.id === fr.dataset.friend); return x && go({ type: 'user', item: friend(x) }); }
     if (act === 'link') return link(); if (act === 'watch') { say('Checking Spotify for updates…'); return getWatch('now').then(() => say(watch ? 'Checked. Everything here is current.' : 'Couldn\'t check just now.')); }
     const url = e.target.closest('[data-url]'); if (url) return cc.call('open', url.dataset.url);
     if (act) { const it = cur.item;
