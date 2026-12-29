@@ -1260,7 +1260,7 @@ async function nowPlaying() {
     const at = (t0 + Date.now()) / 2, d = r.status === 200 ? await r.json() : null, it = d && d.item;
     lastNp = it ? { title: it.name, artist: it.artists?.map(a => a.name).join(', ') || it.show?.name || '', art: (it.album || it).images?.at(-1)?.url, big: (it.album || it).images?.[0]?.url,
       playing: d.is_playing, pos: d.progress_ms, dur: it.duration_ms, shuffle: !!d.shuffle_state, repeat: d.repeat_state, uri: it.uri, vol: d.device?.volume_percent,
-      ctx: ctxUri(d.context), album: it.album?.name, albumId: it.album?.id, artistId: it.artists?.[0]?.id, artistName: it.artists?.[0]?.name,
+      ctx: ctxUri(d.context), album: it.album?.name, albumId: it.album?.id, artistId: it.artists?.[0]?.id, artistName: it.artists?.[0]?.name, arts: it.artists?.filter(a => a.id).map(a => ({ id: a.id, name: a.name })),
       local: d.device?.type === 'Computer' && d.device.name?.toLowerCase() === os.hostname().toLowerCase() } : null;
     if (lastNp?.playing && lastNp.ctx) stamp(lastNp.ctx);
     lyNote(at); send('np', lastNp); return lastNp;

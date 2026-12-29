@@ -336,7 +336,7 @@
   // ---- playing. The panel shows the result at once (npGuess, index.html) and Spotify's answer corrects it if need be
   let from = null;                              // what we started that Spotify has no name for (a mix, a run of songs): { key, uris }
   const playingFrom = k => !!np && (np.ctx ? np.ctx === k : from?.key === k && from.uris.has(np.uri));
-  const guess = (t, ctx, pos = 0) => t && npGuess({ title: t.name, artist: t.sub, art: t.art, big: t.big || t.art, uri: t.uri, dur: t.dur, pos, playing: true, ctx, album: t.album, albumId: t.albumId, artistId: t.artistId, artistName: t.artistName });
+  const guess = (t, ctx, pos = 0) => t && npGuess({ title: t.name, artist: t.sub, art: t.art, big: t.big || t.art, uri: t.uri, dur: t.dur, pos, playing: true, ctx, album: t.album, albumId: t.albumId, artistId: t.artistId, artistName: t.artistName, arts: t.arts });
   const heard = k => { if (!k) return; rec[k] = Date.now(); cc.call('sp-stamp', k); drawLib(); };
   async function play(body, k, first) {
     guess(first, body.context_uri && !/:collection$/.test(body.context_uri) ? body.context_uri : body.context_uri ? 'liked' : null, body.position_ms || 0);
@@ -368,11 +368,12 @@
   const playPage = () => cur?.type === 'page' && playItem(cur.item);
 
   // ---- clicks in the main view
-  artClick($('.spbignow img'));
+  const artistClick = e => { const ar = e.target.closest('[data-artist]'); if (ar && cur?.item?.id !== ar.dataset.artist) go({ type: 'page', item: { kind: 'artist', id: ar.dataset.artist, name: ar.textContent, uri: 'spotify:artist:' + ar.dataset.artist } }); return !!ar; };
+  artClick($('.spbignow img')); $('.spbignow').addEventListener('click', artistClick);
   view.addEventListener('click', async e => {
     const big = e.target.closest('[data-zoom]'); if (big) return cc.call('art', big.dataset.zoom);
     const arr = e.target.closest('[data-arr]'); if (arr) { const c = arr.closest('.spshelf').querySelector('.spcar'); return c.scrollBy({ left: arr.dataset.arr * c.clientWidth * .85, behavior: still.matches ? 'auto' : 'smooth' }); }
-    const ar = e.target.closest('[data-artist]'); if (ar) return cur?.item?.id === ar.dataset.artist || go({ type: 'page', item: { kind: 'artist', id: ar.dataset.artist, name: ar.textContent, uri: 'spotify:artist:' + ar.dataset.artist } });
+    if (artistClick(e)) return;
     const chip = e.target.closest('[data-chips] [data-f]');
     if (chip) { const kind = chip.parentElement.dataset.chips;
       if (kind === 'top') { topR = chip.dataset.f; return meView(true); }
@@ -714,8 +715,8 @@
 
   // ---- Queue (right): follows Spotify. It reshuffles ~1 s after shuffle flips (measured 0.95-1.1 s), so look again at +1.2 s and +3 s
   let qNext = [];
-  npNext = () => qNext[0] && { title: qNext[0].name, artist: qNext[0].sub, art: qNext[0].art, big: qNext[0].big, uri: qNext[0].uri, dur: qNext[0].dur, album: qNext[0].album, albumId: qNext[0].albumId, artistId: qNext[0].artistId, artistName: qNext[0].artistName };
-  const drawQueue = () => glide(qList, qNext.length ? `<h3>Next up</h3>${qNext.map((it, i) => `<div class="spqrow" draggable="true" data-q="${i}" data-k="${esc(it.uri)}" title="${esc(it.name + ' • ' + it.sub)}">${cover(it)}<span><b>${esc(it.name)}</b><i>${esc(it.sub)}</i></span></div>`).join('')}` : '<p class="spnone">Nothing queued.</p>', '.spqrow');
+  npNext = () => qNext[0] && { title: qNext[0].name, artist: qNext[0].sub, art: qNext[0].art, big: qNext[0].big, uri: qNext[0].uri, dur: qNext[0].dur, album: qNext[0].album, albumId: qNext[0].albumId, artistId: qNext[0].artistId, artistName: qNext[0].artistName, arts: qNext[0].arts };
+  const drawQueue = () => glide(qList, qNext.length ? `<h3>Next up</h3>${qNext.map((it, i) => `<div class="spqrow" draggable="true" data-q="${i}" data-k="${esc(it.uri)}" title="${esc(it.name + ' • ' + it.sub)}">${cover(it)}<span><b>${esc(it.name)}</b><i>${names(it)}</i></span></div>`).join('')}` : '<p class="spnone">Nothing queued.</p>', '.spqrow');
   // drag a queued song (or right-click › Move up / down): shown at once, then Spotify's own queue follows. One move at a time, each counts on the one before
   let qBusy = 0, qJob = Promise.resolve(), qDrag = null;
   async function qMove(it, to) {
@@ -735,7 +736,7 @@
   }
   let queueT = [];
   const queueSoon = (...ms) => { queueT.forEach(clearTimeout); if (open()) queueT = (ms.length ? ms : [1200, 3000]).map(t => setTimeout(loadQueue, t)); };
-  qList.addEventListener('click', async e => { const n = e.target.closest('[data-q]'), i = n && +n.dataset.q, it = qNext[i]; if (!it) return;   // jump to it, keeping the list it belongs to
+  qList.addEventListener('click', async e => { if (artistClick(e)) return; const n = e.target.closest('[data-q]'), i = n && +n.dataset.q, it = qNext[i]; if (!it) return;   // jump to it, keeping the list it belongs to
     if (mixing?.uris.includes(it.uri)) { const m = [...lib, LIKED, ...Object.values(meta)].find(x => keyOf(x) === mixing.key); if (m) return playMixFrom(m, it); }
     if (from?.list && !np?.ctx && from.uris.has(it.uri)) return playOrder(from.key, from.list, it);
     const rest = qNext.slice(i), ctx = np?.ctx; qNext = rest.slice(1); drawQueue();
@@ -817,7 +818,7 @@
     const k = d ? d.uri + '|' + d.shuffle : '', moved = npKey && k !== npKey; if (moved) queueSoon(); npKey = k;   // shuffle flipped or the song moved on
     if (moved && d && qNext[0]?.uri === d.uri) { qNext.shift(); drawQueue(); }                                    // the queue steps up at once, Spotify's own list follows
     const title = d ? d.title : L('Nothing on the deck.', 'Nothing playing.'), by = d ? d.artist : '';
-    text($('.spnow b'), title); text($('.spnow span'), by); text($('.spbignow b'), title); text($('.spbignow span'), by);
+    text($('.spnow b'), title); text($('.spnow span'), by); text($('.spbignow b'), title); const bn = $('.spbignow span'), links = names({ sub: by, arts: d?.arts }); text(bn, by); if (bn._links !== links) bn.innerHTML = bn._links = links;
     swapImg($('.spart'), d?.art || ''); if (open()) swapImg($('.spbignow img'), d?.big || d?.art || '');
     $('.t1').textContent = fmt(d?.dur);
     if (d && typeof d.vol === 'number' && Date.now() - volAt > 3000 && +vol.value !== d.vol) { vol.value = d.vol; volDraw(); }   // not while you're dragging it

@@ -452,7 +452,7 @@
   .spzoom { flex: none; line-height: 0; cursor: pointer; border-radius: 6px; } .spzoom img, .spbignow img { cursor: pointer; transition: filter .2s; } :is(.spzoom, .spbignow):hover img { filter: brightness(1.12); } .spbignow img:not([src]) { pointer-events: none; }
   .spbanner.round img { border-radius: 50%; } .spbanner > div { min-width: 0; } .spbanner span { font-size: 13px; color: #e8fbff; }
   .spbanner h1 { color: #e8fbff; font-size: clamp(28px, 4.2vw, 64px); font-weight: 800; letter-spacing: -.02em; line-height: 1.05; margin: 6px 0 10px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-  .spview [data-artist] { color: inherit !important; cursor: pointer; } .spview [data-artist]:hover { color: #00F0FF !important; text-decoration: underline; }
+  :is(.spview, .spqueue) [data-artist] { color: inherit !important; cursor: pointer; } :is(.spview, .spqueue) [data-artist]:hover { color: #00F0FF !important; text-decoration: underline; }
   .spbanner i { font-style: normal; font-size: 13px; color: #e8fbff; opacity: .8; }
   .spacts { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 22px; margin: 4px 0 18px; } .spacts a { color: #8fb3c9; } .spacts a:hover { color: #e8fbff; } .spacts svg { width: 28px; height: 28px; display: block; pointer-events: none; }
   .spbig { width: 56px; height: 56px; border-radius: 50%; background: #00F0FF; color: #000 !important; display: grid; place-items: center; transition: transform .1s; } .spbig:hover { transform: scale(1.04); background: #7ff8ff; } .spbig svg { width: 24px !important; margin-left: 2px; }
