@@ -68,29 +68,36 @@ function drawArt(hz){const on=window.coverOn&&mediaPlaying&&window.songAlbum&&ar
  if(!art||!artA)return;const s=art.width,ax=Math.round((W-s)/2),ay=Math.round(hz)-s;
  x.save();x.globalAlpha=.5*artA;x.drawImage(art,ax,ay);
  x.globalAlpha=.18*artA;x.drawImage(art.ref,ax,ay+s);x.restore();}   // and its faint reflection in the grid
-// the song's words under the EQ, like a terminal: each line is typed in at the top as it's sung, then the list scrolls down for the next.
-// One size, flat, one scrolling speed. Off until you switch it on in the companion's menu; the companion sends the lines [ms, words] and, every second, where the song is
-let ly=null,lyOn=false,lyPos=0,lySeen=-1e9,lyLast=0,lyA=0;const LY_ROW=450,LY_KEY=40;   // ms to scroll one row, ms per typed letter (faster only if the line is sung faster)
+// the song's words on the grid: each line is typed in under the EQ as it's sung and never stops moving toward you, at one speed for the whole song.
+// Its sides follow the grid's lines, and letters grow equally in width and height, so they keep their shape. Off until you switch it on in the
+// companion's menu; the companion sends the lines [ms, words] and, every second, where the song is
+let ly=null,lyOn=false,lyPos=0,lyOff=0,lySeen=-1e9,lyLast=0,lyA=0,lyV=.4;   // lyV = rows a second
+const LY_TOP=.15,LY_KEY=40,LY_Q=.55,lyFont=()=>'700 '+Math.round(H*.074*LY_Q)+'px Consolas,monospace',lyM=document.createElement('canvas').getContext('2d');   // where typing happens (0 horizon, 1 bottom), ms a letter, sharpness of the drawn letters
 function lyAsk(){if(lyOn)fetch('http://127.0.0.1:8766/track',{method:'POST'}).catch(()=>{});}   // the song changed, stopped or went on: the companion looks at Spotify right away
-function lyRows(l){const out=[];for(const l0 of l){const s=l0[1];if(!s){const p=out[out.length-1];if(p&&!p.end)p.end=l0[0];continue;}   // an empty line = a pause: the last words go dim
-  const rows=[''];for(const w of s.split(' ')){const r=rows[rows.length-1];if(r&&(r+' '+w).length>52)rows.push(w);else rows[rows.length-1]=r?r+' '+w:w;}   // too long: more rows, never smaller letters
-  out.push({at:l0[0],rows,len:s.length});}
+function lyRows(l){const out=[],max=W*.8*LY_Q;lyM.font=lyFont();const wide=s=>lyM.measureText(s).width>max;
+ for(const [at,s] of l){if(!s){const p=out[out.length-1];if(p&&!p.end)p.end=at;continue;}   // an empty line = a pause: the last words go dim
+  const rows=[''];for(let w of s.split(' ')){let r=rows[rows.length-1];if(!r||!wide(r+' '+w))rows[rows.length-1]=r?r+' '+w:w;else rows.push(w);   // too long: more rows, never smaller letters
+   while(wide(rows[rows.length-1])){r=rows.pop();let n=r.length-1;while(n>1&&wide(r.slice(0,n)))n--;rows.push(r.slice(0,n),r.slice(n));}}
+  out.push({at,rows,k:[],len:rows.join('').length});}
+ // the slowest speed at which every line has room and none starts more than half a second late
+ for(lyV=.35;lyV<3;lyV+=.05){let late=0,p=-1e9;for(const o of out){o.t=Math.max(o.at,p+o.rows.length/lyV*1000);p=o.t;late=Math.max(late,o.t-o.at);}if(late<=500)break;}
  return out;}
 function lyMsg(d){lyOn=!!d.lyOn;if('lyrics'in d)ly=Array.isArray(d.lyrics)?lyRows(d.lyrics):null;
- if(d.ly==null){lySeen=-1e9;return;}const now=performance.now();lySeen=now;
- const off=d.ly-lyPos;lyPos+=Math.abs(off)>900?off:off*.25;}                // small errors are eased out, a seek jumps
-function drawLyrics(now,hz){const dt=Math.min(100,now-lyLast);lyLast=now;const on=lyOn&&mediaPlaying&&ly&&now-lySeen<4000;lyA=Math.max(0,Math.min(1,lyA+(on?.04:-.06)));if(on)lyPos+=dt;
- if(!ly||!lyA)return;let i=-1;while(i+1<ly.length&&ly[i+1].at<=lyPos)i++;if(i<0)return;
- const cur=ly[i],nx=ly[i+1],gap=nx?nx.at-cur.at:1e9,pre=nx?Math.max(1,Math.min(LY_ROW*nx.rows.length,gap*.5)):1,go=nx?Math.max(0,Math.min(1,(lyPos-nx.at+pre)/pre)):0;   // the scroll ends just as the next line starts typing
- const rh=H*.044,top=hz+H*.055,px=Math.round(H*.032),typed=Math.floor((lyPos-cur.at)/Math.min(LY_KEY,(gap-pre)*.85/cur.len))+1;
- x.save();x.font='700 '+px+'px Consolas,monospace';x.textBaseline='middle';x.textAlign='left';const cw=x.measureText('M').width;
- let y=top+go*(nx?nx.rows.length:0)*rh;
- for(let j=i;j>=0&&y<H;j--){const l=ly[j],lit=j===i?1-go:0,dim=j===i&&l.end&&lyPos>l.end?Math.max(0,1-(lyPos-l.end)/600):1;let left=j===i?typed:1e9;
-  for(const r of l.rows){const fade=Math.max(0,Math.min(1,(H-y)/(H*.13))),s=r.slice(0,Math.max(0,left)),rx=Math.round((W-r.length*cw)/2);   // starts where the whole row will sit, so nothing shifts while it types
-   x.globalAlpha=lyA*fade*(.36+.6*lit*dim);x.fillStyle='#C9FAFF';if(lit){x.shadowColor=CYAN;x.shadowBlur=10*lit*dim;}else x.shadowBlur=0;
-   if(s)x.fillText(s,rx,y);if(left>=0&&left<r.length)x.fillRect(rx+s.length*cw+2,y-px*.42,cw*.8,px*.84);   // the cursor
-   left-=r.length;y+=rh;}
-  }
+ if(d.ly==null){lySeen=-1e9;return;}lySeen=performance.now();lyOff=d.ly-lyPos;if(Math.abs(lyOff)>900){lyPos=d.ly;lyOff=0;}}   // a seek jumps, a small error is made up bit by bit
+function lyTex(l,r){const k=l.k[r]=document.createElement('canvas'),q=k.getContext('2d');q.font=lyFont();k.w=q.measureText(l.rows[r]).width;k.width=Math.ceil(k.w)+24;k.height=Math.round(H*.1*LY_Q);
+ q.font=lyFont();q.textBaseline='middle';q.fillStyle='#C9FAFF';q.shadowColor=CYAN;q.shadowBlur=8;q.fillText(l.rows[r],12,k.height/2);return k;}
+function drawLyrics(now,hz){const dt=Math.min(100,now-lyLast);lyLast=now;const on=lyOn&&mediaPlaying&&ly&&now-lySeen<4000;lyA=Math.max(0,Math.min(1,lyA+(on?.04:-.06)));
+ if(on){const fix=Math.max(-.15*dt,Math.min(.15*dt,lyOff));lyOff-=fix;lyPos+=dt+fix;}
+ if(!ly||!lyA)return;const e=18/(W*.09),fh=H-hz,sc=y=>e+(1-e)*(y-hz)/fh,s0=e+(1-e)*LY_TOP,g=(1-e)/fh*H*.1;   // sc = the grid's width at height y; g = how much a row grows on its way to the next
+ const Y=w=>hz+(s0*Math.exp(g*w)-e)/(1-e)*fh,W0=y=>Math.log(sc(y)/s0)/g;       // rows travelled <-> height on screen
+ x.save();lyM.font=lyFont();
+ for(let i=ly.length-1;i>=0;i--){const l=ly[i],age=lyPos-l.t;if(age<0)continue;const w=age/1000*lyV;if(Y(w)>H){for(let j=i;j>=0&&ly[j].k.length;j--)ly[j].k=[];break;}   // off the bottom: its picture can go
+  const nx=ly[i+1],off=Math.min(nx?nx.t:1e12,l.end||1e12),lit=Math.max(0,Math.min(1,1-(lyPos-off)/350)),key=Math.min(LY_KEY,nx?(nx.t-l.t)*.85/l.len:LY_KEY);let left=Math.floor(age/key)+1;
+  for(let r=0;r<l.rows.length;r++){const n=Math.max(0,Math.min(left,l.rows[r].length)),typing=left>=0&&left<l.rows[r].length;left-=l.rows[r].length;if(!n&&!typing)continue;
+   const k=l.k[r]||lyTex(l,r),done=n===l.rows[r].length,tw=done?k.w+12:lyM.measureText(l.rows[r].slice(0,n)).width,y0=Y(w+r),y1=Math.min(H,Y(w+r+1));
+   for(let y=Math.ceil(y0);y<y1;y++){const v=W0(y)-w-r,v2=Math.min(1,W0(y+1)-w-r),z=sc(y)/LY_Q,x0=W/2-k.width/2*z,sw=Math.min(k.width,12+tw);if(v<0||v2<=v)continue;
+    x.globalAlpha=lyA*(.36+.6*lit)*Math.max(0,Math.min(1,(H-y)/(fh*.22)));x.drawImage(k,0,v*k.height,sw,(v2-v)*k.height,x0,y,sw*z,1);
+    if(typing&&v>.18&&v<.8){x.fillStyle='#C9FAFF';x.fillRect(x0+(14+tw)*z,y,H*.034*LY_Q*z,1);}}}}                             // the cursor
  x.restore();}
 let t=0,glitchUntil=0,nextGlitch=performance.now()+4000;
 function frame(now){

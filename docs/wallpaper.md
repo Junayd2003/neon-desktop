@@ -183,4 +183,4 @@ A 16-bit chibi version of the channel host who shows up while music plays.
 
 **Album cover**: the companion's menu has a "Cover on wallpaper" switch (off by default). It shows the playing album's cover, see-through behind the EQ. The picture comes from Wallpaper Engine's media info, so videos without an album show nothing.
 
-**Lyrics**: the companion's menu has a "Lyrics on wallpaper" switch (off by default). Each line is typed in under the EQ as it's sung, in time with Spotify, then scrolls down for the next. They come from [LRCLIB](https://lrclib.net), which is sent the song's title, artist, album and length. Songs without timed lyrics there show nothing.
+**Lyrics**: the companion's menu has a "Lyrics on wallpaper" switch (off by default). Each line is typed in under the EQ as it's sung, in time with Spotify, and moves toward you along the grid at a steady speed. They come from [LRCLIB](https://lrclib.net), which is sent the song's title, artist, album and length. Songs without timed lyrics there show nothing.
