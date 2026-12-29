@@ -761,6 +761,7 @@ app.whenReady().then(() => {
     update: () => updateAll(), bigwin: () => setBigWin(a.v === 'web'), cover: () => { st.cover = !st.cover; save(); push(); send('settings', st); },   // album cover on the wallpaper
     lyrics: () => { st.lyrics = !st.lyrics; ly.uri = ly.lines = null; save(); push({ lyrics: null }); lyTick(); send('settings', st); },
     alert: () => {                                         // the '!' pop-up: Esc dismisses it, so hold Esc globally for its 5 s only
+      if (artWin) return;                                  // Esc belongs to the artwork while that's open; the pop-up goes by itself
       clearTimeout(alertEscT); globalShortcut.unregister('Escape');
       if (a.v > 0 && globalShortcut.register('Escape', () => { globalShortcut.unregister('Escape'); send('alert-off'); })) alertEscT = setTimeout(() => globalShortcut.unregister('Escape'), a.v + 200);
     },
@@ -934,7 +935,10 @@ async function viewArt(url) {
   const spare = artWarm(), w = artWin = spare.w, chat = !st.app; clearTimeout(spare.t); artSpare = null;
   win.webContents.setBackgroundThrottling(false);           // covered by the viewer, Chromium would pause the interface half-way through an animation
   let away = false, back = false; const mine = artBack = () => { if (back || win.isDestroyed()) return; back = true; if (away) send('show-fx'); };
-  w.on('closed', () => { artWin = null; mine(); if (!win.isDestroyed()) setTimeout(() => artWin || win.isDestroyed() || win.webContents.setBackgroundThrottling(true), 600); });
+  // Esc closes it from anywhere: Windows often keeps the keyboard on what was in use before, so the viewer itself may never hear the key
+  clearTimeout(alertEscT); quickEsc = false; globalShortcut.unregister('Escape');
+  globalShortcut.register('Escape', () => { if (w.isDestroyed()) return; w.webContents.send('art-esc'); setTimeout(() => w.isDestroyed() || w.destroy(), 1500); });   // stuck page: gone anyway
+  w.on('closed', () => { artWin = null; globalShortcut.unregister('Escape'); mine(); if (!win.isDestroyed()) setTimeout(() => artWin || win.isDestroyed() || win.webContents.setBackgroundThrottling(true), 600); });
   if (!await spare.ready || w.isDestroyed()) { if (!w.isDestroyed()) w.destroy(); return false; }
   w.setBounds(b); if (chat) { away = true; send('hide-fx'); } w.show(); w.focus(); w.webContents.send('art', { urls: [...new Set([full, url])], wait: chat ? 360 : 0 }); return true;
 }

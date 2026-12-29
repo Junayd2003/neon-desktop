@@ -17,6 +17,7 @@ function fit() { const D = devicePixelRatio || 1, W = Math.round(innerWidth * D)
 cc.on('art', async ({ urls, wait }) => { document.body.classList.add('on'); const out = new Promise(r => setTimeout(r, wait));   // over the chat, the cover waits until it has powered off behind it
   for (const u of urls) { img.src = u; const ok = await Promise.race([img.decode().then(() => true, () => false), new Promise(r => setTimeout(r, 6000, false))]); if (done) return; if (ok) { await out; if (done) return; fit(); hint.textContent = 'Esc to close'; hint.className = 'up'; return img.classList.add('on'); } }
   close(); });                                     // no cover came: don't leave a dark screen
+cc.on('art-esc', close);
 addEventListener('resize', () => img.naturalWidth && fit());
 addEventListener('keydown', e => { if (e.key === 'Escape') close(); }); addEventListener('mousedown', close); addEventListener('blur', close);   // blur: alt-tab must never leave the screen dark
 </script></body></html>
