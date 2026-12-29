@@ -58,13 +58,16 @@ if(window.wallpaperRegisterAudioListener)wallpaperRegisterAudioListener(a=>{
 // Windows' own media info brings the picture, so nothing is fetched; a new cover fades in once the old one has faded out
 let art=null,artNew=null,artA=0,artSrc='';
 if(window.wallpaperRegisterMediaThumbnailListener)wallpaperRegisterMediaThumbnailListener(e=>{const u=e&&e.thumbnail||'';if(u===artSrc)return;artSrc=u;if(!u){artNew=null;return;}
- const im=new Image();im.onload=()=>{if(u!==artSrc)return;const s=Math.min(im.width,im.height),k=document.createElement('canvas');k.width=k.height=Math.round(H*.42);   // square, scaled once
-  const q=k.getContext('2d');q.imageSmoothingQuality='high';q.drawImage(im,(im.width-s)/2,(im.height-s)/2,s,s,0,0,k.width,k.width);artNew=k;};im.src=u;});
+ const im=new Image();im.onload=()=>{if(u!==artSrc)return;const s=Math.min(im.width,im.height),k=document.createElement('canvas');k.width=k.height=Math.round(H*.38);   // square, scaled once
+  const q=k.getContext('2d');q.imageSmoothingQuality='high';q.drawImage(im,(im.width-s)/2,(im.height-s)/2,s,s,0,0,k.width,k.width);
+  const m=k.ref=document.createElement('canvas'),n=m.width=k.width,h=m.height=Math.round(n*.6),c=m.getContext('2d'),f=c.createLinearGradient(0,0,0,h);   // its reflection: upside down, fading to nothing
+  c.scale(1,-1);c.drawImage(k,0,-n);c.setTransform(1,0,0,1,0,0);f.addColorStop(0,'#000');f.addColorStop(.5,'rgba(0,0,0,.3)');f.addColorStop(1,'rgba(0,0,0,0)');
+  c.globalCompositeOperation='destination-in';c.fillStyle=f;c.fillRect(0,0,n,h);artNew=k;};im.src=u;});
 function drawArt(hz){const on=window.coverOn&&mediaPlaying&&window.songAlbum&&artNew;
  if(on&&art===artNew)artA=Math.min(1,artA+.04);else{artA=Math.max(0,artA-.06);if(!artA)art=on?artNew:null;}
  if(!art||!artA)return;const s=art.width,ax=Math.round((W-s)/2),ay=Math.round(hz)-s;
  x.save();x.globalAlpha=.3*artA;x.drawImage(art,ax,ay);
- x.globalAlpha=.07*artA;x.translate(0,2*Math.round(hz));x.scale(1,-1);x.drawImage(art,0,s*.6,s,s*.4,ax,ay+s*.6,s,s*.4);x.restore();}   // and its faint reflection in the grid
+ x.globalAlpha=.11*artA;x.drawImage(art.ref,ax,ay+s);x.restore();}   // and its faint reflection in the grid
 let t=0,glitchUntil=0,nextGlitch=performance.now()+4000;
 function frame(now){
  t=now/1000;
