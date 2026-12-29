@@ -40,7 +40,7 @@
         <div class="spstick"><a class="spfab" data-act="play" title="Play">${I.play}</a><b></b></div><a class="spme" title="Your profile, account and Spotify updates"><img alt=""><u></u></a></div>
       <div class="spview"></div><div class="spmsg" role="status"></div>
     </section><div class="sprz" data-rz="q" title="drag to resize · double-click to reset"></div>
-    <aside class="spqueue"><div class="spqh">Queue</div><div class="spqscroll"><div class="spbignow"><img alt=""><b></b><span></span></div><div class="spqlist"></div></div></aside>
+    <aside class="spqueue"><div class="spqh">Queue</div><div class="spqscroll"><div class="spbignow"><img alt="Artwork of the song playing now" title="See the artwork" role="button" tabindex="0"><b></b><span></span></div><div class="spqlist"></div></div></aside>
     <footer class="spplayer">
       <div class="spnow"><img class="spart" alt=""><div><b data-to="album"></b><span data-to="artist"></span></div><a class="splove" title="Save to Liked Songs">${I.plus}</a><a class="npadd" title="Add to playlist">${I.lib}</a></div>
       <div class="spctr"><div class="spctl"><a data-c="shuffle" class="spsh" title="Shuffle">${I.shuf}</a><a data-c="prev" title="Previous">${I.prev}</a>
@@ -71,10 +71,10 @@
   const episode = (t, show) => ({ kind: 'track', ep: 1, name: t.name, sub: show || t.show?.name || 'Podcast', art: art(t.images), big: art(t.images, 1), uri: t.uri, dur: t.duration_ms, album: t.release_date || '', showId: t.show?.id });
   const track = (t, cover) => t?.uri?.startsWith('spotify:episode') ? episode(t) : t && t.uri?.startsWith('spotify:track') && { kind: 'track', name: t.name, sub: who(t), art: cover || art(t.album?.images), big: art(t.album?.images, 1) || cover, uri: t.uri, dur: t.duration_ms, album: t.album?.name || '', albumId: t.album?.id, arts: artsOf(t), artistId: t.artists?.[0]?.id, artistName: t.artists?.[0]?.name, isrc: t.external_ids?.isrc };
   const artistIt = a => a && { kind: 'artist', name: a.name, sub: 'Artist', art: art(a.images, 1), uri: a.uri, id: a.id };
-  const albumIt = a => a && { kind: 'album', name: a.name, sub: [(a.release_date || '').slice(0, 4), typeOf(a)].filter(Boolean).join(' • '), art: art(a.images, 1), uri: a.uri, id: a.id, by: who(a), arts: artsOf(a), type: typeOf(a) };
+  const albumIt = a => a && { kind: 'album', name: a.name, sub: [(a.release_date || '').slice(0, 4), typeOf(a)].filter(Boolean).join(' • '), art: art(a.images, 1), full: a.images?.[0]?.url, uri: a.uri, id: a.id, by: who(a), arts: artsOf(a), type: typeOf(a) };
   const byLine = a => a && { ...a, sub: a.type + ' • ' + a.by };                                       // in the library and home: who it's by, not the year
-  const plIt = p => p && { kind: 'playlist', name: p.name, sub: 'Playlist • ' + (p.owner?.display_name || ''), art: art(p.images, 1), uri: p.uri, id: p.id, by: p.owner?.display_name, own: p.owner?.id, collab: p.collaborative };
-  const showIt = s => s && { kind: 'show', name: s.name, sub: 'Podcast' + (s.publisher ? ' • ' + s.publisher : ''), art: art(s.images, 1), uri: s.uri, id: s.id, by: s.publisher };
+  const plIt = p => p && { kind: 'playlist', name: p.name, sub: 'Playlist • ' + (p.owner?.display_name || ''), art: art(p.images, 1), full: p.images?.[0]?.url, uri: p.uri, id: p.id, by: p.owner?.display_name, own: p.owner?.id, collab: p.collaborative };
+  const showIt = s => s && { kind: 'show', name: s.name, sub: 'Podcast' + (s.publisher ? ' • ' + s.publisher : ''), art: art(s.images, 1), full: s.images?.[0]?.url, uri: s.uri, id: s.id, by: s.publisher };
   const LIKED = { kind: 'liked', name: 'Liked Songs', sub: 'Playlist', uri: '' };
   const keyOf = it => it.kind === 'liked' ? 'liked' : it.uri;
 
@@ -94,7 +94,8 @@
   const section = (title, body) => body ? `<div class="spsec"><h2>${esc(title)}</h2>${body}</div>` : '';
   const grid = (items, sec) => items.length ? `<div class="spgrid">${items.map(it => card(it, sec)).join('')}</div>` : '';
   const shelf = (title, items, sec) => items.length ? `<div class="spsec spshelf"><h2>${esc(title)}</h2><span class="sparr"><a data-arr="-1" title="Back">‹</a><a data-arr="1" title="More">›</a></span><div class="spcar">${items.map(it => card(it, sec)).join('')}</div></div>` : '';
-  const banner = (b, it) => `<div class="spbanner${b.round ? ' round' : ''}">${cover(b)}<div><span>${esc(b.label)}</span><h1>${esc(b.name)}</h1><i>${names({ ...b, sub: b.info || '' })}</i></div></div>
+  const zoom = (b, it) => { const u = !b.round && it.kind !== 'liked' && (b.full || it.full || b.art); return u ? `<a class="spzoom" data-zoom="${esc(u)}" title="See the artwork">${cover(b)}</a>` : cover(b); };   // an album's or playlist's own cover, on its page
+  const banner = (b, it) => `<div class="spbanner${b.round ? ' round' : ''}">${zoom(b, it)}<div><span>${esc(b.label)}</span><h1>${esc(b.name)}</h1><i>${names({ ...b, sub: b.info || '' })}</i></div></div>
     <div class="spacts"><a class="spbig" data-act="play" title="Play">${I.play}</a><a class="spsh" data-act="shuffle" title="Shuffle">${I.shuf}</a>${['playlist', 'liked'].includes(it.kind) ? `<a class="spmixb${mixes[keyOf(it)]?.on || inMix[keyOf(it)] ? ' on' : ''}" data-act="mix" title="${mine(it) ? (inMix[keyOf(it)] ? 'Turn off mixing' : 'Turn on mixing: Spotify blends the songs together') : 'Mix'}">${I.mix}Mix</a>${mine(it) ? '<a class="spmixm" data-act="mixmenu" title="Mix options">▾</a>' : ''}` : ''}${it.uri && !(it.own && it.own === meId) ? `<a class="spsave" data-act="save">${I.plus}</a>` : ''}${mine(it) ? `<a data-act="more" title="More options for ${esc(it.name)}">${I.more}</a>` : ''}${it.uri ? `<a data-act="app" title="Open in the Spotify app">${I.out}</a>` : ''}${['playlist', 'liked'].includes(it.kind) && !mixes[keyOf(it)]?.on ? `<a class="spord" data-act="sort" title="Sort by">${orderName(orders[keyOf(it)], it)}${I.sort}</a>${orders[keyOf(it)] === 'dupes' ? '' : `<a class="spord" data-act="flip" title="${orders[keyOf(it)]?.endsWith('-') ? 'Bottom to top. Click for top to bottom' : 'Top to bottom. Click for bottom to top'}">${orders[keyOf(it)]?.endsWith('-') ? '↑' : '↓'}</a>`}` : ''}<label class="spfind" title="Search in here">${I.find}<input placeholder="Search in ${esc((b.label || '').toLowerCase())}" spellcheck="false"></label></div>`;
   // a new page rises in; redrawing the page you're on (keepPos) doesn't move or blink
   function paint(html, tint, keepPos) {
@@ -212,7 +213,7 @@
     async album(a) {
       const r = await api('GET', '/albums/' + a.id); if (r.status !== 200) return { fail: why(r) };
       const j = r.json, c = art(j.images), items = (j.tracks?.items || []).map(t => track(t, c)).filter(Boolean).map(x => ({ ...x, big: art(j.images, 1), albumId: a.id, album: j.name }));   // shortcut: first 50 songs; longer albums need /albums/{id}/tracks paging
-      return { items, done: true, opt: { art: false, head: 1 }, b: { kind: 'album', by: who(j), arts: artsOf(j), name: j.name, art: art(j.images, 1), label: typeOf(j), info: [who(j), (j.release_date || '').slice(0, 4), j.total_tracks + (j.total_tracks === 1 ? ' song' : ' songs'), mins(items)].join(' • ') } };
+      return { items, done: true, opt: { art: false, head: 1 }, b: { kind: 'album', by: who(j), arts: artsOf(j), name: j.name, art: art(j.images, 1), full: j.images?.[0]?.url, label: typeOf(j), info: [who(j), (j.release_date || '').slice(0, 4), j.total_tracks + (j.total_tracks === 1 ? ' song' : ' songs'), mins(items)].join(' • ') } };
     },
     async show(a, part) {
       const [i, x] = await Promise.all([api('GET', '/shows/' + a.id), longList(`/shows/${a.id}/episodes`, 50, 200, e => e && episode(e, a.name), (items, total, done) => ({ items, done, opt: { album: 1, head: 1, col: 'Released' }, b: { ...a, label: 'Podcast', info: `${a.by || ''} • ${total} episodes` } }), () => {})]);
@@ -367,7 +368,9 @@
   const playPage = () => cur?.type === 'page' && playItem(cur.item);
 
   // ---- clicks in the main view
+  artClick($('.spbignow img'));
   view.addEventListener('click', async e => {
+    const big = e.target.closest('[data-zoom]'); if (big) return cc.call('art', big.dataset.zoom);
     const arr = e.target.closest('[data-arr]'); if (arr) { const c = arr.closest('.spshelf').querySelector('.spcar'); return c.scrollBy({ left: arr.dataset.arr * c.clientWidth * .85, behavior: still.matches ? 'auto' : 'smooth' }); }
     const ar = e.target.closest('[data-artist]'); if (ar) return cur?.item?.id === ar.dataset.artist || go({ type: 'page', item: { kind: 'artist', id: ar.dataset.artist, name: ar.textContent, uri: 'spotify:artist:' + ar.dataset.artist } });
     const chip = e.target.closest('[data-chips] [data-f]');

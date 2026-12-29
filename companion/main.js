@@ -926,16 +926,16 @@ ipcMain.on('quick-pick', async (_, id, t) => {
   send('quick-ask', { q, img, add: id === 'add' ? (c.kind === 'text' ? c.text : '') : null, paste: ['fix', 'rewrite', 'translate'].includes(id) ? c.hwnd : 0 });
 });
 // "Snip an area": the screen freezes in a full-screen window, you drag a box, the menu comes back with the area options
-// the playing song's cover, alone in the middle of a dark screen (art.html). His whole interface goes away meanwhile and comes back when it closes
-let artWin = null;
+// a cover (the playing song's, an album's, a playlist's), alone in the middle of a dark screen (art.html). His whole interface goes away meanwhile and comes back when it closes
+let artWin = null, artBack = () => {};
 async function viewArt(url) {
-  if (artWin || !/^https:\/\/i\.scdn\.co\/image\/\w+$/.test(url)) return false;
+  if (artWin || !/^https:\/\/([\w-]+\.)+(scdn\.co|spotifycdn\.com)\/[\w\/.?=&%~-]+$/.test(url)) return false;   // Spotify's image servers: covers, playlist pictures, four-cover mosaics
   const full = url.replace(/\/ab67616d0000(b273|1e02|4851)/, '/ab67616d000082c1'), b = screen.getDisplayMatching(win.getBounds()).bounds;   // 82c1 = the original upload (often 2000 px); not in Spotify's docs, so the 640 px one stays as the fallback
   const w = artWin = new BrowserWindow({ ...b, frame: false, transparent: true, resizable: false, movable: false, skipTaskbar: true, hasShadow: false, show: false, webPreferences: { preload: path.join(__dirname, 'preload.js') } });
-  const big = st.app;
-  w.on('closed', () => { artWin = null; if (win.isDestroyed()) return; win.setOpacity(1); if (!big) send('show-fx'); win.focus(); win.webContents.focus(); });
+  let away = false, back = false; artBack = () => { if (back || win.isDestroyed()) return; back = true; win.setOpacity(1); if (away) send('show-fx'); };
+  const mine = artBack; w.on('closed', () => { artWin = null; mine(); });
   w.setAlwaysOnTop(true, 'screen-saver');
-  try { await w.loadFile('art.html'); if (w.isDestroyed()) return false; w.setBounds(b); if (!big) send('hide-fx'); w.show(); w.focus(); w.webContents.send('art', [...new Set([full, url])]); setTimeout(() => artWin === w && win.setOpacity(0), big ? 200 : 340); return true; }   // the bubble glitches out first
+  try { await w.loadFile('art.html'); if (w.isDestroyed()) return false; w.setBounds(b); away = true; send('hide-fx'); w.show(); w.focus(); w.webContents.send('art', [...new Set([full, url])]); setTimeout(() => back || win.setOpacity(0), 420); return true; }   // it has powered off by then: nothing left to click behind the cover
   catch { if (!w.isDestroyed()) w.destroy(); return false; }
 }
 let snipWin = null, snipShot = null;
@@ -1626,7 +1626,8 @@ ipcMain.handle('call', async (e, name, a) => {
   if (name === 'sp-mix-real') return realMix(a);
   if (name === 'sp-queue') return spQueue(a).catch(() => false);
   if (name === 'art') return viewArt(String(a || ''));
-  if (name === 'art-close') { artWin?.close(); return true; }
+  if (name === 'art-back') { artBack(); return true; }
+  if (name === 'art-close') { const here = artWin?.isFocused(); artWin?.close(); if (here) { win.focus(); win.webContents.focus(); } return true; }   // closed by switching app: the keyboard stays there
   if (name === 'np-act') return spControl(a);
   if (name === 'sp-eq') return setEq(a);
   if (name === 'sp-eq-now') return eqNow();

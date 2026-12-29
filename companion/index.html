@@ -87,7 +87,7 @@
     background: rgba(6, 18, 46, .82); border-right: 1px solid rgba(0, 240, 255, .55);
     border-bottom: 1px solid rgba(0, 240, 255, .55); transform: rotate(45deg); }
   /* netrunner chip: dim when idle; spins + pulses while any model is working (survives closing/reopening the chat) */
-  body.shot #bubble, body.shot #him, body.shot #menu { visibility: hidden; }   /* screenshot in progress */
+  body.shot #bubble, body.shot #him, body.shot #cameo, body.shot #menu { visibility: hidden; }   /* screenshot in progress */
   #run { position: absolute; left: 9px; top: 7px; line-height: 0; cursor: pointer; z-index: 3; }   /* also the close button */
   #run:hover .ring, #run:hover .core { stroke: #FF2E4D; fill: #FF2E4D; opacity: 1; } #run:hover svg { filter: drop-shadow(0 0 3px #FF2E4D) drop-shadow(0 0 6px rgba(255, 46, 77, .6)); }
   #run:hover .ring { fill: none; }
@@ -452,6 +452,7 @@
   .sptr.now b { color: #00F0FF; }
   .spadd { opacity: 0; font-size: 16px; text-align: center; } .sptr:hover .spadd { opacity: .8; } .spadd:hover { opacity: 1 !important; color: #e8fbff !important; }
   .spbanner { display: flex; gap: 20px; align-items: flex-end; margin: 0 0 20px; } .spbanner img, .spbanner .splikedart { width: 168px; height: 168px; border-radius: 6px; box-shadow: 0 8px 40px rgba(0, 0, 0, .5); }
+  .spzoom { flex: none; line-height: 0; cursor: pointer; border-radius: 6px; } .spzoom img, .spbignow img { cursor: pointer; transition: filter .2s; } :is(.spzoom, .spbignow):hover img { filter: brightness(1.12); } .spbignow img:not([src]) { pointer-events: none; }
   .spbanner.round img { border-radius: 50%; } .spbanner > div { min-width: 0; } .spbanner span { font-size: 13px; color: #e8fbff; }
   .spbanner h1 { color: #e8fbff; font-size: clamp(28px, 4.2vw, 64px); font-weight: 800; letter-spacing: -.02em; line-height: 1.05; margin: 6px 0 10px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
   .spview [data-artist] { color: inherit !important; cursor: pointer; } .spview [data-artist]:hover { color: #00F0FF !important; text-decoration: underline; }
@@ -1292,8 +1293,9 @@ const MOOD_POSE = { listen: 'phone', think: 'lay', work: 'couch' };
 let copyOn = false, copyGlitch = 0, copyLeave = 0, shootT = 0;
 // screenshots: everything plays its out animation, stays hidden while the screen is captured, then comes back in
 let shotT = 0;
-cc.on('hide-fx', () => { const now = performance.now(); shootT = now + 300; if (bubble.classList.contains('show')) boxFx('out'); shotT = setTimeout(() => document.body.classList.add('shot'), 320); });
-cc.on('show-fx', () => { clearTimeout(shotT); document.body.classList.remove('shot'); shootT = 0; copyGlitch = performance.now() + 300; if (bubble.classList.contains('show')) boxFx('in'); });
+cc.on('hide-fx', () => { clearTimeout(shotT); shootT = performance.now() + 1000;   // he keeps glitching until he's hidden, never a normal frame in between
+  const gone = () => document.body.classList.add('shot'); if (bubble.classList.contains('show')) boxFx('out', gone); else shotT = setTimeout(gone, 340); });
+cc.on('show-fx', () => { clearTimeout(shotT); document.body.classList.remove('shot'); shootT = 0; copyGlitch = performance.now() + 300; if (copyOn) drawCopy(performance.now()); if (bubble.classList.contains('show')) boxFx('in'); });   // drawn now, so his first frame back is the glitch, not the old picture
 // dragged (chat open) or locked: he's drawn here at that spot, on top of every window; the wallpaper hides its own
 let pinned = false, locked = false;
 const lockEl = document.getElementById('lock');
@@ -1569,8 +1571,9 @@ const npShow = d => { const now = performance.now(); if (d && np && d.uri === np
 // Spotify logo (circle + three arcs), drawn in currentColor; filled into every .splogo
 const SP_SVG = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="currentColor"/><g fill="none" stroke="#061029" stroke-linecap="round"><path d="M6 9.2c4-1.2 8.6-.8 12 1.2" stroke-width="2"/><path d="M6.7 12.6c3.3-.9 6.9-.6 9.7 1" stroke-width="1.7"/><path d="M7.3 15.8c2.6-.7 5.3-.4 7.5.8" stroke-width="1.4"/></g></svg>';
 document.querySelectorAll('.splogo').forEach(el => el.innerHTML = SP_SVG);
-const artEl = document.getElementById('npart'), viewArt = () => { const u = np?.big || np?.art; if (u) cc.call('art', u); artEl.blur(); };
-artEl.addEventListener('click', viewArt); artEl.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); viewArt(); } });
+const artEl = document.getElementById('npart'), viewArt = e => { const u = np?.big || np?.art; if (u) cc.call('art', u); e.currentTarget.blur(); };
+function artClick(n) { n.addEventListener('click', viewArt); n.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); viewArt(e); } }); }
+artClick(artEl);   // and the queue's big cover (sp.js)
 const npFlash = b => { if (!b) return; b.classList.remove('flash'); void b.offsetWidth; b.classList.add('flash'); };   // same flash for a click and a . command
 npEl.addEventListener('click', e => { const b = e.target.closest('[data-a]'), a = b?.dataset.a; if (!a || (a === 'sp' && document.body.classList.contains('game'))) return; npFlash(b);   // game mode: the logo is greyed out
   if (a === 'sp') return npEl.classList.contains('mini') && !appMode ? npSend('play') : cc.app('spotify');   // folded logo = play in the bubble (boots the Spotify app if it's closed); the big window always opens the panel (no title-bar Spotify button now)
