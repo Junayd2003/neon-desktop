@@ -163,7 +163,7 @@
     if (v.type === 'search') { searchView(v); view.scrollTop = v.top || 0; return; }
     if (v.type === 'me') { meView(); view.scrollTop = v.top || 0; return; }
     if (v.type === 'user') { userView(v); view.scrollTop = v.top || 0; return; }
-    const it = v.item, k = keyOf(it), c = cache.get(k); v.page = null;
+    const it = v.item, k = keyOf(it), c = cache.get(k); v.page = null; if (k === DAY) dayNow(60e3);
     if (c) { draw(v, c); view.scrollTop = v.top || 0; if (Date.now() - c.t < 30e3) return; }
     else { rows = []; const wait = '<div class="sptr spsk"><span></span><span class="sptt"><u></u><span><s></s><s></s></span></span></div>'.repeat(9);
       paint(banner({ ...it, round: it.kind === 'artist', label: { album: it.type || 'Album', artist: 'Artist', show: 'Podcast' }[it.kind] || 'Playlist', info: '' }, it) + `<div class="sptracks">${wait}</div>`, null); tintOf(it.art).then(t => cur === v && setTint(t)); }
@@ -217,7 +217,7 @@
     async playlist(p, part) {
       const x = await longList(`/playlists/${p.id}/items`, 100, 1000, y => dated(track(y.item || y.track), y.added_at), (items, total, done) => ({ items, done, opt: { album: 1, head: 1 },   // every song, liked or not
         b: { ...p, label: 'Playlist', info: `${(p.sub || '').replace('Playlist • ', '')} • ${total} songs, ${done ? mins(items) : '…'}` } }), part);
-      if (x.fail && [403, 404].includes(x.fail.status)) { const items = await byUri(await cc.call('sp-list', p.uri)); if (items.length) return { items, done: true, opt: { album: 1, head: 1 }, b: { ...p, label: 'Playlist', info: `${p.by || 'Spotify'} • ${items.length} songs, ${mins(items)}` } }; }   // the daylist and mixes
+      if (x.fail && [403, 404].includes(x.fail.status)) { const uris = await cc.call('sp-list', p.uri) || []; let items = await byUri(uris); if (items.length < uris.length) { const by = new Map([...(await cc.call('sp-tracks', uris) || []).map(t => track(t)), ...items].map(t => [t.uri, t])); items = uris.map(u => by.get(u)).filter(Boolean); } if (items.length) return { items, done: true, opt: { album: 1, head: 1 }, b: { ...p, label: 'Playlist', info: `${p.by || 'Spotify'} • ${items.length} songs, ${mins(items)}` } }; }   // the daylist and mixes
       return x.fail ? { fail: x.fail.status === 403 || x.fail.status === 404 ? L('Spotify keeps this tracklist locked. Hit play: the songs show in the queue.', 'Spotify doesn\'t show this playlist\'s songs to other apps. Press play and they appear in the queue.') : why(x.fail) } : x;
     },
     async liked(_, part) {
@@ -254,17 +254,24 @@
       extras.set(id, r && !r.error ? r : { err: socWhy(r?.error) }); if (cur?.item?.id === id && cur.page) draw(cur, cur.page); }, now ? 0 : 1200); }
   const SEC = { user: 'Profile', artist: 'Artist', playlist: 'Playlist', album: 'Album', track: 'Song' }, subbed = l => l.map(x => ({ ...x, sub: SEC[x.kind] }));
   const about = f => f && (f.bio || f.genres) ? section('About', (f.genres ? `<p class="spsmall">${esc(f.genres)}</p>` : '') + (f.bio ? `<p class="spbio" data-act="bio" title="Show more or less">${esc(noTags(f.bio))}</p>` : '')) : '';
-  const extraHtml = x => !x || x.busy ? `<p class="spsmall">${L('Pulling the rest off the wire…', 'Reading the rest from the Spotify app…')}</p>` : x.err ? `<p class="spsmall">${esc(x.err)} <a data-act="extras">Try again</a></p>` : x.secs.map((s, i) => shelf(s.title, subbed(s.items), 60 + i)).join('');
-  const artistBody = (p, x = extras.get(cur.item.id)) => section('Popular', p.items.length ? tracks(p.items, 0, { album: 1, plays: 1 }) : '') + (x?.pick ? section('Artist pick', grid(subbed([x.pick]), 59)) : '')
+  const extraHtml = x => !x || x.busy ? `<p class="spsmall">${L('Pulling the rest off the wire…', 'Reading the rest from the Spotify app…')}</p>` : x.err ? `<p class="spsmall">${esc(x.err)} <a data-act="extras">Try again</a></p>` : x.secs.map((s, i) => shelf(s.title, subbed(s.items), 60 + i)).join('') + (x.part ? extraHtml() : '');
+  // every song, on request: it takes a search per release, a few seconds
+  const songsOf = new Map();
+  async function allSongs(v) { const id = v.item.id, s = songsOf.get(id); if (s?.busy) return; if (s) { s.shown = !s.shown; return draw(v, v.page); } songsOf.set(id, { busy: true }); draw(v, v.page);
+    const r = await cc.call('sp-songs', { id, name: v.page.b.name, names: v.page.albums.map(x => x.name) }).catch(() => null);
+    if (r?.tracks.length) songsOf.set(id, { shown: true, items: r.tracks.map(t => ({ ...track(t), plays: t.plays })), albums: r.albums.map(albumIt) }); else { songsOf.delete(id); say(socWhy()); }
+    if (cur?.item?.id === id && cur.page) draw(cur, cur.page); }
+  const artistBody = (p, x = extras.get(cur.item.id), s = songsOf.get(cur.item.id)) => { if (s?.items) { const has = new Set(p.albums.map(y => y.uri)); p = { ...p, items: s.shown ? s.items : p.items, albums: newest([...p.albums, ...s.albums.filter(y => !has.has(y.uri))]) }; }
+    return section(s?.shown ? `Songs (${s.items.length})` : 'Popular', p.items.length ? tracks(p.items, 0, { album: 1, plays: 1 }) + `<p class="spsmall">${s?.busy ? L('Pulling every track off the wire…', 'Finding every song…') : `<a data-act="songs">${s?.shown ? 'Show fewer' : 'Show all songs'}</a>`}</p>` : '') + (x?.pick ? section('Artist pick', grid(subbed([x.pick]), 59)) : '')
     + `<div class="spsec"><h2>Discography</h2><div class="spchips" data-chips="disc"><a data-f="album" class="${disc === 'album' ? 'on' : ''}">Albums</a><a data-f="single" class="${disc === 'single' ? 'on' : ''}">Singles and EPs</a><a data-f="compilation" class="${disc === 'compilation' ? 'on' : ''}">Compilations</a></div>`
-    + (grid(p.albums.filter(x => (['Single', 'EP'].includes(x.type) ? 'single' : x.type === 'Compilation' ? 'compilation' : 'album') === disc), 1) || `<p class="spsmall">${esc(p.shut || 'None.')}</p>`) + '</div>' + about(p.facts) + (x?.secs?.some(s => s.title === 'Fans also like') ? '' : shelf('Fans also like', p.fans || [], 2)) + extraHtml(x);
+    + (grid(p.albums.filter(x => (['Single', 'EP'].includes(x.type) ? 'single' : x.type === 'Compilation' ? 'compilation' : 'album') === disc), 1) || `<p class="spsmall">${esc(p.shut || 'None.')}</p>`) + '</div>' + about(p.facts) + (x?.secs?.some(s => s.title === 'Fans also like') ? '' : shelf('Fans also like', p.fans || [], 2)) + extraHtml(x); };
 
   // ---- Home: the last things you played as tiles, then as shelves
   let homeKey = '';
   function homeView(keepPos) {
     const h = new Date().getHours(), hi = h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
     const last = played(28), tiles = [...last, ...[LIKED, ...lib].filter(x => !last.some(y => keyOf(y) === keyOf(x)))].slice(0, 8), more = last.slice(8);
-    const F = forView(), key = [hi, linked, fy.t, fy.mt, hide.length, ...tiles.map(keyOf), '|', ...more.map(keyOf), '|', ...lib.map(x => x.uri + x.name)].join(); if (keepPos && key === homeKey) return; homeKey = key;
+    const F = forView(), key = [hi, linked, fy.t, fy.mt, F.day?.name, F.day?.about, F.day?.art, hide.length, ...tiles.map(keyOf), '|', ...more.map(keyOf), '|', ...lib.map(x => x.uri + x.name)].join(); if (keepPos && key === homeKey) return; homeKey = key;
     rows = []; const saved = lib.filter(x => x.kind === 'album').sort((a, b) => b.added - a.added).slice(0, 20).map(x => ({ ...x }));
     paint(`<h1 class="sphi">${hi}</h1><div class="sptiles">${tiles.map(it => { it = { ...it }; return `<div class="sptile" data-i="${reg(it, 0)}" data-k="${esc(keyOf(it))}">${cover(it)}<b>${esc(it.name)}</b><a class="spfab" data-play="1" title="Play">${I.play}</a></div>`; }).join('')}</div>
       ${linked ? '' : `<div class="splinkit"><span><b>Show everything you've played, on every device</b><i>One click on Spotify's own page. It also lets you save songs and see the artists you follow.</i></span><a data-act="link">Link play history</a></div>`}
@@ -281,13 +288,29 @@
   const dayCard = d => d ? `<div class="spday" data-i="${reg(d, 9)}" data-k="${esc(d.uri)}">${cover(d)}<div><span>Your daylist</span><h2>${esc(d.name)}</h2><i>${esc(d.about)}</i></div><a class="spfab" data-play="1" title="Play">${I.play}</a></div>` : '';
   const each = async (list, n, f) => { const out = []; let i = 0; await Promise.all([...Array(n)].map(async () => { while (i < list.length) { const k = i++; out[k] = await f(list[k]); } })); return out.filter(Boolean); };
   const noTags = h => { const d = new DOMParser().parseFromString(h || '', 'text/html'); return d.body.textContent; };
-  const mixInfo = async id => { const r = await api('GET', `/playlists/${id}?fields=name,description,uri,id,images,owner(id,display_name)`); return r.status === 200 && r.json?.name ? { ...plIt(r.json), sub: noTags(r.json.description) || 'Made for you', about: noTags(r.json.description), raw: r.json.description || '' } : null; };
+  const mixInfo = async id => { const r = await api('GET', `/playlists/${id}?fields=name,description,uri,id,images,owner(id,display_name)`); return r.status === 200 && r.json?.name ? { ...plIt(r.json), line: plIt(r.json).sub, sub: noTags(r.json.description) || 'Made for you', about: noTags(r.json.description), raw: r.json.description || '' } : null; };
+  // Spotify swaps the daylist several times a day and gives it a new name and cover at the same address. Whatever learns the new ones tells every place that shows it
+  const DAY = 'spotify:playlist:37i9dQZF1EP6YuccBxUcC1'; let dayT = 0, dayP = null;
+  function renew({ raw, line, ...x }) {
+    const now = { name: x.name, art: x.art, full: x.full }, k = x.uri, old = meta[k] || fy.mixes.find(y => y.uri === k), moved = !!old && old.name !== x.name;
+    meta[k] = { ...x, sub: line }; delete meta[k].day; keep('spMeta', meta);
+    for (const y of lib) if (y.uri === k) Object.assign(y, now);
+    if (moved) cache.delete(k);                 // another name = other songs
+    for (const v of [cur, ...hist, ...fwd]) { if (v?.item?.uri === k) Object.assign(v.item, now); if (v?.type === 'search') for (const y of [...v.playlists, v.best]) if (y?.uri === k) Object.assign(y, now); }
+    if (moved && cur?.type === 'page' && cur.item.uri === k) { cur.top = view.scrollTop; show(cur); }
+  }
+  const dayNow = (age = 5 * 60e3) => dayP ||= Date.now() - dayT < age ? null : (async () => {
+    const d = await mixInfo(DAY.split(':')[2]); if (!d) return; dayT = Date.now(); renew(d); const { raw, line, ...x } = d; fy.mixes = [{ ...x, day: 1 }, ...fy.mixes.filter(y => !y.day)];
+    const m = [...raw.matchAll(/spotify:playlist:(\w{22})/g)].map(y => y[1]); if (m.join() !== fy.dayIds) { const l = await each(m, 3, mixInfo); if (l.length || !m.length) { fy.moods = l.map(({ raw, line, ...y }) => y); fy.dayIds = m.join(); } }
+    keep('spFy', fy); refresh();
+  })().catch(() => {}).finally(() => { dayP = null; });
+  setInterval(() => { if (open()) dayNow(); }, 60e3);   // so it also changes while the panel just stays open
   function forYou(force) { return fyP ||= forWork(force).catch(() => {}).finally(() => { fyP = null; keep('spFy', fy); refresh(); }); }
   async function forWork(force) {
-    if (force || Date.now() - fy.mt > 15 * 60e3) {   // the daylist changes through the day
-      const ids = await cc.call('sp-mixes') || [], got = await each(ids, 3, mixInfo), day = got.find(x => x.id === ids[0]);
-      if (day) { day.day = 1; const m = [...day.raw.matchAll(/spotify:playlist:(\w{22})/g)].map(x => x[1]), same = fy.moods.length && m.join() === fy.moods.map(x => x.id).join(); if (!same) fy.moods = await each(m, 3, mixInfo); }
-      if (got.length) { fy.mixes = got.map(({ raw, ...x }) => x); fy.moods = fy.moods.map(({ raw, ...x }) => x); fy.mt = Date.now(); refresh(); } }
+    await dayNow(force ? 0 : 60e3);
+    if (force || Date.now() - fy.mt > 15 * 60e3) {
+      const got = await each((await cc.call('sp-mixes') || []).filter(id => !DAY.endsWith(id)), 3, mixInfo);
+      if (got.length) { got.forEach(renew); fy.mixes = [...fy.mixes.filter(x => x.day), ...got.map(({ raw, line, ...x }) => x)]; fy.mt = Date.now(); refresh(); } }
     if (!force && Date.now() - fy.t < 24 * 36e5) return;   // once a day: this alone asks for 30 of the rationed album lists
     const [r, top] = await Promise.all([api('GET', '/me/player/recently-played?limit=50'), topOk ? api('GET', '/me/top/artists?time_range=short_term&limit=10') : {}]), n = new Map(), VA = '0LyfQWJT6nXafLPZqxe9Of';   // Various Artists
     const add = (a, w) => { if (!a?.id || a.id === VA) return; const x = n.get(a.id) || { a, w: 0 }; x.w += w; n.set(a.id, x); };
@@ -334,11 +357,12 @@
   function userView(v, keepPos) {
     rows = []; const u = v.item, p = users.get(u.id), a = soc.activity.find(x => x.id === u.id);
     paint(`<div class="spbanner round">${cover(u)}<div><span>${p?.follows ? 'Profile • Follows you' : 'Profile'}</span><h1>${esc(u.name)}</h1><i>${esc((p?.stats || []).join(' • '))}</i></div></div><p class="spsmall">${v.busy ? L('Reading the wire…', 'Reading from the Spotify app…') : esc(v.err || '')}${v.busy ? '' : ' <a data-act="social">Refresh</a>'} <a data-act="app">Open in Spotify</a></p>
-      ${a ? section('Listening activity', `<div class="spfrs">${actRow(a)}</div>`) : ''}${(p?.secs || []).map((s, i) => s.songs ? section(s.title, tracks(s.items.map(t => track(t)).filter(Boolean), 40 + i, { album: 1 })) : shelf(s.title, subbed(s.items), 40 + i)).join('')}`, null, keepPos);
+      ${a ? section('Listening activity', `<div class="spfrs">${actRow(a)}</div>`) : ''}${(p?.secs || []).map((s, i) => s.songs ? section(s.title, tracks(s.items.map(t => track(t)).filter(Boolean), 40 + i, { album: 1 })) : s.title.startsWith('Public Playlist') ? section(`${s.title} (${s.items.length})`, grid(subbed(s.items), 40 + i)) : shelf(s.title, subbed(s.items), 40 + i)).join('')}`, null, keepPos);
     tintOf(u.art).then(t => cur === v && setTint(t)); if (!p && !v.busy && !v.err) getUser(v);
   }
   async function getUser(v, force) { if (v.busy || (!force && users.has(v.item.id))) return; v.busy = true; v.err = ''; userView(v, true);
     const r = await cc.call('sp-social', { id: v.item.id, one: true }).catch(() => null); v.busy = false; if (!r || r.error) v.err = socWhy(r?.error); else users.set(v.item.id, r); if (cur === v) userView(v, true); }
+  cc.on('sp-part', ({ id, p }) => { if (extras.get(id)?.busy) { extras.set(id, { ...p, part: true }); if (cur?.item?.id === id && cur.page) draw(cur, cur.page); } else if (cur?.type === 'user' && cur.item.id === id && cur.busy) { users.set(id, p); userView(cur, true); } });   // the page as it stands, its full lists on the way
   function meView(keepPos) {
     rows = []; const n = k => lib.filter(x => x.kind === k).length, T = tops[topR], w = watch, was = w?.was ?? w?.seenAt, mine = Object.keys(WAITS).filter(k => w?.caps[k] === 'no').map(k => WAITS[k]);
     paint(`<div class="spbanner round">${pic(me?.art)}<div><span>Profile</span><h1>${esc(me?.name || 'You')}</h1><i>${n('playlist')} playlists • ${n('album')} saved albums • following ${n('artist')} artists${soc.followers.length ? ` • ${soc.followers.length} followers` : ''}</i></div></div>
@@ -361,12 +385,14 @@
     if (e.key === 'Enter' && q.value.trim()) { clearTimeout(qT); search(); }
   });
   async function search() {
-    const n = ++qN, text = q.value.trim(); if (cur?.type === 'search' && cur.q === text) return; $('.spsearch').classList.add('busy');
+    const n = ++qN, text = q.value.trim(); if (cur?.type === 'search' && cur.q === text) return; $('.spsearch').classList.add('busy'); const isDay = /^(my )?day ?list/i.test(text); if (isDay) await dayNow(60e3);
     const r = await api('GET', '/search?type=track,artist,album,playlist,show' + (caps.bestMatch === 'yes' ? '&best_match=true' : '') + '&limit=10&q=' + encodeURIComponent(text));   // 10 = Spotify's max per type
     if (n !== qN) return;                     // a newer search is on its way
     $('.spsearch').classList.remove('busy'); if (r.status !== 200) return say(why(r));
     const j = r.json, v = { type: 'search', q: text, tracks: (j.tracks?.items || []).map(x => track(x)).filter(Boolean), artists: (j.artists?.items || []).map(artistIt).filter(Boolean),
       albums: (j.albums?.items || []).map(albumIt).filter(Boolean).map(a => ({ ...a, sub: a.sub.split(' • ')[0] + ' • ' + a.by })), playlists: (j.playlists?.items || []).map(plIt).filter(Boolean), shows: (j.shows?.items || []).map(showIt).filter(Boolean), best: ((b = j.best_match?.items?.[0]) => ({ track, artist: artistIt, album: x => byLine(albumIt(x)), playlist: plIt, show: showIt })[b?.type]?.(b))() };
+    const F = forView(), made = [F.day, ...F.mixes, ...F.moods].filter(x => x && (x.day && isDay || text.length > 2 && x.name.toLowerCase().includes(text.toLowerCase())));   // Spotify's search leaves out the lists it makes for you
+    if (made.length) { const has = new Set(made.map(x => x.uri)); v.playlists = [...made, ...v.playlists.filter(x => !has.has(x.uri))]; if (isDay && F.day) v.best = { ...F.day }; }
     if (cur?.type === 'search') { cur = v; searchView(v, true); view.scrollTop = 0; } else go(v);   // typing on refines the same search page
   }
   function searchView(v, keepPos) {
@@ -375,7 +401,7 @@
     if (ff === 'songs') return paint(chips + tracks(v.tracks, 0, { album: 1, head: 1 }), null, keepPos);
     if (ff !== 'all') return paint(chips + grid(v[ff], 0), null, keepPos);
     // top result: the artist when the search is (nearly) their name, else the best song, as Spotify does
-    const ql = v.q.toLowerCase(), a0 = v.artists[0], top = v.best || a0 && (a0.name.toLowerCase() === ql || a0.name.toLowerCase().startsWith(ql)) ? a0 : v.tracks[0] || a0 || v.albums[0] || v.playlists[0];
+    const ql = v.q.toLowerCase(), a0 = v.artists[0], top = v.best || (a0 && (a0.name.toLowerCase() === ql || a0.name.toLowerCase().startsWith(ql))) ? v.best || a0 : v.tracks[0] || a0 || v.albums[0] || v.playlists[0];
     if (!top) return paint(chips + `<p class="spnone">No results found for “${esc(v.q)}”</p>`, null, keepPos);
     const topHtml = `<div class="sptopres${top.kind === 'artist' ? ' round' : ''}" data-i="${reg({ ...top }, 9)}">${cover({ ...top, art: top.big || top.art })}<h3>${esc(top.name)}</h3>
       <span>${top.kind === 'track' ? 'Song • <b>' + names(top) + '</b>' : esc(top.kind[0].toUpperCase() + top.kind.slice(1)) + (top.by ? ' • <b>' + names({ ...top, sub: top.by }) + '</b>' : '')}</span><a class="spfab" data-play="1" title="Play">${I.play}</a></div>`;
@@ -395,7 +421,7 @@
   }
   async function playList(it, t) {              // a playlist / album / artist / Liked Songs, from song t (or its start)
     const k = keyOf(it), c = cache.get(k), first = t || (!np?.shuffle && it.kind !== 'artist' ? c?.items[0] : null); let r;
-    if (dips(k)) return playMixFrom(it, t);
+    if (dips(k)) return playMixFrom(it, t); if (k === DAY) dayNow(60e3);
     if (orders[k]) { const p = c || await load(it); if (!p.fail && p.items.length) return playOrder(k, MIX.arrange(p.items, orders[k]), t); }
     if (inMix[k]) await api('PUT', '/me/player/shuffle?state=false');   // Spotify's transitions need the playlist's own order
     from = null;
@@ -403,7 +429,7 @@
       if (meId) r = await play({ context_uri: `spotify:user:${meId}:collection`, ...(t && { offset: { uri: t.uri } }) }, k, first);
       if (!r?.ok && r?.status !== 404) { const p = c || await load(it), i = Math.max(0, p.items?.findIndex(x => x.uri === t?.uri) ?? 0), u = (p.items || []).slice(i, i + 50).map(x => x.uri); if (u.length) { from = { key: k, uris: new Set(u) }; r = await play({ uris: u }, k, first); } } }
     else { r = await play({ context_uri: it.uri, ...(t && { offset: { uri: t.uri } }) }, k, first);
-      if ([400, 403, 404].includes(r.status) && /:37i9dQ\w+$/.test(it.uri)) { const p = c || await load(it), i = Math.max(0, p.items?.findIndex(x => x.uri === t?.uri) ?? 0), u = (p.items || []).slice(i).map(x => x.uri); if (u.length) { from = { key: k, uris: new Set(u) }; r = await play({ uris: u }, null, p.items[i]); } } }   // a daylist or mix Spotify won't start by name: its songs are handed over instead
+      if ([400, 403, 404].includes(r.status) && /:37i9dQ\w+$/.test(it.uri)) { await dayP; const p = (t && c) || cache.get(k) || await load(it), i = Math.max(0, p.items?.findIndex(x => x.uri === t?.uri) ?? 0), u = (p.items || []).slice(i).map(x => x.uri); if (u.length) { from = { key: k, uris: new Set(u) }; r = await play({ uris: u }, k, p.items[i]); } } }   // a daylist or mix Spotify won't start by name: its songs are handed over instead
     if (r && !r.ok) say(why(r));
   }
   async function playOrder(k, list, t) {        // a list in an order Spotify doesn't know (sorted, true shuffle): the songs are handed over one by one, top to bottom
@@ -431,7 +457,7 @@
       if (kind === 'search') { ff = chip.dataset.f; return searchView(cur, true); }
       disc = chip.dataset.f; return draw(cur, cur.page); }
     const mx = e.target.closest('[data-mx]'); if (mx) return mixAct(mx);
-    const act = e.target.closest('[data-act]')?.dataset.act; if (act === 'bio') return e.target.closest('.spbio').classList.toggle('all'); if (act === 'extras') return getExtras(cur, true); if (act === 'social') return cur.type === 'user' ? getUser(cur, true) : getSoc(true);
+    const act = e.target.closest('[data-act]')?.dataset.act; if (act === 'bio') return e.target.closest('.spbio').classList.toggle('all'); if (act === 'extras') return getExtras(cur, true); if (act === 'songs') return allSongs(cur); if (act === 'social') return cur.type === 'user' ? getUser(cur, true) : getSoc(true);
     const fr = e.target.closest('[data-friend]'); if (fr) { const x = soc.activity.find(x => x.id === fr.dataset.friend); return x && go({ type: 'user', item: friend(x) }); }
     if (act === 'link') return link(); if (act === 'watch') { say('Checking Spotify for updates…'); return getWatch('now').then(() => say(watch ? 'Checked. Everything here is current.' : 'Couldn\'t check just now.')); }
     const url = e.target.closest('[data-url]'); if (url) return cc.call('open', url.dataset.url);
@@ -889,7 +915,7 @@
   cc.on('spview', on => {
     if (!on) { if (!open()) return; el.classList.add('spout'); setTimeout(() => { el.classList.remove('spout'); document.body.classList.remove('sp'); }, 160); return chatIn(); }   // fades out, the chat glitches back
     el.classList.remove('spout'); document.body.classList.add('sp');
-    cc.np(); loadQueue(); if (np) swapImg($('.spbignow img'), np.big || np.art || ''); drawMe(); loadLib().then(() => { drawChips(); forYou(); });
+    cc.np(); loadQueue(); if (np) swapImg($('.spbignow img'), np.big || np.art || ''); drawMe(); dayNow(60e3); loadLib().then(() => { drawChips(); forYou(); });
     if (!cur) { cur = { type: 'home' }; homeView(); } else if (cur.type === 'home') homeView(true);
   });
 })();

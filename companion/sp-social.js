@@ -16,6 +16,15 @@ function profile(l, skip = ['track', 'album']) {
     if (x.link && (sec.songs ? x.link.kind === 'track' : !skip.includes(x.link.kind)) && !sec.items.some(y => y.uri === x.link.uri)) sec.items.push({ ...x.link, name: x.name }); });
   return { stats, follows, secs: secs.filter(s => s.items.length) };
 }
+// the pages behind "Show all" ("#<page>:<which>" in the reading) fill up the shelves the first page only starts
+const FULL = [[/^Public Playlists?$/, 'playlists', ['playlist']], [/^Following$/, 'following', ['user', 'artist']], [/^Followers$/, 'followers', ['user']], [/^Recently played artists$/i, 'recently-played-artists', ['artist']], [/^Top tracks this month$/, 'top:tracks', ['track']],
+  [/^Artist Playlists$/, 'playlists', ['playlist']], [/^Discovered on$/, 'discovered-on', ['playlist']]];
+function fill(p, got, page) {
+  const self = page.split(':')[2];
+  for (const s of p.secs) { const f = FULL.find(x => x[0].test(s.title)), l = f && got[page + ':' + f[1]]; if (!l) continue;
+    const m = new Map(); for (const x of [...l.filter(x => x.link && x.name && x.name !== 'Show all' && f[2].includes(x.link.kind) && x.link.id !== self).map(x => ({ ...x.link, name: x.name })), ...s.items]) if (!m.has(x.uri)) m.set(x.uri, x); s.items = [...m.values()]; }
+  return p;
+}
 // an artist's page: the shelves the Web API doesn't have, and what they pinned
 const SHELVES = [/^Fans also like$/, /^Featuring /, /^Artist Playlists$/, /^Discovered on$/, /^Appears On$/];
 function artist(l, id) {
@@ -51,4 +60,6 @@ const webAlbum = e => ({ uri: e.uri, id: idOf(e.uri), name: e.name, artists: art
   album_type: { Compilation: 'compilation', Single: 'single', EP: 'single' }[e.type] || 'album', total_tracks: e.type === 'EP' ? 4 : 1 });   // 4 = how sp.js tells an EP from a single
 // most played first; the same recording on several releases shares one play count, so it's listed once
 const popular = l => { const seen = new Set(); return [...l].sort((a, b) => b.plays - a.plays).filter(t => !t.plays || !seen.has(t.plays) && seen.add(t.plays)).slice(0, 10); };
-module.exports = { split, people, profile, artist, activity, pictures, val, webTrack, webAlbum, popular };
+// every song: here two different songs can share a small play count, so the name (without "- Remastered", "(Live)") has to match too
+const allSongs = l => { const seen = new Set(); return [...l].sort((a, b) => b.plays - a.plays).filter(t => { const k = t.plays ? t.plays + t.name.toLowerCase().replace(/\s+[-([].*/, '') : t.uri; return !seen.has(k) && seen.add(k); }); };
+module.exports = { split, people, profile, fill, artist, activity, pictures, val, webTrack, webAlbum, popular, allSongs };

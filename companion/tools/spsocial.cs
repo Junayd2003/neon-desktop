@@ -1,9 +1,9 @@
 // Reads followers, profiles and friends' listening activity off the Spotify app's own pages: the Web API has no door to them, but the pages can be read the way a screen reader does.
-// In: spotify:user:<id>[:followers], spotify:artist:<id> and / or "activity". Out (stdout, UTF-8): per argument a line "#<argument>", then "<type>\t<name>\t<address>" for each thing on it (sp-social.js makes sense of them),
+// In: spotify:user:<id>[:followers], spotify:artist:<id> and / or "activity". A profile or artist page is followed by a line "#more", then the full lists behind its "Show all" links. Out (stdout, UTF-8): per argument a line "#<argument>", then "<type>\t<name>\t<address>" for each thing on it (sp-social.js makes sense of them),
 // or "closed" (app not running). It presses nothing but the Listening activity button, and leaves the app on the page it was on
 // The window must be open but not seen: main.js runs this while tools/spghost.exe keeps it invisible
 // shortcut: finds things by their English names, add other languages if the Spotify app is ever switched
-using System; using System.Collections.Generic; using System.Diagnostics; using System.Text; using System.Threading; using System.Windows.Automation;
+using System; using System.Collections.Generic; using System.Diagnostics; using System.Text; using System.Text.RegularExpressions; using System.Threading; using System.Windows.Automation;
 static class SpSocial {
   static AutomationElement root;
   static AutomationElement Find(AutomationElement e, ControlType t, string name) { return e.FindFirst(TreeScope.Descendants, new AndCondition(new PropertyCondition(AutomationElement.ControlTypeProperty, t), new PropertyCondition(AutomationElement.NameProperty, name))); }
@@ -31,10 +31,12 @@ static class SpSocial {
     while (true) { l = Try(scope); string s = string.Join("\n", l.ToArray()); same = s == prev && l.Exists(x => x.StartsWith("Hyperlink")) ? same + 1 : 0; prev = s;
       if (w.ElapsedMilliseconds > ms || same >= 2 && (s != was || w.ElapsedMilliseconds > 2500)) return l; Thread.Sleep(250); }
   }
+  static readonly Stopwatch Clock = Stopwatch.StartNew(); const int Budget = 40000;   // ms for everything: the app is out of sight meanwhile, and other jobs wait
+  static int moved = 0;
   static void More(Func<AutomationElement> scope, List<string> all) {   // long lists only hold what's near the screen: scroll on and add what's new
-    var seen = new HashSet<string>(all);
-    for (int i = 0; i < 15 && last != null; i++) { object p; try { if (!last.TryGetCurrentPattern(ScrollItemPattern.Pattern, out p)) return; ((ScrollItemPattern)p).ScrollIntoView(); } catch (Exception) { return; }
-      Thread.Sleep(450); int n = 0; foreach (var x in Try(scope)) if (x.StartsWith("Hyperlink") && seen.Add(x)) { all.Add(x); n++; } if (n == 0) return; }
+    var seen = new HashSet<string>(all); int none = 0;
+    while (last != null && Clock.ElapsedMilliseconds < Budget) { object p; try { if (!last.TryGetCurrentPattern(ScrollItemPattern.Pattern, out p)) return; ((ScrollItemPattern)p).ScrollIntoView(); } catch (Exception) { return; }
+      Thread.Sleep(450); int n = 0; foreach (var x in Try(scope)) if (x.StartsWith("Hyperlink") && seen.Add(x)) { all.Add(x); n++; } none = n == 0 ? none + 1 : 0; if (none == 2) return; }   // twice nothing new = the end; once can be a slow load
   }
 
   static List<string> Down(List<string> l) {   // an artist page fills its lower shelves only once they come into view
@@ -42,11 +44,15 @@ static class SpSocial {
       Thread.Sleep(600); var n = Settled(Main_, null, 2500); if (n.Count <= l.Count) break; l = n; }
     return l;
   }
+  static List<string> Visit(string a, out bool there) {
+    string was = string.Join("\n", Try(Main_).ToArray()); Process.Start(new ProcessStartInfo(a) { UseShellExecute = true }); var l = Settled(Main_, was, 8000);
+    there = string.Join("\n", l.ToArray()) != was; if (there) moved++; return l;
+  }
   static void Print(string a, List<string> l) { Console.Out.Write("#" + a + "\n"); foreach (var x in l) Console.Out.Write(x + "\n"); Console.Out.Flush(); }
   static void Run(string[] args) {
     IntPtr h = IntPtr.Zero; foreach (var p in Process.GetProcessesByName("Spotify")) if (p.MainWindowHandle != IntPtr.Zero) h = p.MainWindowHandle;
     if (h == IntPtr.Zero) { Console.Out.Write("closed\n"); return; }
-    root = AutomationElement.FromHandle(h); Until(4000, Main_); int moved = 0;
+    root = AutomationElement.FromHandle(h); Until(4000, Main_);
     try {
       foreach (var a in args) {
         if (a == "activity") {
@@ -55,9 +61,11 @@ static class SpSocial {
           Print(a, Settled(panel, null, 5000));
           if (!open) { Press(Find(root, ControlType.Button, "Listening activity")); Thread.Sleep(400); if (queue && Find(root, ControlType.TabItem, "Queue") == null) Press(Find(root, ControlType.Button, "Queue")); }
         } else {
-          string was = string.Join("\n", Try(Main_).ToArray()); Process.Start(new ProcessStartInfo(a) { UseShellExecute = true }); var l = Settled(Main_, was, 8000);
-          if (string.Join("\n", l.ToArray()) != was) moved++;
-          if (a.EndsWith(":followers")) More(Main_, l); else if (a.StartsWith("spotify:artist:")) l = Down(l); Print(a, l);
+          bool there, artist = a.StartsWith("spotify:artist:"); var l = Visit(a, out there);
+          if (a.EndsWith(":followers")) More(Main_, l); else if (artist) l = Down(l); Print(a, l); if (a.Split(':').Length != 3) continue;
+          Print("more", new List<string>()); var subs = new List<string>();
+          foreach (var x in l) { var m = Regex.Match(x, artist ? "^Hyperlink\tShow all\t.*/artist/[^/]+/(playlists|discovered-on)$" : "^Hyperlink\tShow all\t.*/user/[^/]+/(playlists|following|followers|recently-played-artists|top/tracks)$"); if (m.Success && !subs.Contains(m.Groups[1].Value)) subs.Add(m.Groups[1].Value); }
+          foreach (var s in subs) { if (Clock.ElapsedMilliseconds > Budget) break; string sub = a + ":" + s.Replace('/', ':'); var f = Visit(sub, out there); if (!there) continue; More(Main_, f); Print(sub, f); }   // page didn't open: the short shelf stays
         }
       }
     } finally { for (; moved > 0; moved--) { try { Press(Find(root, ControlType.Button, "Go back")); } catch (Exception) { } Thread.Sleep(400); } }

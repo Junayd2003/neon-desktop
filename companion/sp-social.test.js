@@ -18,5 +18,10 @@ assert.deepEqual(tt(g('Recently played artists') + h('Show all', 'x') + g('Seal'
 const al = S.webAlbum({ uri: 'spotify:album:a1', type: 'EP', name: 'E', image_url: 'https://i.scdn.co/image/ab67616d00004851ff', contributors: [{ name: 'Moby', uri: 'spotify:artist:m' }], metadata: [{ field: 'release_date', value: '1982-5-10' }] });
 assert.deepEqual([al.id, al.release_date, al.album_type, al.total_tracks, al.artists[0].id, al.images[0].url], ['a1', '1982-05-10', 'single', 4, 'm', 'https://i.scdn.co/image/ab67616d0000b273ff']);
 assert.deepEqual(S.popular([{ name: 'low', plays: 1 }, { name: 'hit', plays: 9 }, { name: 'hit again', plays: 9 }, { name: 'new', plays: 0 }]).map(x => x.name), ['hit', 'low', 'new']);
+// the full lists behind "Show all" fill the short shelves; a page that didn't open leaves its shelf as it was
+const got = S.split('#spotify:user:bo\n' + g('Bo') + t('Profile') + g('Public Playlists') + h('Show all', 'user/bo/playlists') + g('One') + h('One', 'playlist/p1') + g('Following') + h('Show all', 'user/bo/following') + g('Band') + h('Band', 'artist/a1')
+  + '#more\n#spotify:user:bo:playlists\n' + g('Public Playlists') + h('One', 'playlist/p1') + h('Two', 'playlist/p2') + h('Bo', 'user/bo') + h('Three', 'playlist/p3'));
+assert.deepEqual(S.fill(S.profile(got['spotify:user:bo']), got, 'spotify:user:bo').secs.map(x => x.items.map(y => y.name)), [['One', 'Two', 'Three'], ['Band']]);
+assert.deepEqual(S.allSongs([{ name: 'A', plays: 5, uri: 1 }, { name: 'A - Remastered', plays: 5, uri: 2 }, { name: 'B', plays: 5, uri: 3 }, { name: 'C', plays: 0, uri: 4 }, { name: 'D', plays: 0, uri: 5 }]).map(x => x.name), ['A', 'B', 'C', 'D']);
 assert.deepEqual(S.split('closed\n'), {});
 S.pictures([a[0]], async (...x) => JSON.stringify({ entities: [{ uri: x[1], image_url: 'https://i.scdn.co/image/ab67757000003b82ff' }] })).then(() => { assert.equal(a[0].art, 'https://i.scdn.co/image/ab6775700000ee85ff'); console.log('sp-social ok'); });
