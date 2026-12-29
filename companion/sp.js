@@ -641,6 +641,7 @@
     popList(it.name, [
       ['Play next', async () => { const ok = await ack(cc.call('sp-queue', { op: 'next', uri: it.uri })); if (ok) queueSoon(400); say(ok ? 'Plays next: ' + it.name : 'Play next needs Spotify open on this PC.'); }],
       ['Add to queue', () => queueUp(it)],
+      ...(qi > 0 ? [['Move up', () => qMove(it, qNext.indexOf(it) - 1)]] : []), ...(qi >= 0 && qi < qNext.length - 1 ? [['Move down', () => qMove(it, qNext.indexOf(it) + 1)]] : []),
       ...(qi >= 0 ? [['Remove from queue', async () => { const ok = await ack(cc.call('sp-queue', { op: 'drop', uri: it.uri, i: qi })); if (ok) { if (qNext[qi] === it) { qNext.splice(qi, 1); drawQueue(); } queueSoon(600); } say(ok ? 'Removed from the queue: ' + it.name : 'That needs Spotify open on this PC.'); }]] : []),
       ['Add to playlist ›', () => plMenu(it, anchor)],
       [loveKnown.get(it.uri) ? 'Remove from Liked Songs' : 'Save to Liked Songs', () => setLove(it.uri, !loveKnown.get(it.uri))],
@@ -714,9 +715,22 @@
   // ---- Queue (right): follows Spotify. It reshuffles ~1 s after shuffle flips (measured 0.95-1.1 s), so look again at +1.2 s and +3 s
   let qNext = [];
   npNext = () => qNext[0] && { title: qNext[0].name, artist: qNext[0].sub, art: qNext[0].art, big: qNext[0].big, uri: qNext[0].uri, dur: qNext[0].dur, album: qNext[0].album, albumId: qNext[0].albumId, artistId: qNext[0].artistId, artistName: qNext[0].artistName };
-  const drawQueue = () => glide(qList, qNext.length ? `<h3>Next up</h3>${qNext.map((it, i) => `<div class="spqrow" data-q="${i}" data-k="${esc(it.uri)}" title="${esc(it.name + ' • ' + it.sub)}">${cover(it)}<span><b>${esc(it.name)}</b><i>${esc(it.sub)}</i></span></div>`).join('')}` : '<p class="spnone">Nothing queued.</p>', '.spqrow');
+  const drawQueue = () => glide(qList, qNext.length ? `<h3>Next up</h3>${qNext.map((it, i) => `<div class="spqrow" draggable="true" data-q="${i}" data-k="${esc(it.uri)}" title="${esc(it.name + ' • ' + it.sub)}">${cover(it)}<span><b>${esc(it.name)}</b><i>${esc(it.sub)}</i></span></div>`).join('')}` : '<p class="spnone">Nothing queued.</p>', '.spqrow');
+  // drag a queued song (or right-click › Move up / down): shown at once, then Spotify's own queue follows. One move at a time, each counts on the one before
+  let qBusy = 0, qJob = Promise.resolve(), qDrag = null;
+  async function qMove(it, to) {
+    const i = qNext.indexOf(it), at = qNext[to]; if (i < 0 || !at || to === i) return; qNext.splice(i, 1); qNext.splice(to, 0, it); drawQueue();
+    qBusy++; const ok = await ack(qJob = qJob.then(() => cc.call('sp-queue', { op: 'move', uri: it.uri, i, to, at: at.uri })).catch(() => false)); qBusy--;
+    if (!ok) say(L('Queue wouldn\'t budge. Spotify\'s gotta be open on this deck.', 'Spotify didn\'t move it. The app has to be open on this PC.')); if (!qBusy) queueSoon(ok ? 600 : 0);
+  }
+  const qUnmark = () => qList.querySelectorAll('.dropa, .dropb, .dragging').forEach(n => n.classList.remove('dropa', 'dropb', 'dragging'));
+  const qAt = e => { const n = qDrag && e.target.closest('[data-q]'); if (!n) return null; const b = n.getBoundingClientRect(); return { n, q: +n.dataset.q, after: e.clientY > b.top + b.height / 2 }; };
+  qList.addEventListener('dragstart', e => { const n = e.target.closest?.('[data-q]'); if (!n) return; qDrag = qNext[+n.dataset.q]; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', ''); n.classList.add('dragging'); addEventListener('pointermove', () => qEnd(), { once: true }); });   // the mouse only moves again once the drag is over: catches a dragend lost to a redraw
+  qList.addEventListener('dragover', e => { const d = qAt(e); if (!d) return; e.preventDefault(); e.stopPropagation(); qList.querySelectorAll('.dropa, .dropb').forEach(n => n.classList.remove('dropa', 'dropb')); d.n.classList.add(d.after ? 'dropa' : 'dropb'); });
+  qList.addEventListener('drop', e => { const d = qAt(e); if (!d) return; e.preventDefault(); e.stopPropagation(); const it = qDrag, i = qNext.indexOf(it), to = d.q + d.after; qDrag = null; qMove(it, to > i ? to - 1 : to); });   // cleared here: the redraw removes the dragged row, so its dragend never arrives
+  const qEnd = () => { if (!qDrag) return; qDrag = null; qUnmark(); if (!qBusy) queueSoon(600); }; qList.addEventListener('dragend', qEnd);
   async function loadQueue() {
-    const r = await api('GET', '/me/player/queue'); if (r.status !== 200 || (npWant && r.json.currently_playing?.uri !== np?.uri)) return;   // an answer from before your click
+    if (qBusy || qDrag) return; const r = await api('GET', '/me/player/queue'); if (qBusy || qDrag) return; if (r.status !== 200 || (npWant && r.json.currently_playing?.uri !== np?.uri)) return;   // an answer from before your click
     qNext = (r.json.queue || []).map(x => track(x)).filter(Boolean); drawQueue();
   }
   let queueT = [];

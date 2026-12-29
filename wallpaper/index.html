@@ -65,7 +65,8 @@ if(window.wallpaperRegisterMediaThumbnailListener)wallpaperRegisterMediaThumbnai
   c.globalCompositeOperation='destination-in';c.fillStyle=f;c.fillRect(0,0,n,h);artNew=k;};im.src=u;});
 function drawArt(hz){const on=window.coverOn&&mediaPlaying&&window.songAlbum&&artNew;
  if(on&&art===artNew)artA=Math.min(1,artA+.04);else{artA=Math.max(0,artA-.06);if(!artA)art=on?artNew:null;}
- if(!art||!artA)return;const s=art.width,ax=Math.round((W-s)/2),ay=Math.round(hz)-s;
+ window.artBox=null;   // where the cover is, for Ctrl+click (walkman.js sends it to the companion)
+ if(!art||!artA)return;const s=art.width,ax=Math.round((W-s)/2),ay=Math.round(hz)-s;if(on)window.artBox=[ax,ay,ax+s,ay+s];
  x.save();x.globalAlpha=.5*artA;x.drawImage(art,ax,ay);
  x.globalAlpha=.18*artA;x.drawImage(art.ref,ax,ay+s);x.restore();}   // and its faint reflection in the grid
 // the song's words on the grid: each line is typed in under the EQ as it's sung and never stops moving toward you, at one speed for the whole song.

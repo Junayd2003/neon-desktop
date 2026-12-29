@@ -820,7 +820,7 @@ function startHook() {
       { windowsHide: true, timeout: 120e3 }, () => startHook()); }
   if (!mt(exe)) return;
   hook = spawn(exe, [], { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] }); let buf = '';
-  hook.stdout.on('data', d => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { const l = buf.slice(0, i).trim(); buf = buf.slice(i + 1); /^(FG|KEY|FULL|GAME) /.test(l) ? onForeground(l) : onHook(l.split('\t')); } });
+  hook.stdout.on('data', d => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { const l = buf.slice(0, i).trim(); buf = buf.slice(i + 1); /^(FG|KEY|FULL|GAME|DESK) /.test(l) ? onForeground(l) : onHook(l.split('\t')); } });
   hookGame(); hook.on('error', () => {}); hook.on('exit', () => { hook = null; if (!quitting) setTimeout(startHook, 3000); });
 }
 const hookGame = () => hook?.stdin.write(`game ${+gameMode()}\n`);   // game mode: Alt + cursor is off, the game gets its clicks
@@ -937,6 +937,14 @@ async function viewArt(url) {
   w.on('closed', () => { artWin = null; mine(); if (!win.isDestroyed()) setTimeout(() => artWin || win.isDestroyed() || win.webContents.setBackgroundThrottling(true), 600); });
   if (!await spare.ready || w.isDestroyed()) { if (!w.isDestroyed()) w.destroy(); return false; }
   w.setBounds(b); if (chat) { away = true; send('hide-fx'); } w.show(); w.focus(); w.webContents.send('art', { urls: [...new Set([full, url])], wait: chat ? 360 : 0 }); return true;
+}
+// Ctrl+click on the wallpaper's album cover (seen by althook.exe, so it doesn't depend on what the wallpaper engine passes on)
+async function deskClick(px, py, hwnd) {
+  const p = screen.screenToDipPoint({ x: px, y: py }), b = screen.getPrimaryDisplay().bounds, x = p.x - b.x, y = p.y - b.y, c = coverBox;
+  if (artWin || !c || Date.now() - wallSeen > 5000 || x < c[0] || x > c[2] || y < c[1] || y > c[3]) return;
+  artWarm(); const n = await nowPlaying(); if (!n?.playing || !n.big || !await viewArt(n.big) || !artWin) return;
+  const w = artWin; if (!w.isFocused()) hook?.stdin.write(`front ${w.getNativeWindowHandle().readUInt32LE(0)}\n`);   // Windows may refuse the focus: Esc needs it
+  w.on('closed', () => setTimeout(() => { if (win.isDestroyed() || !win.isFocused()) return; clearTimeout(deskT); lastApp = hwnd; lastPid = ''; focusBack(); }, 50));   // the keys go back to the desktop, not to his closed chat
 }
 let snipWin = null, snipShot = null;
 async function startSnip() {
@@ -1110,12 +1118,13 @@ function homeFor(box, W) {
   const y = Math.round(Math.max(b.y, Math.min(b.y + b.height - OH, b.y + bx[3] + 30 - OH)));   // 30 px under his feet so his shadow isn't clipped
   return { x, y, box: [bx[0] + b.x - x, bx[1] + b.y - y, bx[2] + b.x - x, bx[3] + b.y - y] };
 }
+let coverBox = null;   // where the wallpaper shows the album cover, or null
 function follow(d) {
   const b0 = screen.getPrimaryDisplay().bounds, now = Date.now();
   if (!(d.W >= b0.width * .9)) return;                    // a preview-sized page (allowing for display scaling quirks)
   if (!wallId || now - wallSeen > 5000) wallId = d.id;
   if (d.id !== wallId) return;
-  wallSeen = now;
+  wallSeen = now; coverBox = d.art ? d.art.map(v => v * b0.width / d.W) : null;
   const home = d.box && homeFor(d.box, d.W);
   if (home && !pin) { lastPos = [home.x, home.y]; lastBox = home.box; }   // remember his home window spot always, big window or not
   if (st.app) return send('wp-pose', { pose: d.pose, flip: d.flip });   // app mode: the window is yours to move, he lives inside it
@@ -1202,6 +1211,7 @@ const cameoSeen = new Set();   // apps he has already greeted since the companio
 // lines come from tools/althook.exe (startHook)
 function onForeground(l) {
   const [tag, pid, cls, hwnd] = l.split(' ');
+  if (tag === 'DESK') return deskClick(+pid, +cls, +hwnd);
   if (tag === 'KEY') return VOICE && send('ptt', pid === '1');   // push-to-talk: hold Right Alt (AltGr) anywhere
   if (tag === 'FULL') { if (+pid !== process.pid) { busy.full = cls === '1'; if (busy.full) busy.fullPid = pid; gameCheck(); } return; }   // our own full-screen overlay doesn't count
   // a known app/game just came up: he pops up over it, waves, says his line. Never focus: the app keeps the keyboard
@@ -1378,11 +1388,16 @@ function realMix({ uri, on } = {}) {
 }
 // Queue moves the Web API doesn't have, through the command-line tool that comes with the Spotify app (needs the app open on this PC)
 const spCli = (...a) => new Promise((ok, no) => execFile(path.join(process.env.LOCALAPPDATA, 'Microsoft', 'WindowsApps', 'spotify_cli.exe'), a, { windowsHide: true, timeout: 30e3, maxBuffer: 1 << 23 }, (e, o) => e ? no(e) : ok(o)));
-async function spQueue({ op, uri, i } = {}) {
+async function spQueue({ op, uri, i, to, at } = {}) {   // move: from i to `to`, where the song `at` is now
   if (!/^spotify:(track|episode):\w{22}$/.test(uri)) return false;
   const next = async () => JSON.parse(await spCli('queue', 'list', '--format', 'json')).next_tracks || [];
   if (op === 'next') { await spCli('queue', 'add', uri); const at = (await next()).findLastIndex(t => t.uri === uri && t.provider === 'queue'); if (at < 0) return false; if (at > 0) await spCli('queue', 'move', String(at), '0'); return true; }
   if (op === 'drop') { const l = await next(), at = l[i]?.uri === uri ? i : l.findIndex(t => t.uri === uri); if (at < 0) return false; await spCli('queue', 'remove', String(at)); return true; }
+  if (op === 'move') {   // the songs decide, not the numbers: the queue may have stepped on since you let go
+    const l = await next(), find = (u, k) => l[k]?.uri === u ? k : l.findIndex(t => t.uri === u), a = find(uri, i), b = find(at, to); if (a < 0 || b < 0) return false; if (a === b) return true;
+    await spCli('queue', 'move', String(a), String(b));
+    for (const ms of [0, 400]) { await new Promise(r => setTimeout(r, ms)); if ((await next())[b]?.uri === uri) return true; } return false;
+  }
   return false;
 }
 // What the Web API can't do for a playlist: private (it answers 200 and leaves it public, seen 2026-12-28), a cover without re-linking, and folders

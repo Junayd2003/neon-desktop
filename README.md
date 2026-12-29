@@ -31,7 +31,7 @@ powershell -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\neon-desktop\app\uni
 Drawn live in code, no video loop. It reacts to whatever's playing. That's the picture at the top:
 
 - **EQ on the horizon**: levels itself so Spotify, YouTube and games all hit the same height, and ignores Discord and Teams calls.
-- **Album cover**: the playing album, see-through behind the EQ.
+- **Album cover**: the playing album, see-through behind the EQ. Ctrl+click it to see the artwork full size (needs the companion and Spotify).
 - **Lyrics**: the song's words typed in as they're sung, flowing along the grid toward you.
 - **The sky's alive**: drifting code with Cyberpunk 2077 easter eggs and maths constants hidden in it.
 - **A guy lives in it**: shows up when music plays, teleports around and nods to the beat.

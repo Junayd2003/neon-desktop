@@ -316,7 +316,7 @@ const wanted = () => linked(performance.now()) && MOOD_POSE[comp.mood] || null;
 const WID = Math.random().toString(36).slice(2);   // this page instance (WE can run a second one, e.g. its preview)
 let boxSent = '', boxSentT = 0;                        // send his box only when it changes (or every 2 s as a keepalive)
 if (IN_WALL) setInterval(() => {
-  const now = performance.now(), b = JSON.stringify({ id: WID, box, W, H, pose: shownPose, flip: cur && cur.flip });   // pose/flip: for the overlay's on-top copy
+  const now = performance.now(), b = JSON.stringify({ id: WID, box, art: window.artBox || null, W, H, pose: shownPose, flip: cur && cur.flip });   // pose/flip: for the overlay's on-top copy
   if (!linked(now) || (b === boxSent && now - boxSentT < 2000)) return;
   boxSent = b; boxSentT = now;
   fetch('http://127.0.0.1:8766/box', { method: 'POST', body: b }).catch(() => {});

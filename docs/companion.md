@@ -41,7 +41,8 @@ local or cloud models through Ollama are optional extra providers, each signed i
   - *Sort*: any playlist by date added, title, artist, album or duration, and play follows the order on screen (the first 500 songs
     from where you start). Also **True shuffle** and **Show duplicates**, and ↓ / ↑ turns the list over. The playlist in Spotify only changes with
     **Save this order in Spotify**.
-  - *Sleep timer* (moon, bottom right), and *Play next* / *Remove from queue* on right-click (these two use the command-line tool that
+  - *Queue order*: drag a song up or down, or right-click › *Move up* / *Move down*.
+  - *Sleep timer* (moon, bottom right), and *Play next* / *Remove from queue* on right-click (these and the queue order use the command-line tool that
     comes with the Spotify app).
 - **Song suggestions straight into your queue**: ask for songs that fit what's playing, say "queue them", and he
   adds them to your Spotify queue himself. The tool line shows him doing it (`▸ spotify__SpotifyQueue`).
