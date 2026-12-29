@@ -182,3 +182,5 @@ A 16-bit chibi version of the channel host who shows up while music plays.
 - To test without audio, open `index.html?demo&at=N&pose=lean|stand|soda|couch|lay`. `at` fast-forwards N seconds, because headless screenshots only render a few frames. Add `&glitch` to force the glitch look.
 
 **Album cover**: the companion's menu has a "Cover on wallpaper" switch (off by default). It shows the playing album's cover, see-through behind the EQ. The picture comes from Wallpaper Engine's media info, so videos without an album show nothing.
+
+**Lyrics**: the companion's menu has a "Lyrics on wallpaper" switch (off by default). The words flow along the grid toward you, in time with Spotify, and the line being sung lights up. They come from [LRCLIB](https://lrclib.net), which is sent the song's title, artist, album and length. Songs without timed lyrics there show nothing.

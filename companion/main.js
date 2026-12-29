@@ -759,6 +759,7 @@ app.whenReady().then(() => {
     install: () => installApp(a.v), pull: () => pullModel(a.v), updone: () => updateAll(a.v),
     model: () => st.provider === 'claude' ? setSetting('model', a.v) : (st.pmodel[st.provider] = a.v, setSetting('pmodel', st.pmodel)), style: () => setSetting('style', a.v),
     update: () => updateAll(), bigwin: () => setBigWin(a.v === 'web'), cover: () => { st.cover = !st.cover; save(); push(); send('settings', st); },   // album cover on the wallpaper
+    lyrics: () => { st.lyrics = !st.lyrics; ly.uri = ly.lines = null; save(); push({ lyrics: null }); lyTick(); send('settings', st); },
     alert: () => {                                         // the '!' pop-up: Esc dismisses it, so hold Esc globally for its 5 s only
       clearTimeout(alertEscT); globalShortcut.unregister('Escape');
       if (a.v > 0 && globalShortcut.register('Escape', () => { globalShortcut.unregister('Escape'); send('alert-off'); })) alertEscT = setTimeout(() => globalShortcut.unregister('Escape'), a.v + 200);
@@ -1125,7 +1126,20 @@ function follow(d) {
   send('wp-box', { box: lastBox, pose: d.pose, flip: d.flip });
 }
 const clients = new Set(); let comp = { mood: 'idle', mouth: false };
-const push = extra => { const m = 'data: ' + JSON.stringify({ ...comp, cover: !!st.cover, ...extra }) + '\n\n'; for (const c of clients) c.write(m); };
+const push = extra => { const m = 'data: ' + JSON.stringify({ ...comp, cover: !!st.cover, lyOn: !!st.lyrics, ly: lyAt(), ...extra }) + '\n\n'; for (const c of clients) c.write(m); };
+// ---- lyrics on the wallpaper (off by default): words from lyrics.js, the clock from Spotify. Every look at the player (nowPlaying) sets the clock again
+const ly = { uri: null, lines: null, pos: 0, at: 0, playing: false }; let lyT = 0;
+const lyAt = () => st.lyrics && ly.lines && ly.playing ? Math.round(ly.pos + Date.now() - ly.at) : null;   // ms into the song, or null = show nothing
+function lyNote(at) {
+  const n = lastNp; if (!st.lyrics || !n) return; Object.assign(ly, { pos: n.pos, at, playing: n.playing });
+  if (n.uri === ly.uri) return; const uri = ly.uri = n.uri; ly.lines = null; push({ lyrics: null });
+  require('./lyrics').find(n).then(l => { if (ly.uri === uri) { ly.lines = l; push({ lyrics: l }); } }, () => setTimeout(() => { if (ly.uri === uri) ly.uri = null; }, 30e3));   // site unreachable: again in 30 s
+}
+async function lyTick() {   // only while it's switched on and a wallpaper is listening
+  clearTimeout(lyT); if (!st.lyrics || !clients.size) return;
+  const n = await nowPlaying(); if (!n && Date.now() - ly.at > 20e3) ly.playing = false;
+  clearTimeout(lyT); lyT = setTimeout(lyTick, n?.playing ? Math.min(5000, Math.max(800, n.dur - n.pos + 400)) : 30e3);
+}
 function startBridge() {
   http.createServer((req, res) => {
     // Only this PC may talk to the bridge: browsers always send Origin, so web pages are refused.
@@ -1133,7 +1147,7 @@ function startBridge() {
     // Host check stops DNS rebinding. shortcut: a sandboxed iframe also sends Origin "null"; add a token if that matters.
     const o = req.headers.origin, local = /^(127\.0\.0\.1|localhost):8766$/.test(req.headers.host || '');
     const wall = o === undefined || o === 'null' || /^file:/.test(o) || o === 'https://frame.localhost', tool = o === undefined;
-    if (!local || !wall || (!tool && !['/events', '/box', '/song', '/beat'].includes(req.url))) {
+    if (!local || !wall || (!tool && !['/events', '/box', '/song', '/beat', '/track'].includes(req.url))) {
       console.log('[bridge] refused', req.method, req.url, o, req.headers.host); res.writeHead(403); return res.end();
     }
     if (o) res.setHeader('Access-Control-Allow-Origin', o);
@@ -1141,7 +1155,7 @@ function startBridge() {
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' });
       clients.add(res); req.on('close', () => clients.delete(res));
       if (introLines) { introLines.forEach((l, i) => setTimeout(() => push({ quip: l }), 6500 + i * 5000)); introLines = null; }
-      return push({ quips: quipPool, tips: chillTips, style: st.style });
+      lyTick(); return push({ quips: quipPool, tips: chillTips, style: st.style, lyrics: ly.lines });
     }
     if (req.url === '/song' && req.method === 'POST') {           // new song on the wallpaper: maybe a line about it
       let body = ''; req.on('data', d => { if (body.length < 2000) body += d; });
@@ -1164,6 +1178,7 @@ function startBridge() {
       req.resume(); const v = webShown() || claudeView; if (!v) return res.end('');   // the panel on show (Spotify or claude.ai)
       return v.webContents.capturePage().then(img => res.end(img.isEmpty() ? '' : img.toPNG().toString('base64'))).catch(() => res.end(''));
     }
+    if (req.url === '/track' && req.method === 'POST') { req.resume(); res.end(); clearTimeout(lyT); lyT = setTimeout(lyTick, 500); return; }   // song changed, paused or resumed: Spotify's servers need a moment to know
     if (req.url === '/beat' && req.method === 'POST') { req.resume(); res.end(); if (st.app) send('beat'); return; }   // music beat from the wallpaper   // music beat from the wallpaper
     if (req.url === '/box' && req.method === 'POST') {
       let body = ''; req.on('data', d => { if (body.length < 4096) body += d; });
@@ -1230,14 +1245,15 @@ const spApi = async (method, p) => fetch('https://api.spotify.com/v1' + p, { met
 let lastNp = null;
 async function nowPlaying() {
   try {
+    const t0 = Date.now();
     const r = await spApi('GET', '/me/player?additional_types=track,episode');   // not /currently-playing: this one also has shuffle_state
-    const d = r.status === 200 ? await r.json() : null, it = d && d.item;
+    const at = (t0 + Date.now()) / 2, d = r.status === 200 ? await r.json() : null, it = d && d.item;
     lastNp = it ? { title: it.name, artist: it.artists?.map(a => a.name).join(', ') || it.show?.name || '', art: (it.album || it).images?.at(-1)?.url, big: (it.album || it).images?.[0]?.url,
       playing: d.is_playing, pos: d.progress_ms, dur: it.duration_ms, shuffle: !!d.shuffle_state, repeat: d.repeat_state, uri: it.uri, vol: d.device?.volume_percent,
       ctx: ctxUri(d.context), album: it.album?.name, albumId: it.album?.id, artistId: it.artists?.[0]?.id, artistName: it.artists?.[0]?.name,
       local: d.device?.type === 'Computer' && d.device.name?.toLowerCase() === os.hostname().toLowerCase() } : null;
     if (lastNp?.playing && lastNp.ctx) stamp(lastNp.ctx);
-    send('np', lastNp); return lastNp;
+    lyNote(at); send('np', lastNp); return lastNp;
   } catch { send('np', null); return null; }
 }
 // ---- Recents: when each album / playlist / artist was last played, for Your Library's order. Spotify only hands out the last 50 songs, so what's seen is kept here

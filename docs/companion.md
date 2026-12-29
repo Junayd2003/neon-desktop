@@ -112,6 +112,7 @@ Background lines (quips, song comments) never load a model: they are only writte
 | `companion/preload.js` | The page's bridge to the main process |
 | `companion/approve-mcp.js` | Small MCP server: permission prompts in the bubble, `set_model`, `screenshot` |
 | `companion/sp.js` | The big window's Spotify panel |
+| `companion/lyrics.js` | Finds timed lyrics for the wallpaper (LRCLIB) |
 | `companion/sp-watch.js` | Notices Spotify updates: app version, news, and Web API features that open or close |
 | `companion/tools/spmix.ps1` | Presses Spotify's own Mix switch for a playlist |
 | `companion/tools/spghost.cs` | Keeps the Spotify app invisible while the companion changes something in it (equalizer, Mix, starting it to play), then puts its window back |

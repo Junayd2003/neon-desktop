@@ -46,7 +46,7 @@ const PLAT=.7,DB=55,eqTarget=e=>{const x=Math.min(1,Math.max(0,(20*Math.log10(Ma
 const softTop=v=>v<.8?v:.8+.17*Math.tanh((v-.8)/.17);
 // a media player (Spotify, browser video...) reporting PLAYING means it's music for sure: keep the gate open.
 // The stereo/bass guess above only decides when nothing is playing, so centred, thin songs (Radiohead - Idioteque) aren't cut
-if(window.wallpaperRegisterMediaPlaybackListener)wallpaperRegisterMediaPlaybackListener(e=>{mediaPlaying=e.state===(window.wallpaperMediaIntegration?wallpaperMediaIntegration.PLAYBACK_PLAYING:1);});
+if(window.wallpaperRegisterMediaPlaybackListener)wallpaperRegisterMediaPlaybackListener(e=>{mediaPlaying=e.state===(window.wallpaperMediaIntegration?wallpaperMediaIntegration.PLAYBACK_PLAYING:1);lyAsk();});
 if(window.wallpaperRegisterAudioListener)wallpaperRegisterAudioListener(a=>{
  gate=mediaPlaying||musicLike(a)?Math.min(1,gate+.25):Math.max(0,gate-.04);   // ~30 callbacks/s: opens fast, closes over ~1s
  // auto-gain: track the loudest bin (rise ~1s, fall ~10s) so every source fills the same height,
@@ -68,6 +68,27 @@ function drawArt(hz){const on=window.coverOn&&mediaPlaying&&window.songAlbum&&ar
  if(!art||!artA)return;const s=art.width,ax=Math.round((W-s)/2),ay=Math.round(hz)-s;
  x.save();x.globalAlpha=.5*artA;x.drawImage(art,ax,ay);
  x.globalAlpha=.18*artA;x.drawImage(art.ref,ax,ay+s);x.restore();}   // and its faint reflection in the grid
+// the song's words lying on the grid's floor: a line comes up at the horizon, flows toward you and is bright while it's sung.
+// Off until you switch it on in the companion's menu; the companion sends the lines [ms, words] and, every second, where the song is
+let ly=null,lyOn=false,lyPos=0,lySeen=-1e9,lyLast=0,lyA=0;const LY_U=.68,LY_GAP=.11,LY_TXT=.84;   // where a line is as it starts, how far apart lines are (both along the floor), how much of its gap the text fills
+function lyAsk(){if(lyOn)fetch('http://127.0.0.1:8766/track',{method:'POST'}).catch(()=>{});}   // the song changed, stopped or went on: the companion looks at Spotify right away
+function lyMsg(d){lyOn=!!d.lyOn;if('lyrics'in d)ly=Array.isArray(d.lyrics)?d.lyrics.map(l=>({at:l[0],s:l[1]})):null;
+ if(d.ly==null){lySeen=-1e9;return;}const now=performance.now();lySeen=now;
+ const off=d.ly-lyPos;lyPos+=Math.abs(off)>900?off:off*.25;}                // small errors are eased out, a seek jumps
+function lyTex(l){const k=l.k=document.createElement('canvas'),q=k.getContext('2d'),F=n=>'700 '+n+'px Consolas,monospace',max=W*.62;let rows=[l.s],px=Math.round(H*.062);
+ q.font=F(px);if(q.measureText(l.s).width>max&&l.s.includes(' ')){const m=l.s.length/2;let b=-1;for(let i=0;i<l.s.length;i++)if(l.s[i]===' '&&Math.abs(i-m)<Math.abs(b-m))b=i;rows=[l.s.slice(0,b),l.s.slice(b+1)];px=Math.round(px*.72);q.font=F(px);}   // long: two rows
+ const w=Math.max(...rows.map(r=>q.measureText(r).width)),fit=Math.min(1,W*.8/w);k.width=Math.ceil(w*fit)+24;k.height=Math.round(H*.085);
+ q.font=F(px);q.textAlign='center';q.textBaseline='middle';q.fillStyle='#C9FAFF';q.shadowColor=CYAN;q.shadowBlur=10;q.setTransform(fit,0,0,1,k.width/2,0);rows.forEach((r,i)=>q.fillText(r,0,k.height*(i+.5)/rows.length));}
+function drawLyrics(now,hz){const dt=Math.min(100,now-lyLast);lyLast=now;const on=lyOn&&mediaPlaying&&ly&&now-lySeen<4000;lyA=Math.max(0,Math.min(1,lyA+(on?.04:-.06)));if(on)lyPos+=dt;
+ if(!ly||!ly.length||!lyA)return;let i=-1;while(i+1<ly.length&&ly[i+1].at<=lyPos)i++;   // the line being sung; p = that line + how far through it is
+ const a=i<0?ly[0].at-3000:ly[i].at,b=i+1<ly.length?ly[i+1].at:a+4000,p=i<0?-(ly[0].at-lyPos)/3000:i+Math.min(3,(lyPos-a)/Math.max(1,b-a));
+ x.save();for(let y=Math.ceil(hz+(H-hz)*.05);y<H;y++){                      // row by row, so it leans exactly like the grid
+  const f=(y+.5-hz)/(H-hz),q=p+(LY_U-f**(1/2.2))/LY_GAP,n=Math.round(q),l=ly[n];if(!l||!l.s)continue;
+  const v=.5-(q-n)/LY_TXT;if(v<0||v>=1)continue;if(!l.k)lyTex(l);
+  const v2=.5-(p+(LY_U-((y+1.5-hz)/(H-hz))**(1/2.2))/LY_GAP-n)/LY_TXT,k=l.k,sy=v*k.height,sh=Math.max(.5,Math.min(k.height-sy,(v2-v)*k.height)),w=k.width*(18+(W*.09-18)*f)/(W*.09),c=p-n;
+  const sung=Math.max(0,Math.min(1,(c+.1)*10,(1.12-c)*8));
+  x.globalAlpha=lyA*(.34+.6*sung)*Math.min(1,(f-.05)*8)*Math.min(1,(1-f)*5);x.drawImage(k,0,sy,k.width,sh,(W-w)/2,y,w,1);}
+ x.restore();for(let j=0;j<i-6;j++)ly[j].k=null;}                             // passed lines let go of their picture
 let t=0,glitchUntil=0,nextGlitch=performance.now()+4000;
 function frame(now){
  t=now/1000;
@@ -81,7 +102,7 @@ function frame(now){
   x.strokeStyle=`rgba(30,79,216,${.08+.35*f})`;x.beginPath();x.moveTo(0,y);x.lineTo(W,y);x.stroke();}
  for(let i=-20;i<=20;i++){x.strokeStyle='rgba(30,79,216,.22)';x.beginPath();
   x.moveTo(W/2+i*18,hz);x.lineTo(W/2+i*W*.09,H);x.stroke();}
- drawArt(hz);
+ drawArt(hz);drawLyrics(now,hz);
  const hg=x.createLinearGradient(0,hz-2,0,hz+2);hg.addColorStop(0,'transparent');hg.addColorStop(.5,'rgba(0,240,255,.55)');hg.addColorStop(1,'transparent');
  x.fillStyle=hg;x.fillRect(0,hz-2,W,4);
 

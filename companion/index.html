@@ -1247,7 +1247,8 @@ function renderMenu(m) {
     (changed ? `<div class="it go" data-act="confirm">CONFIRM · ${up(m.providers[p])}${pend.model ? ' · ' + esc(up((models.find(x => x[0] === pend.model) || [, pend.model])[1])) : ''}${restyle ? ' · ' + up(pend.style) + ' STYLE' : ''}</div>` : '') +
     '<div class="sep"></div>' +
     (G ? '<div class="it off">Models &amp; updates · off in game mode</div>' : `<div class="it" data-act="models">Models &amp; updates${(m.updates || []).length ? ` <span class="cnt">${m.updates.length}</span>` : ''}</div>`) +
-    `<div class="it" data-act="cover" role="switch" aria-checked="${!!m.st.cover}" title="The playing album's cover, see-through behind the wallpaper's EQ">Cover on wallpaper <span class="sw${m.st.cover ? ' on' : ''}">${m.st.cover ? 'ON' : 'OFF'}</span></div>` +
+    [['cover', 'Cover', "The playing album's cover, see-through behind the wallpaper's EQ"], ['lyrics', 'Lyrics', "The song's words flowing along the wallpaper's grid. Looked up on lrclib.net by title, artist, album and length"]].map(([k, n, t]) =>
+      `<div class="it" data-act="${k}" role="switch" aria-checked="${!!m.st[k]}" title="${t}">${n} on wallpaper <span class="sw${m.st[k] ? ' on' : ''}">${m.st[k] ? 'ON' : 'OFF'}</span></div>`).join('') +
     '<div class="it" data-act="restart">Restart</div><div class="it quit" data-act="quit">Quit</div>';
   placeMenu();
 }
@@ -1273,7 +1274,7 @@ menuEl.addEventListener('click', e => { const dd = e.target.closest('.ddcur'); i
   if (a === 'pprov') { pend = { ...pend, provider: t.dataset.v, model: modelOf(m, t.dataset.v) }; return renderMenu(m); }   // just look: nothing changes yet
   if (a === 'pstyle') { pend.style = t.dataset.v; return renderMenu(m); }
   if (a === 'pmodel') { pend.model = t.dataset.v; return renderMenu(m); }
-  if (a === 'cover') { cc.act('cover'); m.st = { ...m.st, cover: !m.st.cover }; return renderMenu(m); }   // stays open, so you see it switch
+  if (a === 'cover' || a === 'lyrics') { cc.act(a); m.st = { ...m.st, [a]: !m.st[a] }; return renderMenu(m); }   // stays open, so you see it switch
   closeMenu();
   if (a === 'confirm') { if (pend.provider !== m.st.provider) cc.act('provider', pend.provider); if (pend.model) cc.act('model', pend.model);
     if (pend.style !== m.st.style) { cfg.style = pend.style; cc.act('style', pend.style); line('sys', '⟳ talking style: ' + up(pend.style)); say.scrollTop = 1e9; } return; }   // main applies provider first, so the model lands on it
