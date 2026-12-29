@@ -84,11 +84,12 @@
   const loaded = new Set();                     // covers already fetched: drawn at once; new ones fade in when they arrive
   el.addEventListener('load', e => { if (e.target.tagName === 'IMG') { loaded.add(e.target.src); e.target.classList.add('ld'); } }, true);
   const pic = (url, cls = '') => `<img class="${cls}${loaded.has(url) ? ' ld' : ''}" alt="" decoding="async" loading="lazy" ${url ? `src="${esc(url)}"` : ''}>`;
-  const cover = (it, cls = '') => it.kind === 'liked' ? `<span class="splikedart ${cls}">${I.heart}</span>` : pic(it.art, cls);
-  const card = (it, sec) => `<div class="spcard${it.kind === 'artist' ? ' round' : ''}" data-i="${reg(it, sec)}" data-k="${esc(keyOf(it))}">${cover(it)}<a class="spfab" data-play="1" title="Play">${I.play}</a><b>${esc(it.name)}</b><span>${names(it)}</span></div>`;
+  const cover = (it, cls = '') => it.kind === 'user' && !it.art ? `<span class="splikedart spnopic ${cls}">${esc((it.name || '?')[0].toUpperCase())}</span>` : it.kind === 'liked' ? `<span class="splikedart ${cls}">${I.heart}</span>` : pic(it.art, cls);
+  const card = (it, sec) => `<div class="spcard${['artist', 'user'].includes(it.kind) ? ' round' : ''}" data-i="${reg(it, sec)}" data-k="${esc(keyOf(it))}">${cover(it)}${it.kind === 'user' ? '' : `<a class="spfab" data-play="1" title="Play">${I.play}</a>`}<b>${esc(it.name)}</b><span>${names(it)}</span></div>`;
+  const num = n => n.toLocaleString('en-GB');
   const day = t => t ? new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
   const trackRow = (it, n, sec, opt) => `<div class="sptr"${opt.mix || opt.drag ? ' draggable="true"' : ''} data-i="${reg(it, sec)}" data-uri="${esc(it.uri)}"><span class="spn"><em>${n}</em><a data-tog="1" title="Play">${I.play}</a></span>
-      <span class="sptt">${opt.art !== false ? cover(it) : ''}<span><b>${esc(it.name)}</b><i>${names(it)}</i></span></span>${opt.when ? `<span class="spal">${day(it.added)}</span>` : opt.album ? `<span class="spal"${it.albumId ? ' data-alb="1"' : ''}>${esc(it.album)}</span>` : ''}${opt.mix ? mixCells(it) : ''}
+      <span class="sptt">${opt.art !== false ? cover(it) : ''}<span><b>${esc(it.name)}</b><i>${names(it)}</i></span></span>${opt.when ? `<span class="spal">${day(it.added)}</span>` : it.plays && opt.plays ? `<span class="spal" title="Times played">${num(it.plays)}</span>` : opt.album ? `<span class="spal"${it.albumId ? ' data-alb="1"' : ''}>${esc(it.album)}</span>` : ''}${opt.mix ? mixCells(it) : ''}
       <a class="sppl" title="Add to playlist">${I.plus}</a><span class="spdur">${fmt(it.dur)}</span><a class="spmore" title="More options for ${esc(it.name)}">${I.more}</a>${opt.mix ? mixChip(it.uri, opt.next?.[n - 1]) : ''}</div>`;
   const tracks = (items, sec, opt = {}) => `<div class="sptracks${opt.drag && !opt.mix ? ' drag' : ''}${opt.mix ? ' mix' : opt.album ? ' wide' : ''}" data-sec="${sec}">${opt.head ? `<div class="sptrh"><span class="spn">#</span><span>Title</span>${opt.mix ? '<span class="spkey">Key</span><span class="spbpm">BPM</span>' : opt.album ? `<span class="spal">${opt.col || 'Album'}</span>` : ''}<span></span><span class="spdur">⏱</span><span></span></div>` : ''}${items.map((it, i) => trackRow(it, i + 1, sec, opt)).join('')}</div>`;
   const section = (title, body) => body ? `<div class="spsec"><h2>${esc(title)}</h2>${body}</div>` : '';
@@ -151,7 +152,7 @@
   }
   let warmT = 0;                                // resting on a cover fetches its page, so the click finds it ready
   el.addEventListener('mouseover', e => { clearTimeout(warmT); const n = e.target.closest('[data-i], [data-l]'); if (!n) return;
-    const it = n.dataset.l ? libShown[+n.dataset.l] : rows[+n.dataset.i]; if (!it || it.kind === 'track') return;
+    const it = n.dataset.l ? libShown[+n.dataset.l] : rows[+n.dataset.i]; if (!it || !PAGES[it.kind]) return;
     warmT = setTimeout(() => { if (!cache.has(keyOf(it)) && loading.size < 2) load(it); }, 140); });
   const sig = p => (p.items || []).map(t => t.uri).join() + (p.albums?.length || 0) + p.b.info;
   async function show(v) {
@@ -160,6 +161,7 @@
     if (v.type === 'home') { homeView(); view.scrollTop = v.top || 0; return; }
     if (v.type === 'search') { searchView(v); view.scrollTop = v.top || 0; return; }
     if (v.type === 'me') { meView(); view.scrollTop = v.top || 0; return; }
+    if (v.type === 'user') { userView(v); view.scrollTop = v.top || 0; return; }
     const it = v.item, k = keyOf(it), c = cache.get(k); v.page = null;
     if (c) { draw(v, c); view.scrollTop = v.top || 0; if (Date.now() - c.t < 30e3) return; }
     else { rows = []; const wait = '<div class="sptr spsk"><span></span><span class="sptt"><u></u><span><s></s><s></s></span></span></div>'.repeat(9);
@@ -181,7 +183,7 @@
     const html = banner(p.b, v.item) + (p.albums ? artistBody(p) : mixes[k]?.on ? mixBody(k, p) : p.items.length ? tracks(MIX.arrange(p.items, orders[k]), 0, orders[k]?.startsWith('added') ? { ...opt, when: 1, col: 'Date added' } : opt) : `<p class="spnone">${L('Empty shard.', 'No songs here yet.')}</p>`);
     paint(html, null, again); tintOf(p.b.art).then(t => cur === v && setTint(t));
     if (f) { view.querySelector('.spfind input').value = f; refilter(); }
-    if (mixes[k]?.on) readMix(v);
+    if (mixes[k]?.on) readMix(v); if (p.albums) getExtras(v);
   }
 
   async function pages(path, key, max) {        // follow Spotify's `next` links: every page up to max items
@@ -200,10 +202,12 @@
     await Promise.all([0, 1, 2].map(async () => { while (n < at.length) { const i = n++, x = await api('GET', `${path}?limit=${per}&offset=${at[i]}`); if (x.status === 200) got[i + 1] = x.json.items; else ok = false; } }));
     return now(ok);
   }
+  const byUri = async uris => { const out = []; for (let i = 0; i < (uris?.length || 0); i += 50) { const r = await api('GET', '/tracks?ids=' + uris.slice(i, i + 50).map(u => u.split(':')[2]).join()); out.push(...(r.json?.tracks || []).map(t => track(t)).filter(Boolean)); } return out; };
   const PAGES = {
     async playlist(p, part) {
       const x = await longList(`/playlists/${p.id}/items`, 100, 1000, y => dated(track(y.item || y.track), y.added_at), (items, total, done) => ({ items, done, opt: { album: 1, head: 1 },   // every song, liked or not
         b: { ...p, label: 'Playlist', info: `${(p.sub || '').replace('Playlist • ', '')} • ${total} songs, ${done ? mins(items) : '…'}` } }), part);
+      if (x.fail && [403, 404].includes(x.fail.status)) { const items = await byUri(await cc.call('sp-list', p.uri)); if (items.length) return { items, done: true, opt: { album: 1, head: 1 }, b: { ...p, label: 'Playlist', info: `${p.by || 'Spotify'} • ${items.length} songs, ${mins(items)}` } }; }   // the daylist and mixes
       return x.fail ? { fail: x.fail.status === 403 || x.fail.status === 404 ? L('Spotify keeps this tracklist locked. Hit play: the songs show in the queue.', 'Spotify doesn\'t show this playlist\'s songs to other apps. Press play and they appear in the queue.') : why(x.fail) } : x;
     },
     async liked(_, part) {
@@ -222,17 +226,28 @@
     async artist(a) {
       // Spotify no longer gives apps an artist's top tracks (403): Popular = a search for their songs, which Spotify ranks by popularity
       const [info, pop, { all, r }] = await Promise.all([api('GET', '/artists/' + a.id), api('GET', '/search?type=track&limit=10&q=' + encodeURIComponent('artist:"' + a.name + '"')),
-        pages(`/artists/${a.id}/albums?include_groups=album,single&limit=10`, null, 60)]);   // 10 a page is Spotify's max here
+        pages(`/artists/${a.id}/albums?include_groups=album,single,compilation&limit=10`, null, 80)]);   // 10 a page is Spotify's max here
       if (info.status !== 200 && r.status !== 200) return { fail: why(info) };
       const [top, rel] = await Promise.all([caps.artistTop === 'yes' ? api('GET', `/artists/${a.id}/top-tracks`) : 0, caps.related === 'yes' ? api('GET', `/artists/${a.id}/related-artists`) : 0]);   // closed to apps today; sp-watch notices if they open
-      const items = (top?.json?.tracks || (pop.json?.tracks?.items || []).filter(t => t.artists?.some(x => x.id === a.id))).map(t => track(t)).filter(Boolean).slice(0, top?.json?.tracks ? 10 : 5);
-      return { items, done: true, albums: all.map(albumIt).filter(Boolean), fans: (rel?.json?.artists || []).map(artistIt), b: { kind: 'artist', name: a.name, art: art(info.json?.images, 1) || a.art, round: 1, label: 'Artist', info: '' } };
+      const items = (top?.json?.tracks || (pop.json?.tracks?.items || []).filter(t => t.artists?.some(x => x.id === a.id))).map(t => track(t)).filter(Boolean).slice(0, 10);
+      const f = await cc.call('sp-facts', { id: a.id, uris: items.map(t => t.uri) }).catch(() => null);
+      if (f) { items.forEach(t => { t.plays = f.plays[t.uri]; }); items.sort((x, y) => (y.plays || 0) - (x.plays || 0)); }
+      const genres = info.json?.genres?.length ? info.json.genres.join(', ') : f?.genres || '';
+      return { items, done: true, albums: all.map(albumIt).filter(Boolean), fans: (rel?.json?.artists || []).map(artistIt), facts: f && { ...f, genres }, b: { kind: 'artist', name: info.json?.name || a.name, art: info.json?.images?.[0]?.url || a.art, round: 1, label: 'Artist', info: f ? [f.verified && 'Verified', f.listeners && num(f.listeners) + ' monthly listeners', f.followers && num(f.followers) + ' followers'].filter(Boolean).join(' • ') : '' } };
     },
   };
   let disc = 'album';
-  const artistBody = p => section('Popular', p.items.length ? tracks(p.items, 0, { album: 1 }) : '')
-    + `<div class="spsec"><h2>Discography</h2><div class="spchips" data-chips="disc"><a data-f="album" class="${disc === 'album' ? 'on' : ''}">Albums</a><a data-f="single" class="${disc === 'single' ? 'on' : ''}">Singles and EPs</a></div>`
-    + grid(p.albums.filter(x => ['Single', 'EP'].includes(x.type) === (disc === 'single')), 1) + '</div>' + shelf('Fans also like', p.fans || [], 2);
+  // the shelves only the app's own artist page has: read once per artist, if you stay on the page for a moment
+  const extras = new Map(); let exT = 0;
+  function getExtras(v, now) { const id = v.item.id; clearTimeout(exT); if (extras.has(id) && !(now && extras.get(id).err)) return;
+    exT = setTimeout(async () => { if (cur !== v || !open()) return; extras.set(id, { busy: true }); if (now && v.page) draw(v, v.page); const r = await cc.call('sp-social', { id, artist: true }).catch(() => null);
+      extras.set(id, r && !r.error ? r : { err: socWhy(r?.error) }); if (cur?.item?.id === id && cur.page) draw(cur, cur.page); }, now ? 0 : 1200); }
+  const SEC = { user: 'Profile', artist: 'Artist', playlist: 'Playlist', album: 'Album', track: 'Song' }, subbed = l => l.map(x => ({ ...x, sub: SEC[x.kind] }));
+  const about = f => f && (f.bio || f.genres) ? section('About', (f.genres ? `<p class="spsmall">${esc(f.genres)}</p>` : '') + (f.bio ? `<p class="spbio" data-act="bio" title="Show more or less">${esc(noTags(f.bio))}</p>` : '')) : '';
+  const extraHtml = x => !x || x.busy ? `<p class="spsmall">${L('Pulling the rest off the wire…', 'Reading the rest from the Spotify app…')}</p>` : x.err ? `<p class="spsmall">${esc(x.err)} <a data-act="extras">Try again</a></p>` : x.secs.map((s, i) => shelf(s.title, subbed(s.items), 60 + i)).join('');
+  const artistBody = (p, x = extras.get(cur.item.id)) => section('Popular', p.items.length ? tracks(p.items, 0, { album: 1, plays: 1 }) : '') + (x?.pick ? section('Artist pick', grid(subbed([x.pick]), 59)) : '')
+    + `<div class="spsec"><h2>Discography</h2><div class="spchips" data-chips="disc"><a data-f="album" class="${disc === 'album' ? 'on' : ''}">Albums</a><a data-f="single" class="${disc === 'single' ? 'on' : ''}">Singles and EPs</a><a data-f="compilation" class="${disc === 'compilation' ? 'on' : ''}">Compilations</a></div>`
+    + (grid(p.albums.filter(x => (['Single', 'EP'].includes(x.type) ? 'single' : x.type === 'Compilation' ? 'compilation' : 'album') === disc), 1) || '<p class="spsmall">None.</p>') + '</div>' + about(p.facts) + (x?.secs?.some(s => s.title === 'Fans also like') ? '' : shelf('Fans also like', p.fans || [], 2)) + extraHtml(x);
 
   // ---- Home: the last things you played as tiles, then as shelves
   let homeKey = '';
@@ -287,19 +302,43 @@
   let me = store('spMe', null), watch = null, topR = 'short_term'; const tops = {};
   const unread = () => watch?.news.filter(n => n.found > watch.seenAt).length || 0;
   const drawMe = () => { swapImg($('.spme img'), me?.art || ''); $('.spme').dataset.l = (me?.name || '?')[0].toUpperCase(); $('.spme').classList.toggle('new', !!unread()); };
-  async function getMe() { const r = await api('GET', '/me'); if (r.status === 200 && r.json?.id) { meId = r.json.id; me = { name: r.json.display_name || r.json.id, art: art(r.json.images, 1), id: r.json.id }; keep('spMe', me); } drawMe(); }
+  async function getMe() { const r = await api('GET', '/me'); if (r.status === 200 && r.json?.id) { meId = r.json.id; me = { name: r.json.display_name || r.json.id, art: [...(r.json.images || [])].sort((a, b) => (b.width || 0) - (a.width || 0))[0]?.url || '', id: r.json.id }; keep('spMe', me); } drawMe(); }
   async function getWatch(how) { const w = await cc.call('sp-watch', how).catch(() => null); if (!w?.news) return; watch = w; caps = w.caps; keep('spCaps', caps); drawMe(); if (cur?.type === 'me') meView(true); }
   async function getTop(k) { if (!topOk || tops[k]) return; const [a, t] = await Promise.all(['artists', 'tracks'].map(x => api('GET', `/me/top/${x}?time_range=${k}&limit=20`))); if (a.status === 403) topOk = false; else if (a.status !== 200) return say(why(a)); else tops[k] = { a: a.json.items.map(artistIt), t: (t.json?.items || []).map(x => track(x)).filter(Boolean) }; if (cur?.type === 'me') meView(true); }
+  // Followers, their profiles and what friends are playing: only Spotify's own app shows these, so main.js reads them there out of sight (3-6 s). The last reading shows meanwhile
+  let soc = store('spSoc', { t: 0, followers: [], activity: [] }), socP = null, socErr = ''; const users = new Map();
+  const SOCERR = { closed: ['Spotify\'s asleep. Wake the app first.', 'Open the Spotify app first, then refresh.'], game: ['Not mid-game.', 'Not while a full-screen game is running.'] }, socWhy = e => L(...(SOCERR[e] || ['Couldn\'t pull that off the wire.', 'Couldn\'t read that from the Spotify app.']));
+  const friend = x => ({ kind: 'user', id: x.id, uri: x.uri, name: x.name, art: x.art, sub: 'Profile' });
+  const past = (w, t) => { const m = Math.round((Date.now() - t) / 6e4); return w === 'now' ? m < 3 ? 'Listening now' : `Listening ${m} min ago` : esc(w) + ' ago'; };
+  const actRow = x => `<div class="spfr${x.when === 'now' ? ' on' : ''}" data-i="${reg({ ...x.track, art: x.track.art || '', sub: x.track.sub || x.artist?.name || '' }, 30)}" title="Play ${esc(x.track.name)}"><a data-friend="${esc(x.id)}" title="${esc(x.name)}'s profile">${cover(friend(x))}</a><span><b><a data-friend="${esc(x.id)}">${esc(x.name)}</a><em>${past(x.when, soc.t)}</em></b><i>${esc(x.track.name)} • ${x.artist ? `<a data-artist="${esc(x.artist.id)}">${esc(x.artist.name)}</a>` : ''}</i>${x.from ? `<i class="spfrom">${esc(x.from.name)}</i>` : ''}</span>${x.track.art ? pic(x.track.art, 'spfrc') : ''}</div>`;
+  const reload = busy => `<p class="spsmall">${busy ? L('Reading the wire…', 'Reading from the Spotify app…') : esc(socErr) || 'Updated ' + ago(soc.t)}${busy ? '' : ' <a data-act="social">Refresh</a>'}</p>`;
+  const socHtml = () => section('Listening activity', reload(!!socP) + (soc.activity.length ? `<div class="spfrs">${soc.activity.map(actRow).join('')}</div>` : soc.t ? '<p class="spsmall">None of your friends are sharing what they play right now.</p>' : ''))
+    + (soc.followers.length ? shelf(`Followers (${soc.followers.length})`, soc.followers.map(friend), 31) : '');
+  function getSoc(force) { if (socP || !me?.id || (!force && Date.now() - soc.t < 12e4)) return;
+    socErr = ''; socP = cc.call('sp-social', { id: encodeURIComponent(me.id) }).then(async r => { if (!r || r.error) { socErr = socWhy(r?.error); return; }
+      const full = new Map((await byUri([...new Set(r.activity.map(x => x.track.uri))])).map(t => [t.uri, t])); r.activity.forEach(x => { x.track = full.get(x.track.uri) || { ...x.track, kind: 'track' }; });
+      soc = { t: Date.now(), ...r }; keep('spSoc', soc); }).catch(() => { socErr = socWhy(); }).finally(() => { socP = null; if (cur?.type === 'me') meView(true); });
+    if (cur?.type === 'me') meView(true); }
+  setInterval(() => { if (open() && cur?.type === 'me' && document.hasFocus() && !socErr) getSoc(); }, 15e3);   // live while you look at it: read again every 2 minutes
+  function userView(v, keepPos) {
+    rows = []; const u = v.item, p = users.get(u.id), a = soc.activity.find(x => x.id === u.id);
+    paint(`<div class="spbanner round">${cover(u)}<div><span>${p?.follows ? 'Profile • Follows you' : 'Profile'}</span><h1>${esc(u.name)}</h1><i>${esc((p?.stats || []).join(' • '))}</i></div></div><p class="spsmall">${v.busy ? L('Reading the wire…', 'Reading from the Spotify app…') : esc(v.err || '')}${v.busy ? '' : ' <a data-act="social">Refresh</a>'} <a data-act="app">Open in Spotify</a></p>
+      ${a ? section('Listening activity', `<div class="spfrs">${actRow(a)}</div>`) : ''}${(p?.secs || []).map((s, i) => shelf(s.title, subbed(s.items), 40 + i)).join('')}`, null, keepPos);
+    tintOf(u.art).then(t => cur === v && setTint(t)); if (!p && !v.busy && !v.err) getUser(v);
+  }
+  async function getUser(v, force) { if (v.busy || (!force && users.has(v.item.id))) return; v.busy = true; v.err = ''; userView(v, true);
+    const r = await cc.call('sp-social', { id: v.item.id, one: true }).catch(() => null); v.busy = false; if (!r || r.error) v.err = socWhy(r?.error); else users.set(v.item.id, r); if (cur === v) userView(v, true); }
   function meView(keepPos) {
     rows = []; const n = k => lib.filter(x => x.kind === k).length, T = tops[topR], w = watch, was = w?.was ?? w?.seenAt, mine = Object.keys(WAITS).filter(k => w?.caps[k] === 'no').map(k => WAITS[k]);
-    paint(`<div class="spbanner round">${pic(me?.art)}<div><span>Profile</span><h1>${esc(me?.name || 'You')}</h1><i>${n('playlist')} playlists • ${n('album')} saved albums • following ${n('artist')} artists</i></div></div>
+    paint(`<div class="spbanner round">${pic(me?.art)}<div><span>Profile</span><h1>${esc(me?.name || 'You')}</h1><i>${n('playlist')} playlists • ${n('album')} saved albums • following ${n('artist')} artists${soc.followers.length ? ` • ${soc.followers.length} followers` : ''}</i></div></div>
+      ${socHtml()}
       <div class="spsec"><h2>Your top artists and songs</h2>${topOk ? `<div class="spchips" data-chips="top">${Object.entries(RANGE).map(([k, l]) => `<a data-f="${k}" class="${k === topR ? 'on' : ''}">${l}</a>`).join('')}</div>` : '<div class="splinkit"><span><b>See who and what you play most</b><i>One click on Spotify\'s own page. Following artists from here needs it too.</i></span><a data-act="link">Link again</a></div>'}</div>
       ${T ? shelf('Artists', T.a.map(x => ({ ...x })), 1) + section('Songs', tracks(T.t.slice(0, 10), 0, { album: 1 })) : ''}
       <div class="spsec"><h2>Account and settings</h2><div class="spacc">${me ? `<a data-url="https://open.spotify.com/user/${esc(encodeURIComponent(me.id))}">Public profile</a>` : ''}${ACCOUNT.map(([p, l]) => `<a data-url="https://www.spotify.com/account/${p}/">${l}</a>`).join('')}<a data-act="link">Link Spotify again</a></div><p class="spsmall">These open in your browser. Spotify keeps the plan, email and password off limits to other apps.</p></div>
       <div class="spsec"><h2>What's new in Spotify</h2><p class="spsmall">${w ? `App version ${esc(w.version || 'unknown')} • checked ${w.checkedAt ? ago(w.checkedAt) : 'never'}` : 'Checking…'} <a data-act="watch">Check now</a></p>
         <div class="spnews">${(w?.news || []).slice(0, 12).map(x => `<a data-url="${esc(x.url)}" class="${x.found > was ? 'new' : ''}"><b>${esc(x.title)}</b><i>${{ app: 'Spotify app', api: 'For developers', version: 'Update', cap: 'New here' }[x.kind] || ''} • ${new Date(x.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</i></a>`).join('')}</div>
         ${mine.length ? `<p class="spsmall">Spotify keeps these closed to other apps. They switch on here by themselves if it opens them: ${esc(mine.join(', '))}.</p>` : ''}</div>`, null, keepPos);
-    getTop(topR); if (unread()) { w.was = w.seenAt; w.seenAt = Date.now(); drawMe(); cc.call('sp-watch', 'seen'); }
+    getTop(topR); if (!socErr) getSoc(); if (unread()) { w.was = w.seenAt; w.seenAt = Date.now(); drawMe(); cc.call('sp-watch', 'seen'); }
   }
 
   // ---- search, like Spotify's: results as you type; All = top result + songs side by side, then artists / albums / playlists
@@ -352,7 +391,8 @@
     if (it.kind === 'liked') { meId ||= (await api('GET', '/me')).json?.id;
       if (meId) r = await play({ context_uri: `spotify:user:${meId}:collection`, ...(t && { offset: { uri: t.uri } }) }, k, first);
       if (!r?.ok && r?.status !== 404) { const p = c || await load(it), i = Math.max(0, p.items?.findIndex(x => x.uri === t?.uri) ?? 0), u = (p.items || []).slice(i, i + 50).map(x => x.uri); if (u.length) { from = { key: k, uris: new Set(u) }; r = await play({ uris: u }, k, first); } } }
-    else r = await play({ context_uri: it.uri, ...(t && { offset: { uri: t.uri } }) }, k, first);
+    else { r = await play({ context_uri: it.uri, ...(t && { offset: { uri: t.uri } }) }, k, first);
+      if (!r.ok && /:37i9dQ\w+$/.test(it.uri)) { const p = c || await load(it), i = Math.max(0, p.items?.findIndex(x => x.uri === t?.uri) ?? 0), u = (p.items || []).slice(i).map(x => x.uri); if (u.length) { from = { key: k, uris: new Set(u) }; r = await play({ uris: u }, null, p.items[i]); } } }   // a daylist or mix Spotify won't start by name: its songs are handed over instead
     if (r && !r.ok) say(why(r));
   }
   async function playOrder(k, list, t) {        // a list in an order Spotify doesn't know (sorted, true shuffle): the songs are handed over one by one, top to bottom
@@ -380,7 +420,8 @@
       if (kind === 'search') { ff = chip.dataset.f; return searchView(cur, true); }
       disc = chip.dataset.f; return draw(cur, cur.page); }
     const mx = e.target.closest('[data-mx]'); if (mx) return mixAct(mx);
-    const act = e.target.closest('[data-act]')?.dataset.act;
+    const act = e.target.closest('[data-act]')?.dataset.act; if (act === 'bio') return e.target.closest('.spbio').classList.toggle('all'); if (act === 'extras') return getExtras(cur, true); if (act === 'social') return cur.type === 'user' ? getUser(cur, true) : getSoc(true);
+    const fr = e.target.closest('[data-friend]'); if (fr) return go({ type: 'user', item: friend(soc.activity.find(x => x.id === fr.dataset.friend)) });
     if (act === 'link') return link(); if (act === 'watch') { say('Checking Spotify for updates…'); return getWatch('now').then(() => say(watch ? 'Checked. Everything here is current.' : 'Couldn\'t check just now.')); }
     const url = e.target.closest('[data-url]'); if (url) return cc.call('open', url.dataset.url);
     if (act) { const it = cur.item;
@@ -395,6 +436,7 @@
     const node = e.target.closest('[data-i]'), it = node && rows[+node.dataset.i]; if (!it) return;
     const more = e.target.closest('.spmore'); if (more) return ctxMenu(it, more);
     const pl = e.target.closest('.sppl'); if (pl) return plMenu(it, pl);
+    if (it.kind === 'user') return go({ type: 'user', item: it }); if (node.classList.contains('spfr')) return playRun([it], it);
     if (e.target.closest('[data-play]')) return playItem(it);
     if (it.kind !== 'track') return go({ type: 'page', item: it });
     if (e.target.closest('[data-alb]')) return go({ type: 'page', item: { kind: 'album', id: it.albumId, name: it.album, art: it.big, uri: 'spotify:album:' + it.albumId } });
@@ -620,7 +662,7 @@
   const box = at => at.getBoundingClientRect ? at.getBoundingClientRect() : at, linkOf = u => 'https://open.spotify.com/' + u.split(':').slice(1).join('/');
   const copy = u => navigator.clipboard.writeText(linkOf(u)).then(() => say('Link copied.'), () => say('Couldn\'t copy the link.'));
   function itemMenu(it, at) {             // right-click on a playlist, album, artist or podcast
-    const a = box(at); if (it.kind === 'liked') return popList(it.name, [['Play', () => playItem(it)]], a);
+    const a = box(at); if (it.kind === 'user') return popList(it.name, [['Go to profile', () => go({ type: 'user', item: it })], ['Open in Spotify', () => cc.call('open', it.uri)]], a); if (it.kind === 'liked') return popList(it.name, [['Play', () => playItem(it)]], a);
     const own = mine(it), saved = loveKnown.get(it.uri) ?? lib.some(x => x.uri === it.uri);   // from what's here already, so the menu opens at once
     popList(it.name, [['Play', () => playItem(it)],
       ...(own ? [['Edit details', () => sheet(it)], ['Move to folder ›', () => folderMenu(it, a)],

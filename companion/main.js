@@ -1358,9 +1358,10 @@ const ghosted = job => { const r = ghostRun.then(async () => {
     return up ? await job() : 'closed';
   } finally { g.stdin.end(); await gone; }
 }); ghostRun = r.catch(() => {}); return r; };
+const uiaRefs = ['UIAutomationClient', 'UIAutomationTypes', 'WindowsBase'].map(n => '-r:' + path.join(process.env.WINDIR || 'C:\\Windows', 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'WPF', n + '.dll'));
 // Spotify's equalizer: tools/speq.exe (built once, like spfade) moves the sliders in the app's settings. Not in game mode over a full-screen game: even an invisible window on top can cost it frames
 const setEq = async g => g !== null && !(Array.isArray(g) && g.length === 6 && g.every(Number.isFinite)) ? 'stuck' : gameMode() && busy.full ? 'game' : ghosted(async () => {
-  const wpf = path.join(process.env.WINDIR || 'C:\\Windows', 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'WPF'), exe = await built('speq', ['-r:' + path.join(wpf, 'UIAutomationClient.dll'), '-r:' + path.join(wpf, 'UIAutomationTypes.dll'), '-r:' + path.join(wpf, 'WindowsBase.dll')]); if (!exe) return 'none';
+  const exe = await built('speq', uiaRefs); if (!exe) return 'none';
   return new Promise(res => execFile(exe, g ? g.map(v => v.toFixed(1)) : ['off'], { windowsHide: true, timeout: 40e3 }, (e, o = '') => res(o.trim() || 'stuck')));
 }).catch(() => 'stuck');
 // what's set in Spotify now, from its settings file: each gain is a fraction of 2^31 across -12..+12 dB
@@ -1388,6 +1389,24 @@ function realMix({ uri, on } = {}) {
 }
 // Queue moves the Web API doesn't have, through the command-line tool that comes with the Spotify app (needs the app open on this PC)
 const spCli = (...a) => new Promise((ok, no) => execFile(path.join(process.env.LOCALAPPDATA, 'Microsoft', 'WindowsApps', 'spotify_cli.exe'), a, { windowsHide: true, timeout: 30e3, maxBuffer: 1 << 23 }, (e, o) => e ? no(e) : ok(o)));
+// Followers + what friends are playing (id = you), or one person's profile (one = true): tools/spsocial.exe reads the app's own pages, unseen. { error } if it can't
+const spSocial = async ({ id, one, artist } = {}) => {
+  if (!/^[\w.%~!*'()@+-]{1,128}$/.test(id)) return { error: 'none' }; if (gameMode() && busy.full) return { error: 'game' };
+  const S = require('./sp-social'), who = `spotify:${artist ? 'artist' : 'user'}:${id}`, page = one || artist ? who : who + ':followers';
+  const out = await ghosted(async () => { const exe = await built('spsocial', uiaRefs); return exe ? new Promise(res => execFile(exe, one || artist ? [page] : [page, 'activity'], { windowsHide: true, timeout: 45e3, maxBuffer: 1 << 23 }, (e, o) => res(o || ''))) : ''; });
+  if (/^closed/.test(out)) return { error: 'closed' };
+  const got = S.split(out); if (!got[page]?.length) return { error: 'none' };
+  if (artist) { const p = S.artist(got[page], id); await S.pictures([...p.secs.flatMap(s => s.items), ...(p.pick ? [p.pick] : [])], spCli); return p; }
+  if (one) { const p = S.profile(got[page]); await S.pictures(p.secs.flatMap(s => s.items), spCli); return p; }
+  const r = { followers: S.people(got[page]), activity: S.activity(got.activity) }; await S.pictures([...r.followers, ...r.activity], spCli); return r;
+};
+// an artist's numbers and biography, and how often songs were played: also only in the app's command-line tool
+const spFacts = async ({ id, uris = [] } = {}) => { if (!/^\w{22}$/.test(id)) return null;
+  const ask = async (list, f) => list.length ? JSON.parse(await spCli('lookup', ...list, '--fields', f, '--format', 'json')).entities || [] : [], val = (e, k) => e?.metadata?.find(m => m.field === k)?.value;
+  const [[a], songs] = await Promise.all([ask(['spotify:artist:' + id], 'monthly_listeners,followers,is_verified,genres'), ask(uris.filter(u => /^spotify:track:\w{22}$/.test(u)).slice(0, 40), 'total_plays').catch(() => [])]);
+  return { bio: a?.description || '', listeners: +val(a, 'monthly_listeners') || 0, followers: +val(a, 'followers') || 0, verified: val(a, 'is_verified') === 'true', genres: val(a, 'genres') || '', plays: Object.fromEntries(songs.map(e => [e.uri, +val(e, 'total_plays') || 0])) }; };
+// the songs of a playlist the Web API keeps shut (daylist, Daily Mix...): the app's own command-line tool lists them
+const spList = async uri => /^spotify:playlist:\w{22}$/.test(uri) ? (JSON.parse(await spCli('playlist', 'get', uri, '--limit', '500', '--format', 'json')).tracks || []).map(t => t.uri).filter(u => /^spotify:track:\w{22}$/.test(u)) : null;
 async function spQueue({ op, uri, i, to, at } = {}) {   // move: from i to `to`, where the song `at` is now
   if (!/^spotify:(track|episode):\w{22}$/.test(uri)) return false;
   const next = async () => JSON.parse(await spCli('queue', 'list', '--format', 'json')).next_tracks || [];
@@ -1654,6 +1673,9 @@ ipcMain.handle('call', async (e, name, a) => {
   if (name === 'mix-play') return playMix(a || {}).catch(e => ({ status: 0, error: String(e.message) }));
   if (name === 'mix-set') return mix?.set(a || {});
   if (name === 'sp-mix-real') return realMix(a);
+  if (name === 'sp-social') return spSocial(a).catch(() => ({ error: 'none' }));
+  if (name === 'sp-facts') return spFacts(a).catch(() => null);
+  if (name === 'sp-list') return spList(String(a)).catch(() => null);
   if (name === 'sp-queue') return spQueue(a).catch(() => false);
   if (name === 'art') return viewArt(String(a || ''));
   if (name === 'art-warm') { artWarm(); return true; }
@@ -1698,7 +1720,7 @@ Write one short, playful message the user might send next: a fun twist on this e
     setTimeout(() => { try { p.kill(); } catch {} }, 60e3);
     p.stdin.end('Reply with just: ok');
   });
-  if (name === 'open') { if (/^(https?:\/\/|spotify:[a-z:A-Z0-9]*$)/.test(a)) { if (a.startsWith('spotify:')) await ghostRun; shell.openExternal(a); } return true; }   // a link in a reply: the user's browser
+  if (name === 'open') { if (/^(https?:\/\/|spotify:[\w:.%-]*$)/.test(a)) { if (a.startsWith('spotify:')) await ghostRun; shell.openExternal(a); } return true; }   // a link in a reply: the user's browser
   if (name === 'fork') { forks.set(a.tab, a.at && a.sid ? { sid: a.sid, at: a.at } : null); return true; }
 });
 let quitting = false;
