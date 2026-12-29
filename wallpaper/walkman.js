@@ -301,13 +301,14 @@ function songLine() { const t = songTitle.length > 26 ? songTitle.slice(0, 25) +
 const IN_WALL = !window.cc;                            // window.cc exists only in the companion's own page
 let comp = { mood: 'idle', mouth: false, t: -1e9 }, teleportReq = false, everLinked = false, handBack = false;   // handBack: the chat just stopped drawing him on top
 if (IN_WALL && !/still/.test(Q)) try { const es = new EventSource('http://127.0.0.1:8766/events');
-  es.onmessage = e => { const d = JSON.parse(e.data); if (d.teleport) teleportReq = true;
+  es.onmessage = e => { const d = JSON.parse(e.data); window.coverOn = !!d.cover; if (d.teleport) teleportReq = true;
     if (d.quips) quipPool = d.quips.slice(); if (d.tips) tips = d.tips; if (d.style) chillStyle = d.style; if (d.quip && st !== 'off' && !comp.engaged) quip(d.quip, 6500);
     if (!everLinked) { everLinked = true; quip(greeting(), 6000); }
     if (comp.copy && !d.copy) handBack = true;
     comp = { mood: d.mood || 'idle', mouth: !!d.mouth, engaged: !!d.engaged, copy: !!d.copy, t: performance.now() }; };
 } catch (e) {}
 if (IN_WALL && window.wallpaperRegisterMediaPropertiesListener) wallpaperRegisterMediaPropertiesListener(p => {   // WE media integration
+  if (p) window.songAlbum = p.albumTitle || '';   // for the cover behind the EQ (index.html); empty for videos
   if (p && p.title && p.title !== songTitle) { songTitle = p.title; songArtist = p.artist || ''; songNew = true; } });
 const linked = now => now - comp.t < 4000;
 const MOOD_POSE = { listen: 'phone', think: 'lay', work: 'couch' };

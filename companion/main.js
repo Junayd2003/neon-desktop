@@ -768,7 +768,7 @@ app.whenReady().then(() => {
     chat: () => { win.focus(); send('open'); }, look: lookAtScreen, provider: () => setProvider(a.v), login: () => login(APPS[a.v] ? a.v : a.p || st.provider), logout: () => logout(a.p || st.provider),
     install: () => installApp(a.v), pull: () => pullModel(a.v), updone: () => updateAll(a.v),
     model: () => st.provider === 'claude' ? setSetting('model', a.v) : (st.pmodel[st.provider] = a.v, setSetting('pmodel', st.pmodel)), style: () => setSetting('style', a.v),
-    update: () => updateAll(), bigwin: () => setBigWin(a.v === 'web'),
+    update: () => updateAll(), bigwin: () => setBigWin(a.v === 'web'), cover: () => { st.cover = !st.cover; save(); push(); send('settings', st); },   // album cover on the wallpaper
     alert: () => {                                         // the '!' pop-up: Esc dismisses it, so hold Esc globally for its 5 s only
       clearTimeout(alertEscT); globalShortcut.unregister('Escape');
       if (a.v > 0 && globalShortcut.register('Escape', () => { globalShortcut.unregister('Escape'); send('alert-off'); })) alertEscT = setTimeout(() => globalShortcut.unregister('Escape'), a.v + 200);
@@ -928,15 +928,24 @@ ipcMain.on('quick-pick', async (_, id, t) => {
 // "Snip an area": the screen freezes in a full-screen window, you drag a box, the menu comes back with the area options
 // a cover (the playing song's, an album's, a playlist's), alone in the middle of a dark screen (art.html). His whole interface goes away meanwhile and comes back when it closes
 let artWin = null, artBack = () => {};
+// Big window: nothing behind the cover changes, it only gets darker. Chat: it powers off first and back on after.
+// The viewer is made while you point at a cover (artWarm), so a click shows it at once; unused, it's gone after 20 s
+let artSpare = null;
+function artWarm() {
+  if (artWin) return; clearTimeout(artSpare?.t); const drop = () => { const s = artSpare; artSpare = null; if (s && !s.w.isDestroyed()) s.w.destroy(); };
+  if (!artSpare || artSpare.w.isDestroyed()) { const w = new BrowserWindow({ ...screen.getDisplayMatching(win.getBounds()).bounds, frame: false, transparent: true, resizable: false, movable: false, skipTaskbar: true, hasShadow: false, show: false, webPreferences: { preload: path.join(__dirname, 'preload.js') } });
+    w.setAlwaysOnTop(true, 'screen-saver'); artSpare = { w, ready: w.loadFile('art.html').then(() => true, () => false) }; }
+  artSpare.t = setTimeout(drop, 20e3); return artSpare;
+}
 async function viewArt(url) {
   if (artWin || !/^https:\/\/([\w-]+\.)+(scdn\.co|spotifycdn\.com)\/[\w\/.?=&%~-]+$/.test(url)) return false;   // Spotify's image servers: covers, playlist pictures, four-cover mosaics
   const full = url.replace(/\/ab67616d0000(b273|1e02|4851)/, '/ab67616d000082c1'), b = screen.getDisplayMatching(win.getBounds()).bounds;   // 82c1 = the original upload (often 2000 px); not in Spotify's docs, so the 640 px one stays as the fallback
-  const w = artWin = new BrowserWindow({ ...b, frame: false, transparent: true, resizable: false, movable: false, skipTaskbar: true, hasShadow: false, show: false, webPreferences: { preload: path.join(__dirname, 'preload.js') } });
-  let away = false, back = false; artBack = () => { if (back || win.isDestroyed()) return; back = true; win.setOpacity(1); if (away) send('show-fx'); };
-  const mine = artBack; w.on('closed', () => { artWin = null; mine(); });
-  w.setAlwaysOnTop(true, 'screen-saver');
-  try { await w.loadFile('art.html'); if (w.isDestroyed()) return false; w.setBounds(b); away = true; send('hide-fx'); w.show(); w.focus(); w.webContents.send('art', [...new Set([full, url])]); setTimeout(() => back || win.setOpacity(0), 420); return true; }   // it has powered off by then: nothing left to click behind the cover
-  catch { if (!w.isDestroyed()) w.destroy(); return false; }
+  const spare = artWarm(), w = artWin = spare.w, chat = !st.app; clearTimeout(spare.t); artSpare = null;
+  win.webContents.setBackgroundThrottling(false);           // covered by the viewer, Chromium would pause the interface half-way through an animation
+  let away = false, back = false; const mine = artBack = () => { if (back || win.isDestroyed()) return; back = true; if (away) send('show-fx'); };
+  w.on('closed', () => { artWin = null; mine(); if (!win.isDestroyed()) setTimeout(() => artWin || win.isDestroyed() || win.webContents.setBackgroundThrottling(true), 600); });
+  if (!await spare.ready || w.isDestroyed()) { if (!w.isDestroyed()) w.destroy(); return false; }
+  w.setBounds(b); if (chat) { away = true; send('hide-fx'); } w.show(); w.focus(); w.webContents.send('art', { urls: [...new Set([full, url])], wait: chat ? 360 : 0 }); return true;
 }
 let snipWin = null, snipShot = null;
 async function startSnip() {
@@ -1126,7 +1135,7 @@ function follow(d) {
   send('wp-box', { box: lastBox, pose: d.pose, flip: d.flip });
 }
 const clients = new Set(); let comp = { mood: 'idle', mouth: false };
-const push = extra => { const m = 'data: ' + JSON.stringify({ ...comp, ...extra }) + '\n\n'; for (const c of clients) c.write(m); };
+const push = extra => { const m = 'data: ' + JSON.stringify({ ...comp, cover: !!st.cover, ...extra }) + '\n\n'; for (const c of clients) c.write(m); };
 function startBridge() {
   http.createServer((req, res) => {
     // Only this PC may talk to the bridge: browsers always send Origin, so web pages are refused.
@@ -1475,7 +1484,7 @@ async function musicCmd({ c, arg }) {
 }
 async function spControl(a) {
   const ep = { prev: ['POST', '/me/player/previous'], next: ['POST', '/me/player/next'], play: ['PUT', '/me/player/play'], pause: ['PUT', '/me/player/pause'],
-    shuffle: ['PUT', '/me/player/shuffle?state=' + !lastNp?.shuffle] }[a];
+    shuffle: ['PUT', '/me/player/shuffle?state=' + !lastNp?.shuffle], ...Object.fromEntries(['off', 'context', 'track'].map(m => ['repeat-' + m, ['PUT', '/me/player/repeat?state=' + m]])) }[a];
   if (!ep) return;
   if (a === 'play') return spCall({ m: 'PUT', p: '/me/player/play' }).catch(() => ({ status: 0 }));   // no device -> spCall starts the Spotify app (unseen) and resumes there
   const status = await spApi(...ep).then(r => r.status, () => 0);
@@ -1626,6 +1635,7 @@ ipcMain.handle('call', async (e, name, a) => {
   if (name === 'sp-mix-real') return realMix(a);
   if (name === 'sp-queue') return spQueue(a).catch(() => false);
   if (name === 'art') return viewArt(String(a || ''));
+  if (name === 'art-warm') { artWarm(); return true; }
   if (name === 'art-back') { artBack(); return true; }
   if (name === 'art-close') { const here = artWin?.isFocused(); artWin?.close(); if (here) { win.focus(); win.webContents.focus(); } return true; }   // closed by switching app: the keyboard stays there
   if (name === 'np-act') return spControl(a);

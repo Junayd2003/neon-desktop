@@ -54,6 +54,17 @@ if(window.wallpaperRegisterAudioListener)wallpaperRegisterAudioListener(a=>{
  let pk=0;for(let i=0;i<64;i++)pk=Math.max(pk,(a[i]+a[i+64])*.5);
  env+=(pk-env)*(pk>env?.05:.006);const gain=Math.min(20,eqTarget(env)/Math.max(env,.003));   // env falls over ~5 s
  const m=[];for(let i=0;i<64;i++){const v=(a[i]+a[i+64])*.5*gain*gate;m.push(v,v);}audio=m;lastAudio=performance.now();});
+// the playing album's cover, see-through behind the EQ. Off until you switch it on in the companion's menu (coverOn, songAlbum: walkman.js).
+// Windows' own media info brings the picture, so nothing is fetched; a new cover fades in once the old one has faded out
+let art=null,artNew=null,artA=0,artSrc='';
+if(window.wallpaperRegisterMediaThumbnailListener)wallpaperRegisterMediaThumbnailListener(e=>{const u=e&&e.thumbnail||'';if(u===artSrc)return;artSrc=u;if(!u){artNew=null;return;}
+ const im=new Image();im.onload=()=>{if(u!==artSrc)return;const s=Math.min(im.width,im.height),k=document.createElement('canvas');k.width=k.height=Math.round(H*.34);   // square, scaled once
+  const q=k.getContext('2d');q.imageSmoothingQuality='high';q.drawImage(im,(im.width-s)/2,(im.height-s)/2,s,s,0,0,k.width,k.width);artNew=k;};im.src=u;});
+function drawArt(hz){const on=window.coverOn&&mediaPlaying&&window.songAlbum&&artNew;
+ if(on&&art===artNew)artA=Math.min(1,artA+.04);else{artA=Math.max(0,artA-.06);if(!artA)art=on?artNew:null;}
+ if(!art||!artA)return;const s=art.width,ax=Math.round((W-s)/2),ay=Math.round(hz)-s;
+ x.save();x.globalAlpha=.3*artA;x.drawImage(art,ax,ay);
+ x.globalAlpha=.07*artA;x.translate(0,2*Math.round(hz));x.scale(1,-1);x.drawImage(art,0,s*.6,s,s*.4,ax,ay+s*.6,s,s*.4);x.restore();}   // and its faint reflection in the grid
 let t=0,glitchUntil=0,nextGlitch=performance.now()+4000;
 function frame(now){
  t=now/1000;
@@ -67,6 +78,7 @@ function frame(now){
   x.strokeStyle=`rgba(30,79,216,${.08+.35*f})`;x.beginPath();x.moveTo(0,y);x.lineTo(W,y);x.stroke();}
  for(let i=-20;i<=20;i++){x.strokeStyle='rgba(30,79,216,.22)';x.beginPath();
   x.moveTo(W/2+i*18,hz);x.lineTo(W/2+i*W*.09,H);x.stroke();}
+ drawArt(hz);
  const hg=x.createLinearGradient(0,hz-2,0,hz+2);hg.addColorStop(0,'transparent');hg.addColorStop(.5,'rgba(0,240,255,.55)');hg.addColorStop(1,'transparent');
  x.fillStyle=hg;x.fillRect(0,hz-2,W,4);
 

@@ -180,3 +180,5 @@ A 16-bit chibi version of the channel host who shows up while music plays.
 - Scale is `max(2, round(H / 450))` art pixels per pixel.
 - Clicking needs mouse input enabled for the wallpaper in Wallpaper Engine.
 - To test without audio, open `index.html?demo&at=N&pose=lean|stand|soda|couch|lay`. `at` fast-forwards N seconds, because headless screenshots only render a few frames. Add `&glitch` to force the glitch look.
+
+**Album cover**: the companion's menu has a "Cover on wallpaper" switch (off by default). It shows the playing album's cover, see-through behind the EQ. The picture comes from Wallpaper Engine's media info, so videos without an album show nothing.

@@ -731,8 +731,6 @@
   // ---- player bar (bottom)
   $('.spctl').addEventListener('click', e => { const c = e.target.closest('[data-c]')?.dataset.c; if (!c) return;
     if (c === 'app') return cc.call('open', 'spotify:');
-    if (c === 'repeat') { const nx = { off: 'context', context: 'track', track: 'off' }[np?.repeat || 'off']; npGuess({ repeat: nx });
-      return api('PUT', '/me/player/repeat?state=' + nx).then(r => { if (!(r.status >= 200 && r.status < 300)) { npWant = null; cc.np(); say(why(r)); } }); }
     npDo(c === 'toggle' ? (np && np.playing ? 'pause' : 'play') : c); });
   $('.npadd').addEventListener('click', e => np?.uri && plMenu({ uri: np.uri, name: np.title }, e.currentTarget));   // the song playing now
   $('.spnow').addEventListener('click', e => { const to = e.target.closest('[data-to]')?.dataset.to || (e.target.closest('.spart') && 'album'); if (!to || !np) return;
@@ -797,7 +795,7 @@
     el.querySelectorAll('[data-k]:is(.spcard, .sptile, .splibrow, .spday)').forEach(n => { const on = playingFrom(n.dataset.k); n.classList.toggle('now', on); if (on || n._now) face(n.querySelector('[data-play]'), on && live(n.dataset.k) && np.playing); n._now = on; });
     const pg = cur?.type === 'page' && live(keyOf(cur.item)) && np.playing; face(view.querySelector('.spbig'), pg); face($('.spstick .spfab'), pg); $('.spstick b').textContent = cur?.type === 'page' ? cur.item.name : '';
     face($('.sppp'), !!np?.playing);
-    const b = $('.sprep'), s = np?.repeat || 'off'; b.classList.toggle('on', s !== 'off'); b.classList.toggle('one', s === 'track'); b.title = s === 'off' ? 'Enable repeat' : s === 'context' ? 'Enable repeat one' : 'Disable repeat';
+    repLook($('.sprep'), np?.repeat);
   }
   let npKey = '', nowKey = '', endT = 0;
   const text = (n, t) => { if (n.textContent === t) return; n.textContent = t; if (!still.matches && open()) n.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 250 }); };
