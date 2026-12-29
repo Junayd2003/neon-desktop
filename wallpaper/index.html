@@ -58,7 +58,7 @@ if(window.wallpaperRegisterAudioListener)wallpaperRegisterAudioListener(a=>{
 // Windows' own media info brings the picture, so nothing is fetched; a new cover fades in once the old one has faded out
 let art=null,artNew=null,artA=0,artSrc='';
 if(window.wallpaperRegisterMediaThumbnailListener)wallpaperRegisterMediaThumbnailListener(e=>{const u=e&&e.thumbnail||'';if(u===artSrc)return;artSrc=u;if(!u){artNew=null;return;}
- const im=new Image();im.onload=()=>{if(u!==artSrc)return;const s=Math.min(im.width,im.height),k=document.createElement('canvas');k.width=k.height=Math.round(H*.34);   // square, scaled once
+ const im=new Image();im.onload=()=>{if(u!==artSrc)return;const s=Math.min(im.width,im.height),k=document.createElement('canvas');k.width=k.height=Math.round(H*.42);   // square, scaled once
   const q=k.getContext('2d');q.imageSmoothingQuality='high';q.drawImage(im,(im.width-s)/2,(im.height-s)/2,s,s,0,0,k.width,k.width);artNew=k;};im.src=u;});
 function drawArt(hz){const on=window.coverOn&&mediaPlaying&&window.songAlbum&&artNew;
  if(on&&art===artNew)artA=Math.min(1,artA+.04);else{artA=Math.max(0,artA-.06);if(!artA)art=on?artNew:null;}
