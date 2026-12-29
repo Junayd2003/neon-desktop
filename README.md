@@ -59,7 +59,7 @@ in the cloud (DeepSeek, Kimi, GLM...). No API keys. Install, sign in and update 
   <img src="docs/companion/models.png" width="420" alt="Models and updates">
 </p>
 
-**Spotify**: a mini player on his stage, and a full hub in the big window (library, queue, search, playlists, devices).
+**Spotify**: a mini player on his stage, and a full hub in the big window (library, queue, search, playlists, devices, equalizer).
 He'll queue his own song suggestions too.
 
 <img src="docs/companion/spotify.png" width="640" alt="The Spotify hub">

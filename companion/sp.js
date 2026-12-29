@@ -25,6 +25,7 @@
     sort: '<svg viewBox="0 0 16 16"><path d="M2 4h12M4 8h8M6 12h4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>',
     left: '<svg viewBox="0 0 16 16"><path d="m9.75 3-5 5 5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     right: '<svg viewBox="0 0 16 16"><path d="m6.25 3 5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    eq: '<svg viewBox="0 0 16 16"><path d="M3 2v5M3 11v3M8 2v2M8 8v6M13 2v7M13 13v1" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><path d="M1.2 9h3.6M6.200 6h3.600M11.200 11h3.600" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
     moon: '<svg viewBox="0 0 16 16"><path d="M13.6 10A6 6 0 0 1 6 2.400a6 6 0 1 0 7.600 7.600z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>',
     pin: '<svg viewBox="0 0 16 16"><path d="M9.6 1.6 14.400 6.400l-2 .6-2.400 2.400-.4 3.100-2.700-2.700L3 13.700l-.7-.7 3.900-3.900L3.500 6.400l3.100-.4L9 3.600z" fill="currentColor"/></svg>',
   };
@@ -45,7 +46,7 @@
       <div class="spctr"><div class="spctl"><a data-c="shuffle" class="spsh" title="Shuffle">${I.shuf}</a><a data-c="prev" title="Previous">${I.prev}</a>
         <a data-c="toggle" class="sppp" title="Play">${I.play}</a><a data-c="next" title="Next">${I.next}</a><a data-c="repeat" class="sprep" title="Enable repeat">${I.rep}</a><a data-c="app" title="Open in the Spotify app">${I.out}</a></div>
         <div class="spprog"><span class="t0">0:00</span><div class="spseek"><i></i><input type="range" class="npseek" step="any" value="0" aria-label="Song position"></div><span class="t1">0:00</span></div></div>
-      <div class="spvol"><span class="spmixon" title="Mix transitions are running">${I.mix}<span>Mix</span></span><a class="spnap" title="Sleep timer">${I.moon}</a><a class="spqbtn" title="Queue">${I.queue}</a><a class="spdev" title="Connect to a device">${I.dev}</a><a class="spmute" title="Mute">${I.vol}</a><input type="range" min="0" max="100" value="50" title="Volume" aria-label="Volume"></div>
+      <div class="spvol"><span class="spmixon" title="Mix transitions are running">${I.mix}<span>Mix</span></span><a class="speqbtn" title="Equalizer">${I.eq}</a><a class="spnap" title="Sleep timer">${I.moon}</a><a class="spqbtn" title="Queue">${I.queue}</a><a class="spdev" title="Connect to a device">${I.dev}</a><a class="spmute" title="Mute">${I.vol}</a><input type="range" min="0" max="100" value="50" title="Volume" aria-label="Volume"></div>
     </footer>`;
   document.getElementById('bubble').appendChild(el);
   const $ = s => el.querySelector(s), view = $('.spview'), msg = $('.spmsg'), libList = $('.spliblist'), qList = $('.spqlist'), q = $('.spq');
@@ -154,6 +155,7 @@
   const sig = p => (p.items || []).map(t => t.uri).join() + (p.albums?.length || 0) + p.b.info;
   async function show(v) {
     say(''); pop.hide();
+    if (v.type === 'eq') { paint('<div class="speqp"></div>'); EQ.page(view.querySelector('.speqp')); view.scrollTop = v.top || 0; return; }
     if (v.type === 'home') { homeView(); view.scrollTop = v.top || 0; return; }
     if (v.type === 'search') { searchView(v); view.scrollTop = v.top || 0; return; }
     if (v.type === 'me') { meView(); view.scrollTop = v.top || 0; return; }
@@ -751,6 +753,9 @@
   const setVol = v => { vol.value = v; volAt = Date.now(); volDraw(); clearTimeout(volT); volT = setTimeout(() => api('PUT', '/me/player/volume?volume_percent=' + Math.round(vol.value)), 150); };
   vol.addEventListener('input', () => setVol(vol.value)); volDraw();
   $('.spmute').addEventListener('click', () => { if (+vol.value) { volWas = vol.value; setVol(0); } else setVol(volWas); });
+  // equalizer (eq.js): its page here, the short list on a right-click of the volume; its messages go to the panel's own line while that's open
+  const goEq = () => { if (cur?.type !== 'eq') go({ type: 'eq' }); }; EQ.open = () => { if (!open()) cc.app('spotify'); goEq(); }; EQ.sayWith(t => open() && (say(t), true));
+  $('.speqbtn').addEventListener('click', goEq); for (const s of ['.spmute', '.spvol input', '.speqbtn']) $(s).addEventListener('contextmenu', e => { e.preventDefault(); EQ.menu(e.currentTarget); });
   $('.spvol').addEventListener('wheel', e => { e.preventDefault(); setVol(+vol.value - Math.sign(e.deltaY) * 5); }, { passive: false });
   $('.spdev').addEventListener('click', async e => { const btn = e.currentTarget, r = await api('GET', '/me/player/devices'); if (r.status !== 200) return say(why(r));
     const ds = r.json.devices || []; if (!ds.length) return say(L('No decks online. Open Spotify somewhere.', 'No devices found. Open Spotify on a device.'));

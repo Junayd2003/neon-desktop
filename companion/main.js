@@ -1302,11 +1302,28 @@ async function mixClip(isrc) {
 }
 // Transitions move Spotify's own level in the Windows mixer (tools/spfade.exe, built once like althook): smooth, and no Web API lag. It only runs while a mix plays
 let mix = null, fader = null;
+async function built(name, refs = []) {        // tools/<name>.cs -> .exe, again only when the source is newer
+  const exe = path.join(__dirname, 'tools', name + '.exe'), src = path.join(__dirname, 'tools', name + '.cs'), mt = f => { try { return fs.statSync(f).mtimeMs; } catch { return 0; } };
+  if (mt(src) > mt(exe)) await new Promise(r => execFile(path.join(process.env.WINDIR || 'C:\\Windows', 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe'), ['-nologo', '-target:winexe', ...refs, '-out:' + exe, src], { windowsHide: true, timeout: 60e3 }, r));
+  return mt(exe) ? exe : null;
+}
 async function startFader() {
-  const exe = path.join(__dirname, 'tools', 'spfade.exe'), src = path.join(__dirname, 'tools', 'spfade.cs'), mt = f => { try { return fs.statSync(f).mtimeMs; } catch { return 0; } };
-  if (mt(src) > mt(exe)) await new Promise(r => execFile(path.join(process.env.WINDIR || 'C:\\Windows', 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe'), ['-nologo', '-target:winexe', '-out:' + exe, src], { windowsHide: true, timeout: 60e3 }, r));
-  if (!mt(exe)) return null;
+  const exe = await built('spfade'); if (!exe) return null;
   const f = spawn(exe, [], { windowsHide: true, stdio: ['pipe', 'ignore', 'ignore'] }); f.on('error', () => {}); f.stdin.on('error', () => {}); return f;
+}
+// Spotify's equalizer: tools/speq.exe (built once, like spfade) moves the sliders in the app's settings. Its window shows for a few seconds, so never over a full-screen game
+let eqRun = Promise.resolve();
+const setEq = g => eqRun = eqRun.then(async () => {
+  if (g !== null && !(Array.isArray(g) && g.length === 6 && g.every(Number.isFinite))) return 'stuck'; if (busy.full && !st.app) return 'game';
+  const wpf = path.join(process.env.WINDIR || 'C:\\Windows', 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'WPF'), exe = await built('speq', ['-r:' + path.join(wpf, 'UIAutomationClient.dll'), '-r:' + path.join(wpf, 'UIAutomationTypes.dll'), '-r:' + path.join(wpf, 'WindowsBase.dll')]); if (!exe) return 'none';
+  const mineFirst = win.isFocused();
+  return new Promise(res => execFile(exe, g ? g.map(v => v.toFixed(1)) : ['off'], { windowsHide: true, timeout: 30e3 }, (e, o = '') => { if (mineFirst) win.focus(); res(o.trim() || 'stuck'); }));
+}).catch(() => 'stuck');
+// what's set in Spotify now, from its settings file: each gain is a fraction of 2^31 across -12..+12 dB
+function eqNow() {
+  try { const dir = path.join(process.env.LOCALAPPDATA, 'Packages', 'SpotifyAB.SpotifyMusic_zpdnekdrzrea0', 'LocalState', 'Spotify', 'Users'), f = fs.readdirSync(dir).map(u => path.join(dir, u, 'prefs')).filter(p => fs.existsSync(p)).sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs)[0], t = fs.readFileSync(f, 'utf8');
+    const g = ['low_shelf', 'low_peak', 'low_mid_peak', 'high_mid_peak', 'high_peak', 'high_shelf'].map(k => { const m = t.match(new RegExp(`^audio\\.equalizer\\.${k}_gain_v2=(\\d+)`, 'm')); return m ? Math.round((m[1] / 2 ** 31 * 24 - 12) * 10) / 10 : NaN; });
+    return g.every(Number.isFinite) ? { on: /^audio\.equalizer_v2=true/m.test(t), g } : null; } catch { return null; }
 }
 function stopMix() { const m = mix; mix = null; m?.stop(); }
 async function playMix({ uris, tr, pos }) {
@@ -1591,6 +1608,8 @@ ipcMain.handle('call', async (e, name, a) => {
   if (name === 'mix-set') return mix?.set(a || {});
   if (name === 'sp-mix-real') return realMix(a);
   if (name === 'sp-queue') return spQueue(a).catch(() => false);
+  if (name === 'sp-eq') return setEq(a);
+  if (name === 'sp-eq-now') return eqNow();
   if (name === 'sp-sleep') return spSleep(a);
   if (name === 'sp-pl') return spPlaylist(a).catch(() => false);
   if (name === 'sp-folder') return spFolder(a).catch(() => false);

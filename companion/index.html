@@ -169,6 +169,23 @@
   #menu .it.hit { background: rgba(0, 240, 255, .45); color: #fff; text-shadow: 0 0 8px #00F0FF; transition: none; }
   #menu .it.quit { color: #ff8a9b; } #menu .it.quit::before { content: '✕'; color: #FF2E4D; }
   #menu .it.quit:hover { background: linear-gradient(90deg, rgba(255, 46, 77, .25), transparent); text-shadow: 0 0 6px #FF2E4D; }
+  /* equalizer (eq.js): the list and the editor in the ☰ menu's look; the board itself is drawn like the wallpaper's EQ */
+  #eqbox { position: absolute; z-index: 30; display: none; padding: 8px 0 10px; font-size: 12px; color: #cfefff; background: rgba(6, 18, 46, .97) repeating-linear-gradient(0deg, rgba(0, 240, 255, .035) 0 1px, transparent 1px 3px); border: 1px solid rgba(0, 240, 255, .6);
+    box-shadow: inset 0 0 18px rgba(0, 240, 255, .06); clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 14px 100%, 0 calc(100% - 14px)); -webkit-app-region: no-drag; }
+  #eqbox.show { display: block; animation: mIn .16s steps(4); } #eqbox.show.out { animation: mOut .16s steps(4) forwards; pointer-events: none; } #eqbox.list { width: 292px; } #eqbox.edit { width: 372px; }
+  #eqbox .hd { color: #FF2E4D; font-size: 10px; letter-spacing: .18em; padding: 0 12px 6px; border-bottom: 1px solid rgba(255, 46, 77, .35); margin-bottom: 6px; } #eqbox .sec { color: #00F0FF; opacity: .6; font-size: 10px; letter-spacing: .16em; padding: 8px 12px 3px; }
+  .eqgrid { display: grid; grid-template-columns: 1fr 1fr; } .eqgrid.mine { grid-template-columns: 1fr; max-height: 110px; overflow-y: auto; } .eqgrid span { display: flex; min-width: 0; } .eqgrid span > a:first-child { flex: 1; } #eqbox a { padding: 4px 12px; cursor: pointer; color: #cfefff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; outline: none; }
+  #eqbox a:is(:hover, :focus-visible) { background: linear-gradient(90deg, rgba(0, 240, 255, .2), transparent); color: #fff; text-shadow: 0 0 6px #00F0FF; } #eqbox a.on { color: #00F0FF; box-shadow: inset 2px 0 #00F0FF; } #eqbox .eqgrid a[data-edit] { padding: 4px 8px; opacity: .6; } #eqbox a.new { display: block; margin-top: 6px; color: #00F0FF; }
+  .eqb { position: relative; height: 190px; overflow: hidden; border: 1px solid rgba(0, 240, 255, .3); } .eqb canvas { position: absolute; inset: 0; width: 100%; height: 100%; } #eqbox .eqb { margin: 0 12px; }
+  .eqcols { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(6, 1fr); } .eqcols > div { display: flex; flex-direction: column; justify-content: space-between; align-items: center; padding: 4px 0 6px; cursor: ns-resize; touch-action: none; user-select: none; outline: none; font-size: 11px; color: #cfefff; text-shadow: 0 0 3px #020713, 0 0 3px #020713; }
+  .eqcols b { font-weight: normal; color: #00F0FF; } .eqcols > div:is(:hover, :focus-visible, .drag) { background: linear-gradient(rgba(0, 240, 255, .1), transparent 70%); } .eqcols > div:focus-visible { box-shadow: inset 0 0 0 1px rgba(0, 240, 255, .7); }
+  .eqhint { margin: 6px 12px; font-size: 11px; color: #8fb3c9; } #eqbox form { margin: 0 12px; } #eqbox input { width: 100%; box-sizing: border-box; padding: 6px 8px; font: inherit; color: #fff; background: rgba(0, 0, 0, .35); border: 1px solid rgba(0, 240, 255, .35); outline: none; caret-color: #00F0FF; } #eqbox input:focus { border-color: #00F0FF; } .eqerr { margin: 4px 0; min-height: 14px; font-size: 11px; color: #ff8a9b; }
+  .eqbtns { display: flex; gap: 6px; justify-content: flex-end; } .eqbtns button { padding: 5px 10px; font: inherit; font-size: 12px; color: #cfefff; background: rgba(0, 240, 255, .06); border: 1px solid rgba(0, 240, 255, .4); cursor: pointer; outline: none; } .eqbtns button:is(:hover, :focus-visible) { background: rgba(0, 240, 255, .2); color: #fff; } .eqbtns .ok { color: #020713; background: #00F0FF; } .eqbtns .ok:is(:hover, :focus-visible) { color: #020713; background: #9df8ff; } .eqbtns button:disabled { opacity: .35; pointer-events: none; }
+  .eqbtns .del { margin-right: auto; color: #ff8a9b; border-color: rgba(255, 46, 77, .5); background: rgba(255, 46, 77, .08); }
+  .speqp .eqb { height: 260px; border-radius: 6px; } .speqp .eqnow { margin: -8px 0 12px; color: #8fb3c9; font-size: 13px; } .speqp .eqbtns { justify-content: flex-start; margin: 12px 0 24px; } .speqp .eqbtns button { padding: 8px 16px; border-radius: 32px; font-size: 13px; } .speqp h2 { color: #e8fbff; font-size: 21px; margin: 0 0 10px; }
+  .eqcards > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; margin-bottom: 24px; } .eqcard { position: relative; padding: 10px; border-radius: 6px; border: 1px solid rgba(0, 240, 255, .15); background: rgba(0, 240, 255, .05); cursor: pointer; outline: none; } .eqcard:is(:hover, :focus-visible) { background: rgba(0, 240, 255, .13); border-color: rgba(0, 240, 255, .5); } .eqcard.on { border-color: #00F0FF; box-shadow: 0 0 10px rgba(0, 240, 255, .3); }
+  .eqcard svg { display: block; width: 100%; height: 40px; } .eqcard b { display: block; margin-top: 6px; font-size: 13px; color: #e8fbff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .eqcard.new i { display: grid; place-items: center; height: 40px; font-style: normal; font-size: 26px; color: #00F0FF; } .eqcard a { position: absolute; right: 6px; bottom: 6px; padding: 2px 6px; color: #8fb3c9; } .eqcard a:hover { color: #00F0FF; } .eqcard:has(a) b { padding-right: 20px; }
+  @media (prefers-reduced-motion: reduce) { #eqbox.show, #eqbox.show.out { animation-duration: .01s; } }
   #menu .sec { color: #00F0FF; opacity: .55; font-size: 10px; letter-spacing: .16em; padding: 7px 12px 3px; }
   #menu .seg { display: flex; gap: 4px; padding: 0 12px 4px; }
   #menu .seg span { flex: 1; text-align: center; font-size: 11px; padding: 3px 0; cursor: pointer; border: 1px solid rgba(0, 240, 255, .3); color: #8fbfcf; }
@@ -414,8 +431,8 @@
   .spfind { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; padding: 4px 10px; border-radius: 4px; color: #8fb3c9; } .spfind svg { width: 15px; height: 15px; }
   .spfind input { width: 130px; background: none; border: 0; outline: none; color: #e8fbff; font: inherit; font-size: 13px; caret-color: #00F0FF; } .spfind:focus-within { background: rgba(0, 240, 255, .08); }
   .sprep, .spdev, .spqbtn { position: relative; opacity: .7; } .sprep.on, .spqbtn.on { color: #00F0FF; opacity: 1; } .sprep.one::after { content: '1'; position: absolute; top: -3px; right: -5px; font-size: 9px; font-weight: 700; }
-  .spnap { opacity: .7; } .spnap:hover { opacity: 1; } .spnap.on { color: #00F0FF; opacity: 1; } .spacts .spord { display: flex; align-items: center; gap: 6px; font-size: 13px; white-space: nowrap; } .spacts .spord svg { width: 15px; height: 15px; }
-  .spvol .spdev svg, .spvol .spnap svg, .spvol .spqbtn svg { width: 16px; height: 16px; } .spvol .spdev, .spvol .spnap, .spvol .spqbtn { display: grid; place-items: center; margin-right: 10px; } .spdev:hover, .spqbtn:hover, .sprep:hover { opacity: 1; color: #e8fbff; }
+  .spnap, .speqbtn { opacity: .7; } :is(.spnap, .speqbtn):hover { opacity: 1; } .spnap.on { color: #00F0FF; opacity: 1; } .spacts .spord { display: flex; align-items: center; gap: 6px; font-size: 13px; white-space: nowrap; } .spacts .spord svg { width: 15px; height: 15px; }
+  .spvol .spdev svg, .spvol .spnap svg, .spvol .speqbtn svg, .spvol .spqbtn svg { width: 16px; height: 16px; } .spvol .spdev, .spvol .spnap, .spvol .speqbtn, .spvol .spqbtn { display: grid; place-items: center; margin-right: 10px; } .spdev:hover, .spqbtn:hover, .sprep:hover { opacity: 1; color: #e8fbff; }
   .spcm div i { margin-left: auto; color: #5f8299; font-style: normal; font-size: 11px; }
   .spnow .npadd svg { width: 16px; height: 16px; } .spnow .npadd { opacity: .5; display: grid; margin-left: 8px; align-self: center; } .spnow .npadd:hover { opacity: 1; color: #00F0FF; }
   .sppop { position: absolute; display: none; z-index: 20; width: 240px; padding: 6px; background: rgba(6, 18, 46, .97); border: 1px solid rgba(0, 240, 255, .6); box-shadow: 0 0 16px rgba(0, 240, 255, .3); }
@@ -665,7 +682,7 @@ function showBubble() {
 }
 function hideBubble() {                          // play the glitch-out, then really hide
   if (locked || appMode) return;                   // locked: stays until unlocked; app mode: it's a window (minimise or dock it)
-  closeMenu(); endNudge(); inp.style.display = 'none'; if (!busy) setMood('idle');   // his side-line goes with the chat
+  closeMenu(); window.EQ?.close(); endNudge(); inp.style.display = 'none'; if (!busy) setMood('idle');   // his side-line goes with the chat
   if (!bubble.classList.contains('show') || bubble.classList.contains('out')) return;
   cc.focusBack(true);                              // at once, not after the animation
   bubble.classList.add('out'); boxFx('out', () => { if (bubble.classList.contains('out')) bubble.classList.remove('show', 'out'); });
@@ -1163,7 +1180,7 @@ const overHim = e => wbox && (copyOn || (deskFront && performance.now() - wboxT 
   e.clientX >= wbox[0] && e.clientX <= wbox[2] && e.clientY >= wbox[1] && e.clientY <= wbox[3];
 let lastOver = null;
 addEventListener('mousemove', e => {
-  hovering = (bubble.classList.contains('show') && bubble.contains(e.target)) || (menuEl.classList.contains('show') && menuEl.contains(e.target));
+  hovering = (bubble.classList.contains('show') && bubble.contains(e.target)) || (menuEl.classList.contains('show') && menuEl.contains(e.target)) || (window.EQ?.isOpen() && EQ.box.contains(e.target));
   const over = !!dragFrom || sizing || npHold != null || hovering || overHim(e);   // sizing: keep the mouse while the resize drag leaves the bubble
   if (over !== lastOver) { cc.mouse(over); lastOver = over; }
 });
@@ -1502,7 +1519,7 @@ seekBar(npEl.querySelector('.npseek'));
 // volume knob: the turn shows at once, Spotify gets the newest value at most every 200 ms; for 3 s after a turn a poll may still carry the old volume, so keep ours
 const volEl = document.getElementById('npvol'), npmEl = document.getElementById('npm'); let volV = null, volAt = -1e9, volT = 0, volTxt = 0, volXY = 0;
 const volSay = (t, ms) => { npmEl.dataset.vol = t; clearTimeout(volTxt); volTxt = setTimeout(() => { delete npmEl.dataset.vol; }, ms); };
-function volDraw(v) { volV = v; const na = v == null; volEl.classList.toggle('na', na); volEl.title = na ? 'this device has no volume control' : 'volume ' + Math.round(v) + '%: drag, scroll or arrow keys';
+function volDraw(v) { volV = v; const na = v == null; volEl.classList.toggle('na', na); volEl.title = na ? 'this device has no volume control' : 'volume ' + Math.round(v) + '%: drag, scroll or arrow keys · right-click for the equalizer';
   volEl.setAttribute('aria-valuenow', Math.round(v || 0)); volEl.querySelector('.dial').style.transform = `rotate(${(v || 0) * 2.7 - 135}deg)`; volEl.querySelector('.lvl').setAttribute('stroke-dasharray', v ? v + ' 200' : '0 200'); volEl.querySelector('.lvl').style.opacity = v ? 1 : 0; }
 function volSet(v) { if (volV == null) return; volDraw(Math.max(0, Math.min(100, v))); volAt = performance.now(); volSay('VOL ' + Math.round(volV) + '%', 1200);
   volT ||= setTimeout(async () => { volT = 0; const s = await cc.call('sp', { m: 'PUT', p: '/me/player/volume?volume_percent=' + Math.round(volV) }).catch(() => null);
@@ -1571,7 +1588,7 @@ function loop(now) {                            // typewriter, bubble auto-hide,
   if (cur && shown < target.length && now >= nextT) typeStep(now);
   // unused chat box -> the bubble (and he) glitches away: 30 s, or 60 s once there are prompts / answers to read. Never while the ? sheet is open.
   // The conversation stays and comes back on the next open
-  if (anyBusy() || asks.length || hovering || (cur && shown < target.length) || menuEl.classList.contains('show') || cheatOpen.classList.contains('on')) lastAct = now;
+  if (anyBusy() || asks.length || hovering || (cur && shown < target.length) || menuEl.classList.contains('show') || window.EQ?.isOpen() || cheatOpen.classList.contains('on')) lastAct = now;
   if (bubble.classList.contains('show') && now - lastAct > (say.querySelector('.me') ? 56000 : 26000)) hideBubble();
   report(); drawCopy(now); npTick(now);
   // nothing of his on screen (chat closed, no on-top copy): 4 checks a second instead of every frame, so the GPU can idle
@@ -1582,5 +1599,5 @@ const wakeLoop = () => { if (loopT) { clearTimeout(loopT); loopT = 0; requestAni
 requestAnimationFrame(loop);
 </script>
 <script src="cli.js"></script>
-<script src="mix.js"></script><script src="sp.js"></script>
+<script src="mix.js"></script><script src="eq.js"></script><script src="sp.js"></script>
 </body></html>
