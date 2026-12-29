@@ -1,12 +1,9 @@
 // Sets Spotify's own equalizer. The Web API has no door to it, but the sliders on the app's settings page can be read and moved the way a screen reader does.
 // In: "off", or six gains in dB (60, 150, 400, 1k, 2.4k, 15k Hz). Out (stdout): ok | closed (app not running) | remote (playing on another device: sliders locked) | none (no equalizer on the page) | stuck (a slider didn't move)
+// The window must be open but not seen: main.js runs this while tools/spghost.exe keeps it invisible
 // shortcut: finds things by their English names, add other languages if the Spotify app is ever switched
-using System; using System.Diagnostics; using System.Globalization; using System.Runtime.InteropServices; using System.Threading; using System.Windows.Automation;
+using System; using System.Diagnostics; using System.Globalization; using System.Threading; using System.Windows.Automation;
 static class SpEq {
-  [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
-  [DllImport("user32.dll")] static extern bool ShowWindowAsync(IntPtr h, int n);
-  [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h, uint cmd);
-  [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int t, uint flags);
   static AutomationElement root;
   static AutomationElement Find(ControlType t, string name) { return root.FindFirst(TreeScope.Descendants, new AndCondition(new PropertyCondition(AutomationElement.ControlTypeProperty, t), new PropertyCondition(AutomationElement.NameProperty, name))); }
   static AutomationElement[] Sliders() {
@@ -23,12 +20,11 @@ static class SpEq {
     bool off = a[0] == "off"; var want = new double[6]; if (!off) for (int i = 0; i < 6; i++) want[i] = Math.Max(-12, Math.Min(12, double.Parse(a[i], CultureInfo.InvariantCulture)));
     IntPtr h = IntPtr.Zero; foreach (var p in Process.GetProcessesByName("Spotify")) if (p.MainWindowHandle != IntPtr.Zero) h = p.MainWindowHandle;
     if (h == IntPtr.Zero) return "closed";
-    root = AutomationElement.FromHandle(h); bool down = IsIconic(h), moved = false; IntPtr above = GetWindow(h, 3);
+    root = AutomationElement.FromHandle(h); bool moved = false;
     try {
       var s = Until(600, Sliders);
-      if (s == null) {                          // not on the settings page yet: open it, and put everything back afterwards
-        moved = true; if (down) { ShowWindowAsync(h, 4); Thread.Sleep(500); }
-        Process.Start(new ProcessStartInfo("spotify:preferences") { UseShellExecute = true }); s = Until(10000, Sliders);
+      if (s == null) {                          // not on the settings page yet: open it, and go back afterwards
+        moved = true; for (int i = 0; i < 3 && s == null; i++) { Process.Start(new ProcessStartInfo("spotify:preferences") { UseShellExecute = true }); s = Until(5000, Sliders); }   // an app that is still starting drops the first link
         if (s == null) return "none";
         Thread.Sleep(500);                      // the saved values arrive a moment after the sliders
         s = Until(3000, Sliders); if (s == null) return "none";
@@ -44,8 +40,7 @@ static class SpEq {
       }
       return "stuck";
     } finally {
-      if (moved) { var b = Find(ControlType.Button, "Go back"); object p; if (b != null && b.Current.IsEnabled && b.TryGetCurrentPattern(InvokePattern.Pattern, out p)) ((InvokePattern)p).Invoke();
-        if (down) ShowWindowAsync(h, 7); else if (above != IntPtr.Zero) SetWindowPos(h, above, 0, 0, 0, 0, 0x13); }   // back to minimised, or behind what was in front of it, without taking the keyboard
+      if (moved) { var b = Find(ControlType.Button, "Go back"); object p; if (b != null && b.Current.IsEnabled && b.TryGetCurrentPattern(InvokePattern.Pattern, out p)) ((InvokePattern)p).Invoke(); }
     }
   }
   static void Main(string[] a) { string r; try { r = Run(a); } catch (Exception) { r = "stuck"; } Console.Out.Write(r); }

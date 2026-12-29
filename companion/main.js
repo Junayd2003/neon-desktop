@@ -764,7 +764,6 @@ app.whenReady().then(() => {
     tabNow = id; save(); prewarm();
   });
   ipcMain.on('np', () => nowPlaying());
-  ipcMain.on('np-act', (_, a) => spControl(a));
   ipcMain.on('menu-act', (_, a) => ({
     chat: () => { win.focus(); send('open'); }, look: lookAtScreen, provider: () => setProvider(a.v), login: () => login(APPS[a.v] ? a.v : a.p || st.provider), logout: () => logout(a.p || st.provider),
     install: () => installApp(a.v), pull: () => pullModel(a.v), updone: () => updateAll(a.v),
@@ -1323,13 +1322,21 @@ async function startFader() {
   const exe = await built('spfade'); if (!exe) return null;
   const f = spawn(exe, [], { windowsHide: true, stdio: ['pipe', 'ignore', 'ignore'] }); f.on('error', () => {}); f.stdin.on('error', () => {}); return f;
 }
-// Spotify's equalizer: tools/speq.exe (built once, like spfade) moves the sliders in the app's settings. Its window shows for a few seconds, so never over a full-screen game
-let eqRun = Promise.resolve();
-const setEq = g => eqRun = eqRun.then(async () => {
-  if (g !== null && !(Array.isArray(g) && g.length === 6 && g.every(Number.isFinite))) return 'stuck'; if (busy.full && !st.app) return 'game';
+// Anything that needs the Spotify app itself runs in here: tools/spghost.exe keeps its window invisible and off the taskbar, starts it first if it's closed
+// (it then stays in the tray), and puts it back as it was. One job at a time. No helper = no job: it must never pop up instead
+let ghostRun = Promise.resolve();
+const ghosted = job => { const r = ghostRun.then(async () => {
+  const exe = await built('spghost'); if (!exe) return 'closed';
+  const g = spawn(exe, [], { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] }), gone = new Promise(z => { g.on('exit', z); g.on('error', z); }); g.stdin.on('error', () => {});
+  try {
+    const up = await new Promise(z => { const t = setTimeout(z, 25e3); gone.then(() => { clearTimeout(t); z(); }); g.stdout.on('data', d => { if (/closed/.test(d)) shell.openExternal('spotify:').catch(() => {}); if (/ready/.test(d)) { clearTimeout(t); z(true); } }); });
+    return up ? await job() : 'closed';
+  } finally { g.stdin.end(); await gone; }
+}); ghostRun = r.catch(() => {}); return r; };
+// Spotify's equalizer: tools/speq.exe (built once, like spfade) moves the sliders in the app's settings. Never over a full-screen game: even an invisible window on top can cost it frames
+const setEq = async g => g !== null && !(Array.isArray(g) && g.length === 6 && g.every(Number.isFinite)) ? 'stuck' : busy.full && !st.app ? 'game' : ghosted(async () => {
   const wpf = path.join(process.env.WINDIR || 'C:\\Windows', 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'WPF'), exe = await built('speq', ['-r:' + path.join(wpf, 'UIAutomationClient.dll'), '-r:' + path.join(wpf, 'UIAutomationTypes.dll'), '-r:' + path.join(wpf, 'WindowsBase.dll')]); if (!exe) return 'none';
-  const mineFirst = win.isFocused();
-  return new Promise(res => execFile(exe, g ? g.map(v => v.toFixed(1)) : ['off'], { windowsHide: true, timeout: 30e3 }, (e, o = '') => { if (mineFirst) win.focus(); res(o.trim() || 'stuck'); }));
+  return new Promise(res => execFile(exe, g ? g.map(v => v.toFixed(1)) : ['off'], { windowsHide: true, timeout: 40e3 }, (e, o = '') => res(o.trim() || 'stuck')));
 }).catch(() => 'stuck');
 // what's set in Spotify now, from its settings file: each gain is a fraction of 2^31 across -12..+12 dB
 function eqNow() {
@@ -1351,8 +1358,8 @@ async function playMix({ uris, tr, pos }) {
 // Spotify's real Mix lives on the playlist and is played by the Spotify app; tools/spmix.ps1 presses its switch there
 function realMix({ uri, on } = {}) {
   if (!/^spotify:playlist:\w{22}$/.test(uri)) return 'none';
-  return new Promise(res => execFile('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'tools', 'spmix.ps1')], { windowsHide: true, timeout: 40e3, env: { ...process.env, SPMIX_URI: uri, SPMIX_ON: on ? '1' : '0' } },
-    (e, o = '') => { if (st.app) win.focus(); res(o.trim().split(/\s+/).pop() || 'stuck'); }));
+  return ghosted(() => new Promise(res => execFile('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'tools', 'spmix.ps1')], { windowsHide: true, timeout: 40e3, env: { ...process.env, SPMIX_URI: uri, SPMIX_ON: on ? '1' : '0' } },
+    (e, o = '') => res(o.trim().split(/\s+/).pop() || 'stuck')))).catch(() => 'stuck');
 }
 // Queue moves the Web API doesn't have, through the command-line tool that comes with the Spotify app (needs the app open on this PC)
 const spCli = (...a) => new Promise((ok, no) => execFile(path.join(process.env.LOCALAPPDATA, 'Microsoft', 'WindowsApps', 'spotify_cli.exe'), a, { windowsHide: true, timeout: 30e3, maxBuffer: 1 << 23 }, (e, o) => e ? no(e) : ok(o)));
@@ -1401,11 +1408,8 @@ async function spCall({ m = 'GET', p, body } = {}, ofMix) {
   if (!ofMix && body && p.startsWith('/me/player/play')) stopMix();   // you put something else on
   let r = await go(p);
   if (r.status === 404 && m === 'PUT' && p.startsWith('/me/player/play')) {
-    let dev; for (let i = 0; i < 8 && !dev; i++) {
-      const d = await fetch('https://api.spotify.com/v1/me/player/devices', { headers: { Authorization: 'Bearer ' + await spToken() } }).then(x => x.json()).catch(() => null);
-      dev = d?.devices?.find(v => v.type === 'Computer') || d?.devices?.[0];
-      if (!dev) { if (!i) shell.openExternal('spotify:'); await new Promise(z => setTimeout(z, 1500)); }
-    }
+    const find = async () => { const d = await spApi('GET', '/me/player/devices').then(x => x.json()).catch(() => null); return d?.devices?.find(v => v.type === 'Computer') || d?.devices?.[0]; };
+    const dev = await find() || await ghosted(async () => { let v; for (let i = 0; i < 8 && !(v = await find()); i++) { if (i === 1) shell.openExternal('spotify:').catch(() => {}); await new Promise(z => setTimeout(z, 1500)); } return v; }).then(v => v?.id && v);
     if (dev) r = await go(p + (p.includes('?') ? '&' : '?') + 'device_id=' + dev.id);
   }
   if (m === 'GET' && p.startsWith('/me/albums')) r.json?.items?.forEach(x => delete x.album?.tracks);   // ~1 MB a page the panel never reads
@@ -1473,10 +1477,11 @@ async function spControl(a) {
   const ep = { prev: ['POST', '/me/player/previous'], next: ['POST', '/me/player/next'], play: ['PUT', '/me/player/play'], pause: ['PUT', '/me/player/pause'],
     shuffle: ['PUT', '/me/player/shuffle?state=' + !lastNp?.shuffle] }[a];
   if (!ep) return;
-  if (a === 'play') return spCall({ m: 'PUT', p: '/me/player/play' }).catch(() => {});   // no device -> spCall opens the Spotify app and resumes there
-  try { await spApi(...ep); } catch {}
+  if (a === 'play') return spCall({ m: 'PUT', p: '/me/player/play' }).catch(() => ({ status: 0 }));   // no device -> spCall starts the Spotify app (unseen) and resumes there
+  const status = await spApi(...ep).then(r => r.status, () => 0);
   setTimeout(nowPlaying, 400);
   if (a === 'shuffle') setTimeout(nowPlaying, 1500);   // Spotify reports a shuffle flip late (0.4 s still shows the old state); the panel's queue refresh keys off this
+  return { status };
 }
 
 // 5-hour usage window, as Claude Code reports it with every reply (rate_limit_event) -> gauge at the top of the bubble
@@ -1622,6 +1627,7 @@ ipcMain.handle('call', async (e, name, a) => {
   if (name === 'sp-queue') return spQueue(a).catch(() => false);
   if (name === 'art') return viewArt(String(a || ''));
   if (name === 'art-close') { artWin?.close(); return true; }
+  if (name === 'np-act') return spControl(a);
   if (name === 'sp-eq') return setEq(a);
   if (name === 'sp-eq-now') return eqNow();
   if (name === 'sp-sleep') return spSleep(a);
@@ -1660,7 +1666,7 @@ Write one short, playful message the user might send next: a fun twist on this e
     setTimeout(() => { try { p.kill(); } catch {} }, 60e3);
     p.stdin.end('Reply with just: ok');
   });
-  if (name === 'open') { if (/^(https?:\/\/|spotify:[a-z:A-Z0-9]*$)/.test(a)) shell.openExternal(a); return true; }   // a link in a reply: the user's browser
+  if (name === 'open') { if (/^(https?:\/\/|spotify:[a-z:A-Z0-9]*$)/.test(a)) { if (a.startsWith('spotify:')) await ghostRun; shell.openExternal(a); } return true; }   // a link in a reply: the user's browser
   if (name === 'fork') { forks.set(a.tab, a.at && a.sid ? { sid: a.sid, at: a.at } : null); return true; }
 });
 let quitting = false;

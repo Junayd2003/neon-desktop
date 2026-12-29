@@ -178,12 +178,13 @@
   #eqbox a:is(:hover, :focus-visible) { background: linear-gradient(90deg, rgba(0, 240, 255, .2), transparent); color: #fff; text-shadow: 0 0 6px #00F0FF; } #eqbox a.on { color: #00F0FF; box-shadow: inset 2px 0 #00F0FF; } #eqbox .eqgrid a[data-edit] { padding: 4px 8px; opacity: .6; } #eqbox a.new { display: block; margin-top: 6px; color: #00F0FF; }
   .eqb { position: relative; height: 190px; overflow: hidden; border: 1px solid rgba(0, 240, 255, .3); } .eqb canvas { position: absolute; inset: 0; width: 100%; height: 100%; } #eqbox .eqb { margin: 0 12px; }
   .eqcols { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(6, 1fr); } .eqcols > div { display: flex; flex-direction: column; justify-content: space-between; align-items: center; padding: 4px 0 6px; cursor: ns-resize; touch-action: none; user-select: none; outline: none; font-size: 11px; color: #cfefff; text-shadow: 0 0 3px #020713, 0 0 3px #020713; }
-  .eqcols b { font-weight: normal; color: #00F0FF; } .eqcols > div:is(:hover, :focus-visible, .drag) { background: linear-gradient(rgba(0, 240, 255, .1), transparent 70%); } .eqcols > div:focus-visible { box-shadow: inset 0 0 0 1px rgba(0, 240, 255, .7); }
+  .eqcols b { font-weight: normal; color: #00F0FF; } .eqcols > div:is(:hover, :focus-visible, .drag) :is(b, span) { color: #fff; text-shadow: 0 0 6px #00F0FF, 0 0 3px #020713; } .eqcols > div:focus-visible { box-shadow: inset 0 0 0 1px rgba(0, 240, 255, .7); }
   .eqhint { margin: 6px 12px; font-size: 11px; color: #8fb3c9; } #eqbox form { margin: 0 12px; } #eqbox input { width: 100%; box-sizing: border-box; padding: 6px 8px; font: inherit; color: #fff; background: rgba(0, 0, 0, .35); border: 1px solid rgba(0, 240, 255, .35); outline: none; caret-color: #00F0FF; } #eqbox input:focus { border-color: #00F0FF; } .eqerr { margin: 4px 0; min-height: 14px; font-size: 11px; color: #ff8a9b; }
   .eqbtns { display: flex; gap: 6px; justify-content: flex-end; } .eqbtns button { padding: 5px 10px; font: inherit; font-size: 12px; color: #cfefff; background: rgba(0, 240, 255, .06); border: 1px solid rgba(0, 240, 255, .4); cursor: pointer; outline: none; } .eqbtns button:is(:hover, :focus-visible) { background: rgba(0, 240, 255, .2); color: #fff; } .eqbtns .ok { color: #020713; background: #00F0FF; } .eqbtns .ok:is(:hover, :focus-visible) { color: #020713; background: #9df8ff; } .eqbtns button:disabled { opacity: .35; pointer-events: none; }
   .eqbtns .del { margin-right: auto; color: #ff8a9b; border-color: rgba(255, 46, 77, .5); background: rgba(255, 46, 77, .08); }
   .speqp .eqb { height: 260px; border-radius: 6px; } .speqp .eqnow { margin: -8px 0 12px; color: #8fb3c9; font-size: 13px; } .speqp .eqbtns { justify-content: flex-start; margin: 12px 0 24px; } .speqp .eqbtns button { padding: 8px 16px; border-radius: 32px; font-size: 13px; } .speqp h2 { color: #e8fbff; font-size: 21px; margin: 0 0 10px; }
   .eqcards > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; margin-bottom: 24px; } .eqcard { position: relative; padding: 10px; border-radius: 6px; border: 1px solid rgba(0, 240, 255, .15); background: rgba(0, 240, 255, .05); cursor: pointer; outline: none; } .eqcard:is(:hover, :focus-visible) { background: rgba(0, 240, 255, .13); border-color: rgba(0, 240, 255, .5); } .eqcard.on { border-color: #00F0FF; box-shadow: 0 0 10px rgba(0, 240, 255, .3); }
+  .eqcard.wait { border-color: #00F0FF; animation: ackwait .9s ease-in-out infinite alternate; } .eqcard.ack-ok { animation: ackok .9s ease-out; }
   .eqcard svg { display: block; width: 100%; height: 40px; } .eqcard b { display: block; margin-top: 6px; font-size: 13px; color: #e8fbff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .eqcard.new i { display: grid; place-items: center; height: 40px; font-style: normal; font-size: 26px; color: #00F0FF; } .eqcard a { position: absolute; right: 6px; bottom: 6px; padding: 2px 6px; color: #8fb3c9; } .eqcard a:hover { color: #00F0FF; } .eqcard:has(a) b { padding-right: 20px; }
   @media (prefers-reduced-motion: reduce) { #eqbox.show, #eqbox.show.out { animation-duration: .01s; } }
   #menu .sec { color: #00F0FF; opacity: .55; font-size: 10px; letter-spacing: .16em; padding: 7px 12px 3px; }
@@ -248,6 +249,10 @@
     transition: max-width .4s cubic-bezier(.6, 0, .3, 1), padding .4s, background .4s, height .4s, margin-bottom .4s; }
   #np > :not(.splogo) { flex-shrink: 0; transition: opacity .22s .12s; } #np > #npm { flex: 1 0 140px; }
   /* . music commands: the button flashes; .queue: a ticker scrolls the queued song across the strip */
+  /* ack() below: asked, done, refused */
+  .ack-wait { animation: ackwait .9s ease-in-out .15s infinite alternate !important; } .ack-ok { animation: ackok .9s ease-out !important; opacity: 1 !important; } .ack-no { animation: ackno .9s ease-out !important; opacity: 1 !important; }
+  @keyframes ackwait { to { opacity: .35; } } @keyframes ackok { 0%, 45% { color: #eaffff; filter: brightness(1.5) drop-shadow(0 0 3px #00F0FF) drop-shadow(0 0 9px #00F0FF); } }
+  @keyframes ackno { 0%, 45% { color: #FF2E4D; filter: drop-shadow(0 0 3px #FF2E4D) drop-shadow(0 0 9px #FF2E4D); } }
   .npb.flash { animation: npflash .5s ease-out; } @keyframes npflash { 0% { opacity: 1; color: #fff; text-shadow: 0 0 10px #1ED760, 0 0 2px #fff; transform: scale(1.45); } }
   .npb { display: inline-block; }
   /* shuffle: dim when off, lit with a dot under it when on (like Spotify) */
@@ -431,7 +436,7 @@
   .spfind { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; padding: 4px 10px; border-radius: 4px; color: #8fb3c9; } .spfind svg { width: 15px; height: 15px; }
   .spfind input { width: 130px; background: none; border: 0; outline: none; color: #e8fbff; font: inherit; font-size: 13px; caret-color: #00F0FF; } .spfind:focus-within { background: rgba(0, 240, 255, .08); }
   .sprep, .spdev, .spqbtn { position: relative; opacity: .7; } .sprep.on, .spqbtn.on { color: #00F0FF; opacity: 1; } .sprep.one::after { content: '1'; position: absolute; top: -3px; right: -5px; font-size: 9px; font-weight: 700; }
-  .spnap, .speqbtn { opacity: .7; } :is(.spnap, .speqbtn):hover { opacity: 1; } .spnap.on { color: #00F0FF; opacity: 1; } .spacts .spord { display: flex; align-items: center; gap: 6px; font-size: 13px; white-space: nowrap; } .spacts .spord svg { width: 15px; height: 15px; }
+  .spnap, .speqbtn { opacity: .7; } :is(.spnap, .speqbtn):hover { opacity: 1; } :is(.spnap, .speqbtn).on { color: #00F0FF; opacity: 1; } .spacts .spord { display: flex; align-items: center; gap: 6px; font-size: 13px; white-space: nowrap; } .spacts .spord svg { width: 15px; height: 15px; }
   .spvol .spdev svg, .spvol .spnap svg, .spvol .speqbtn svg, .spvol .spqbtn svg { width: 16px; height: 16px; } .spvol .spdev, .spvol .spnap, .spvol .speqbtn, .spvol .spqbtn { display: grid; place-items: center; margin-right: 10px; } .spdev:hover, .spqbtn:hover, .sprep:hover { opacity: 1; color: #e8fbff; }
   .spcm div i { margin-left: auto; color: #5f8299; font-style: normal; font-size: 11px; }
   .spnow .npadd svg { width: 16px; height: 16px; } .spnow .npadd { opacity: .5; display: grid; margin-left: 8px; align-self: center; } .spnow .npadd:hover { opacity: 1; color: #00F0FF; }
@@ -1497,6 +1502,16 @@ ubtn.addEventListener('click', async e => { e.stopPropagation();
   if (g) cfg.usage = g;
   if (gaugeEl.classList.contains('on')) gauge(g || cfg.usage);
 });
+// ---- did it work? Every button that changes something in Spotify answers the same way: it breathes while Spotify is asked, then lights up (done) or turns red (refused).
+// ack(promise) marks the control you just pressed; a pop-up's choice marks the button that opened the pop-up. True or a 2xx answer = done
+let ackEl = null, ackT = -1e9;
+for (const n of ['click', 'contextmenu', 'input', 'wheel', 'keydown']) addEventListener(n, e => { const t = e.target.closest?.('a, button, input, [role=button], [role=slider], [data-a], [data-l], [data-q], .sptr, .spcard'); if (!t) return; ackT = performance.now(); if (!t.closest('.sppop, #eqbox, #menu')) ackEl = t; }, { capture: true, passive: true });
+const ackOk = r => r === true || r?.status >= 200 && r.status < 300;
+function ack(p, el = performance.now() - ackT < 1500 ? ackEl : null) {
+  if (!el) return p; const me = el._ack = {}; el.classList.remove('ack-ok', 'ack-no'); el.classList.add('ack-wait');
+  const end = r => { if (el._ack !== me) return; el.classList.remove('ack-wait'); el.classList.add(ackOk(r) ? 'ack-ok' : 'ack-no'); setTimeout(() => { if (el._ack === me) el.classList.remove('ack-ok', 'ack-no'); }, 900); };
+  p.then(end, () => end()); return p;
+}
 // ---- Spotify now-playing strip (polled only while the bubble is open) ----
 const npEl = document.getElementById('np'); let np = null, npAt = 0;
 // playing = full strip; stopped/paused -> sweeps into the logo ~3 s later (a quick pause-resume doesn't flicker it)
@@ -1511,7 +1526,7 @@ function seekBar(r, fail) { let t = 0;
   r.addEventListener('input', () => { npHold = +r.value; });
   r.addEventListener('change', () => { npHold = null; if (!np) return;
     np.pos = Math.round(r.value / 100 * np.dur); npAt = performance.now(); npSeekT = npAt + 1500; clearTimeout(t);
-    const ms = np.pos; t = setTimeout(async () => { const s = await cc.call('sp', { m: 'PUT', p: '/me/player/seek?position_ms=' + ms });   // held arrow key = one call
+    const ms = np.pos; t = setTimeout(async () => { const s = await ack(cc.call('sp', { m: 'PUT', p: '/me/player/seek?position_ms=' + ms }), r.parentElement).catch(() => null);   // held arrow key = one call
       if (!(s?.status < 300) || !s.status) { npSeekT = 0; cc.np(); fail?.(s); } }, 150); });
   for (const ev of ['pointerup', 'pointercancel']) r.addEventListener(ev, () => setTimeout(() => { npHold = null; r.blur(); }));   // after the mouse, typing goes back to the chat
 }
@@ -1522,7 +1537,7 @@ const volSay = (t, ms) => { npmEl.dataset.vol = t; clearTimeout(volTxt); volTxt 
 function volDraw(v) { volV = v; const na = v == null; volEl.classList.toggle('na', na); volEl.title = na ? 'this device has no volume control' : 'volume ' + Math.round(v) + '%: drag, scroll or arrow keys · right-click for the equalizer';
   volEl.setAttribute('aria-valuenow', Math.round(v || 0)); volEl.querySelector('.dial').style.transform = `rotate(${(v || 0) * 2.7 - 135}deg)`; volEl.querySelector('.lvl').setAttribute('stroke-dasharray', v ? v + ' 200' : '0 200'); volEl.querySelector('.lvl').style.opacity = v ? 1 : 0; }
 function volSet(v) { if (volV == null) return; volDraw(Math.max(0, Math.min(100, v))); volAt = performance.now(); volSay('VOL ' + Math.round(volV) + '%', 1200);
-  volT ||= setTimeout(async () => { volT = 0; const s = await cc.call('sp', { m: 'PUT', p: '/me/player/volume?volume_percent=' + Math.round(volV) }).catch(() => null);
+  volT ||= setTimeout(async () => { volT = 0; const s = await ack(cc.call('sp', { m: 'PUT', p: '/me/player/volume?volume_percent=' + Math.round(volV) }), volEl).catch(() => null);
     if (!(s?.status < 300)) { volAt = -1e9; volSay("couldn't change the volume", 2500); cc.np(); } }, 200); }
 volEl.addEventListener('pointerdown', e => { if (e.button || volV == null) return; e.preventDefault(); volEl.setPointerCapture(e.pointerId); volEl.classList.add('turn'); volXY = e.clientX - e.clientY; volSay('VOL ' + Math.round(volV) + '%', 1200); });
 volEl.addEventListener('pointermove', e => { const p = e.clientX - e.clientY, d = p - volXY; if (volEl.classList.contains('turn') && d) { volXY = p; volSet(volV + d * .7); } });
@@ -1534,10 +1549,12 @@ volDraw(null);
 const npSubs = []; let npWant = null, npNext = () => null;   // npSubs: who else draws np (the panel, sp.js); npNext: the queue's first song, if known
 function npGuess(ch) { if (!np) return; const now = performance.now(), pos = Math.min(np.dur, np.pos + (np.playing ? now - npAt : 0)); npWant = { t: now + 2500, ch: Object.entries(ch).filter(([k]) => ['uri', 'playing', 'shuffle', 'repeat'].includes(k)) };
   npShow({ ...np, pos, ...ch }); setTimeout(() => cc.np(), 2600); }
+const npSend = a => ack(cc.call('np-act', a)).catch(() => null).then(r => { if (!ackOk(r)) { npWant = null; cc.np(); (npFail || (() => volSay('Spotify refused that', 2500)))(r || { status: 0 }); } });   // refused: back to what's really on
+let npFail = null;                              // the panel's own message line (sp.js)
 function npDo(a) {
   if (a === 'play' || a === 'pause') npGuess({ playing: a === 'play' }); else if (a === 'shuffle') npGuess({ shuffle: !np?.shuffle });
   else if (a === 'next') { const n = npNext(); if (n) npGuess({ ...n, pos: 0, playing: true }); }
-  cc.npAct(a); }
+  npSend(a); }
 cc.on('np', d => { if (npWant && performance.now() < npWant.t && !(d && npWant.ch.every(([k, v]) => d[k] === v))) return; npWant = null; npShow(d); });
 const npShow = d => { const now = performance.now(); if (d && np && d.uri === np.uri && now < npSeekT) d.pos = Math.min(np.dur, np.pos + (np.playing ? now - npAt : 0));
   if (d && volV != null && now - volAt < 3000) d.vol = Math.round(volV); else if (d) volDraw(typeof d.vol === 'number' ? d.vol : null);
@@ -1556,7 +1573,7 @@ const artEl = document.getElementById('npart'), viewArt = () => { const u = np?.
 artEl.addEventListener('click', viewArt); artEl.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); viewArt(); } });
 const npFlash = b => { if (!b) return; b.classList.remove('flash'); void b.offsetWidth; b.classList.add('flash'); };   // same flash for a click and a . command
 npEl.addEventListener('click', e => { const b = e.target.closest('[data-a]'), a = b?.dataset.a; if (!a || (a === 'sp' && document.body.classList.contains('game'))) return; npFlash(b);   // game mode: the logo is greyed out
-  if (a === 'sp') return npEl.classList.contains('mini') && !appMode ? cc.npAct('play') : cc.app('spotify');   // folded logo = play in the bubble (boots the Spotify app if it's closed); the big window always opens the panel (no title-bar Spotify button now)
+  if (a === 'sp') return npEl.classList.contains('mini') && !appMode ? npSend('play') : cc.app('spotify');   // folded logo = play in the bubble (boots the Spotify app if it's closed); the big window always opens the panel (no title-bar Spotify button now)
   npDo(a === 'toggle' ? (np && np.playing ? 'pause' : 'play') : a); });
 setInterval(() => { if (bubble.classList.contains('show')) cc.np(); }, 4000);
 // a . music command landed: flash the strip button it maps to; .queue "song": a card pops up under the strip, then flies into it

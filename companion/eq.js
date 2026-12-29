@@ -11,7 +11,7 @@ window.EQ = (() => {     // on window: index.html asks EQ?.isOpen() before this 
     spokenWord: ['Spoken word', -.47, 0, 3.46, 4.61, 4.84, 0], trebleBooster: ['Treble booster', 0, 0, 0, 1.25, 2.5, 5.5], trebleReducer: ['Treble reducer', 0, 0, 0, -1.25, -2.5, -5.5], vocalBooster: ['Vocal booster', -3, -3, 3.75, 3.75, 3, -1.5] };
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
   let st = { cur: null, mine: [] }; try { st = { ...st, ...JSON.parse(localStorage.spEq) }; } catch {}
-  const keep = () => { localStorage.spEq = JSON.stringify(st); }, subs = [], changed = () => { keep(); subs.forEach(f => f()); };
+  const keep = () => { localStorage.spEq = JSON.stringify(st); }, subs = [], changed = () => { keep(); [...subs].forEach(f => f()); };   // a copy: a page that's gone takes itself off the list
   const gains = k => k?.startsWith('my:') ? st.mine.find(m => m.name === k.slice(3))?.g : LIST[k]?.slice(1);
   const label = k => k === 'off' ? 'Off' : k?.startsWith('my:') ? k.slice(3) : LIST[k]?.[0] || 'your own curve, not saved';
   const same = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < .06);
@@ -21,15 +21,15 @@ window.EQ = (() => {     // on window: index.html asks EQ?.isOpen() before this 
     const hit = Object.keys(LIST).find(k => same(LIST[k].slice(1), now.g)); if (!hit) st.mine.push({ name: 'My Spotify curve', g: now.g });
     st.cur ??= now.on ? hit || 'my:My Spotify curve' : 'off'; st.seeded = 1; changed(); })();
 
-  // ---- putting one on: one at a time, and only the newest pick if you click through several
-  let say = t => volSay(t, 3000), busy = false, next = null;
-  const WHY = { closed: 'open the Spotify app on this PC first', remote: 'music is playing on another device', game: 'not over a full-screen game', none: "couldn't find Spotify's equalizer", stuck: "Spotify didn't take it, try again" };
+  // ---- putting one on: one at a time, and only the newest pick if you click through several. going = the pick Spotify hasn't confirmed yet: drawn at once, undone if refused
+  let say = t => volSay(t, 3000), busy = false, next = null, going = null; const ZERO = [0, 0, 0, 0, 0, 0], actual = () => ({ k: st.cur, g: st.cur === 'off' ? ZERO : gains(st.cur) || st.g || ZERO });
+  const WHY = { closed: "Spotify didn't start", remote: 'music is playing on another device', game: 'not over a full-screen game', none: "couldn't find Spotify's equalizer", stuck: "Spotify didn't take it, try again" };
   async function put(k, g = gains(k)) {
-    if (k !== 'off' && !g) return false; if (busy) { next?.res(false); return new Promise(res => { next = { k, g, res }; }); }
+    if (k !== 'off' && !g) return false; going = { k, g: g || ZERO }; changed(); if (busy) { next?.res(false); return new Promise(res => { next = { k, g, res }; }); }
     busy = true; say('EQ ' + (k ? label(k) : 'custom') + '…'); let r = 'stuck';
-    try { await seed(); r = await cc.call('sp-eq', k === 'off' ? null : g); } catch {}
-    busy = false; if (r === 'ok') { st.cur = k; if (g) st.g = g; changed(); }
-    const n = next; next = null; if (n) put(n.k, n.g).then(n.res); else say(r === 'ok' ? 'EQ ' + (k ? label(k) : 'custom') : 'EQ: ' + (WHY[r] || WHY.stuck));
+    const asked = (async () => { try { await seed(); r = await cc.call('sp-eq', k === 'off' ? null : g) || r; } catch {} return r === 'ok'; })(); ack(asked, appMode ? document.querySelector('.speqbtn') : volEl); await asked;
+    busy = false; const n = next; next = null; if (r === 'ok') { st.cur = k; if (g) st.g = g; } if (!n) going = null; changed(); if (!n && r === 'ok') document.querySelectorAll('.eqcard.on, .eqnow').forEach(e => ack(asked, e));
+    if (n) put(n.k, n.g).then(n.res); else say(r === 'ok' ? '✓ EQ ' + (k ? label(k) : 'custom') + ' is on in Spotify' : 'EQ: ' + (WHY[r] || WHY.stuck));
     return r === 'ok';
   }
 
@@ -45,12 +45,12 @@ window.EQ = (() => {     // on window: index.html asks EQ?.isOpen() before this 
       bg.addColorStop(0, '#0B1E4A'); bg.addColorStop(.55, '#06122E'); bg.addColorStop(1, '#020713'); x.fillStyle = bg; x.fillRect(0, 0, W, H); x.lineWidth = 1;
       for (let i = 0; i < 9; i++) { const f = (i / 9) ** 2.2, y = hz + (H - hz) * f; x.strokeStyle = `rgba(30, 79, 216, ${.12 + .4 * f})`; x.beginPath(); x.moveTo(0, y); x.lineTo(W, y); x.stroke(); }
       x.strokeStyle = 'rgba(30, 79, 216, .28)'; for (let i = -14; i <= 14; i++) { x.beginPath(); x.moveTo(W / 2 + i * W * .036, hz); x.lineTo(W / 2 + i * W * .13, H); x.stroke(); }
-      const at = v => (v + 12) / 24 * (hz - TOP), N = Math.max(36, Math.round(W / 10 / 6) * 6), bw = W / N;
+      const at = v => (v + 12) / 24 * (hz - TOP), N = Math.max(36, Math.round(W / 10 / 6) * 6), px = i => Math.round(i * W / N * D) / D;   // whole screen pixels: a bar on half a pixel would be a paler blue
       x.setLineDash([3, 4]); x.strokeStyle = 'rgba(0, 240, 255, .25)'; x.beginPath(); x.moveTo(0, hz - at(0)); x.lineTo(W, hz - at(0)); x.stroke(); x.setLineDash([]);   // 0 dB
-      for (let i = 0; i < N; i++) { const h = Math.max(2, at(smooth(shown, (i + .5) / N))), bx = i * bw + 1, mid = Math.abs((i + .5) / N * 6 % 1 - .5) < 3 / N * 1.01;   // mid: the bars over a band, brighter
-        x.fillStyle = mid ? 'rgba(0, 240, 255, .85)' : 'rgba(0, 240, 255, .38)'; x.fillRect(bx, hz - h, bw - 2, h); x.fillStyle = 'rgba(0, 240, 255, .12)'; x.fillRect(bx, hz + 2, bw - 2, Math.min(H - hz, h * .5));
-        x.fillStyle = mid ? '#FF2E4D' : 'rgba(255, 46, 77, .55)'; x.fillRect(bx, hz - h - 5, bw - 2, mid ? 3 : 2); }
-      x.fillStyle = 'rgba(0, 240, 255, .55)'; x.fillRect(0, hz - 1, W, 2); x.fillStyle = 'rgba(0, 0, 0, .16)'; for (let y = 0; y < H; y += 3) x.fillRect(0, y, W, 1);
+      for (let i = 0; i < N; i++) { const h = Math.round(Math.max(2, at(smooth(shown, (i + .5) / N)))), bx = px(i), bw = px(i + 1) - bx - 2;   // same colours, gaps and caps as the wallpaper's
+        x.fillStyle = 'rgba(0, 240, 255, .75)'; x.fillRect(bx, hz - h, bw, h); x.fillStyle = 'rgba(0, 240, 255, .12)'; x.fillRect(bx, hz + 2, bw, Math.min(H - hz, h * .5));
+        x.fillStyle = '#FF2E4D'; x.fillRect(bx, hz - h - 4, bw, 2); }
+      x.fillStyle = 'rgba(0, 240, 255, .55)'; x.fillRect(0, hz - 1, W, 2); x.fillStyle = 'rgba(0, 0, 0, .18)'; for (let y = 0; y < H; y += 3) x.fillRect(0, y, W, 1);
       if (more) fr = requestAnimationFrame(draw); };
     const paint = () => { cols.forEach((c, i) => { const v = Math.round(g[i] * 10) / 10 || 0, t = (v > 0 ? '+' : '') + v; c.firstChild.textContent = t; c.setAttribute('aria-valuenow', v); c.setAttribute('aria-valuetext', t + ' dB'); }); fr ||= requestAnimationFrame(draw); };
     const set = (i, v) => { g[i] = Math.round(Math.max(-12, Math.min(12, v)) * 10) / 10; paint(); onEdit?.([...g]); };
@@ -91,23 +91,23 @@ window.EQ = (() => {     // on window: index.html asks EQ?.isOpen() before this 
       if (st.mine.some(m => m !== old && m.name.toLowerCase() === n.toLowerCase())) { err.textContent = 'You already have one called that.'; return f.focus(); }
       const m = { name: n, g: b.get() }; if (old) { if (st.cur === 'my:' + old.name) st.cur = 'my:' + n; st.mine[st.mine.indexOf(old)] = m; } else st.mine.push(m); changed(); close(); put('my:' + n); };
   }
-  box.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Escape') close(); else if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('a')) { e.preventDefault(); e.target.click(); } });   // typing a name must not reach the chat
-  addEventListener('keydown', e => { if (e.key === 'Escape' && isOpen()) { e.stopImmediatePropagation(); close(); } }, true);
+  box.addEventListener('keydown', e => { e.stopPropagation(); if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('a')) { e.preventDefault(); e.target.click(); } });   // typing a name must not reach the chat; Esc: cli.js
   addEventListener('mousedown', e => { if (box.classList.contains('list') && !box.contains(e.target)) close(); }, true);   // the editor only closes by its own buttons or Esc
 
   // ---- the page in the Spotify panel
   const mini = g => { const p = Array.from({ length: 25 }, (_, i) => `${i * 4},${(20 - smooth(g, i / 24) * 1.5).toFixed(1)}`).join(' '); return `<svg viewBox="0 0 96 40" preserveAspectRatio="none"><path d="M0 20h96" stroke="rgba(0,240,255,.2)" stroke-dasharray="2 3"/><polyline points="${p}" fill="none" stroke="#00F0FF" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`; };
   function page(el) {
     el.innerHTML = '<h1 class="sphi">Equalizer</h1><p class="eqnow"></p><div class="eqboard"></div><div class="eqbtns"><button data-b="use" class="ok">Use this curve</button><button data-b="save">Save as my own</button><button data-b="off">Turn off</button></div><div class="eqcards"></div>';
-    const b = board(el.querySelector('.eqboard'), gains(st.cur) || st.g || [0, 0, 0, 0, 0, 0], () => touched(true)), use = el.querySelector('[data-b=use]'), touched = on => { use.disabled = !on; }; touched(false);
-    const card = k => `<div class="eqcard${k === st.cur ? ' on' : ''}" role="button" tabindex="0" data-k="${esc(k)}">${mini(gains(k))}<b>${esc(label(k))}</b>${k.startsWith('my:') ? `<a role="button" tabindex="0" data-edit="${esc(k.slice(3))}" title="edit" aria-label="Edit ${esc(k.slice(3))}">✎</a>` : ''}</div>`;
-    let was = st.cur; const cards = () => { el.querySelector('.eqnow').textContent = 'On now: ' + label(st.cur);
+    const b = board(el.querySelector('.eqboard'), (going || actual()).g, () => touched(true)), use = el.querySelector('[data-b=use]'), touched = on => { use.disabled = !on; }; touched(false);
+    const card = k => `<div class="eqcard${going ? k === going.k ? ' wait' : '' : k === st.cur ? ' on' : ''}" role="button" tabindex="0" data-k="${esc(k)}">${mini(gains(k))}<b>${esc(label(k))}</b>${k.startsWith('my:') ? `<a role="button" tabindex="0" data-edit="${esc(k.slice(3))}" title="edit" aria-label="Edit ${esc(k.slice(3))}">✎</a>` : ''}</div>`;
+    let was = JSON.stringify(going || actual()); const cards = () => { el.querySelector('.eqnow').textContent = going ? 'Setting in Spotify: ' + label(going.k) + '…' : 'On now: ' + label(st.cur);
       el.querySelector('.eqcards').innerHTML = `<h2>Yours</h2><div>${st.mine.map(m => card('my:' + m.name)).join('')}<div class="eqcard new" role="button" tabindex="0" data-new="1"><i>+</i><b>Create your own</b></div></div><h2>Spotify presets</h2><div>${Object.keys(LIST).map(card).join('')}</div>`; };
-    const sync = () => { if (!el.isConnected) return subs.splice(subs.indexOf(sync), 1); cards(); if (gains(st.cur) && (st.cur !== was || use.disabled)) { b.load(gains(st.cur)); touched(false); } was = st.cur; }; subs.push(sync); cards(); seed();
+    const sync = () => { if (!el.isConnected) return subs.splice(subs.indexOf(sync), 1); cards(); const t = going || actual(), now = JSON.stringify(t); if (now !== was) { b.load(t.g); touched(false); was = now; } }; subs.push(sync); cards(); seed();
     el.onclick = e => { const n = e.target.closest('[data-b], [data-edit], [data-new], [data-k]'), d = n?.dataset; if (!d) return; e.stopPropagation();
-      if (d.b === 'use') { touched(false); put(null, b.get()).then(ok => ok || touched(true)); } else if (d.b === 'save') editor(n, null, b.get()); else if (d.b === 'off') put('off'); else if (d.edit) editor(n, d.edit); else if (d.new) editor(n); else put(d.k); };
+      if (d.b === 'use') { const g = b.get(); put(null, g).then(ok => { if (!ok && !going && el.isConnected) { b.load(g); touched(true); } }); }   // refused: your curve stays, to try again
+      else if (d.b === 'save') editor(n, null, b.get()); else if (d.b === 'off') put('off'); else if (d.edit) editor(n, d.edit); else if (d.new) editor(n); else put(d.k); };
     el.onkeydown = e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[role=button]')) { e.preventDefault(); e.stopPropagation(); e.target.click(); } };
   }
-  return { menu, page, close, isOpen, box, LIST, sayWith: f => { const was = say; say = t => f(t) || was(t); } };
+  return { menu, page, label, watch: f => { const g = () => f(st.cur); subs.push(g); g(); }, close, isOpen, box, LIST, sayWith: f => { const was = say; say = t => f(t) || was(t); } };
 })();
 volEl.addEventListener('contextmenu', e => { e.preventDefault(); e.stopPropagation(); appMode ? EQ.open() : EQ.menu(volEl); });   // big window: its own page there (claude.ai's view would cover a pop-up)

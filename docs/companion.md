@@ -114,6 +114,7 @@ Background lines (quips, song comments) never load a model: they are only writte
 | `companion/sp.js` | The big window's Spotify panel |
 | `companion/sp-watch.js` | Notices Spotify updates: app version, news, and Web API features that open or close |
 | `companion/tools/spmix.ps1` | Presses Spotify's own Mix switch for a playlist |
+| `companion/tools/spghost.cs` | Keeps the Spotify app invisible while the companion changes something in it (equalizer, Mix, starting it to play), then puts its window back |
 | `companion/mix.js`, `companion/tools/spfade.cs` | Mix: tempo / key readings, order, transitions, and the volume moves on Spotify's own sound |
 | `companion/models.js` | The Claude models on offer (menu, new-tab picker, `/model`, `set_model`), and how new releases are picked up |
 | `companion/persona.md` | His system prompt |

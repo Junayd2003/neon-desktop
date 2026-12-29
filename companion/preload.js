@@ -6,7 +6,6 @@ contextBridge.exposeInMainWorld('cc', {
   menu: () => ipcRenderer.send('menu'),
   np: () => ipcRenderer.send('np'),
   tab: (act, id) => ipcRenderer.send('tab', { act, id }),
-  npAct: a => ipcRenderer.send('np-act', a),
   act: (act, v, p) => ipcRenderer.send('menu-act', { act, v, p }),   // p: the provider the ☰ menu is showing
   state: st => ipcRenderer.send('state', st),
   teleport: () => ipcRenderer.send('teleport'),

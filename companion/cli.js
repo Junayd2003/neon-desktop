@@ -626,7 +626,8 @@ inp.addEventListener('focus', () => navMark(null));
 addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
   const stop = () => { e.preventDefault(); e.stopPropagation(); };
-  // Esc = back one level, innermost first: drop-down > Models page > settings menu > Spotify popup > ? sheet > a text box > Spotify page > Spotify hub > the chat
+  // Esc = back one level, innermost first: equalizer pop-up > drop-down > Models page > settings menu > Spotify popup > ? sheet > a text box > Spotify page > Spotify hub > the chat
+  if (window.EQ?.isOpen()) { stop(); return EQ.close(); }
   if (menuEl.classList.contains('show')) { stop(); navMark(null);
     if (ddOpen) { ddOpen = ''; return renderMenu(lastMenu); }
     if (mview === 'models') return menuSwap('');

@@ -51,7 +51,7 @@
   document.getElementById('bubble').appendChild(el);
   const $ = s => el.querySelector(s), view = $('.spview'), msg = $('.spmsg'), libList = $('.spliblist'), qList = $('.spqlist'), q = $('.spq');
   const L = (cp, n) => CP() ? cp : n;   // every line in two versions (style rule)
-  const api = (m, p, body) => cc.call('sp', { m, p, body }).then(r => r || { status: 0 }, () => ({ status: 0 }));
+  const api = (m, p, body, el) => { const r = cc.call('sp', { m, p, body }).then(r => r || { status: 0 }, () => ({ status: 0 })); return m === 'GET' ? r : ack(r, el); };   // every change lights up the button behind it (index.html)
   let msgT = 0; const say = t => { msg.textContent = t || ''; msg.classList.toggle('on', !!t); clearTimeout(msgT); if (t) msgT = setTimeout(() => say(''), 3500); };
   const why = r => r.status === 404 ? L('No Spotify running. Open the app, choom.', 'Spotify isn\'t open on any device. Open the app and try again.')
     : r.status === 401 || r.status === 403 ? L('Spotify bounced the login. Re-link it.', 'Spotify refused that. The login may need re-linking (Home has the button).')
@@ -425,10 +425,10 @@
   // Spotify's own Mix (overlap, EQ, filter, effects) for playlists you made: its switch is pressed in the Spotify app, its editor is there too. inMix: which ones we turned on
   const mine = it => it.kind === 'playlist' && !!it.own && it.own === meId, opt = (name, about) => `<span>${name}<i>${about}</i></span>`;
   async function setReal(v, on) {
-    const it = v.item, k = keyOf(it); say(`Turning Mix ${on ? 'on' : 'off'} in Spotify…`); const r = await cc.call('sp-mix-real', { uri: it.uri, on }).catch(() => 'stuck');
+    const it = v.item, k = keyOf(it); say(`Turning Mix ${on ? 'on' : 'off'} in Spotify…`); const job = cc.call('sp-mix-real', { uri: it.uri, on }).catch(() => 'stuck'), lit = p => cur === v && ack(p, view.querySelector('.spmixb')); lit(job.then(r => r === (on ? 'on' : 'off'))); const r = await job;
     if (r !== 'on' && r !== 'off') return say({ closed: 'Open the Spotify app first, then try again.', none: 'Spotify has no Mix switch for this playlist.' }[r] || 'Couldn\'t switch it. Use the Mix button in the Spotify app.');
     if (r === 'on') { inMix[k] = 1; delete orders[k]; keepOrders(); } else delete inMix[k];
-    keep('spReal', inMix); const c = cache.get(k); if (c) c.t = 0; if (cur === v) { v.top = view.scrollTop; if (v.page) draw(v, v.page); show(v); }
+    keep('spReal', inMix); const c = cache.get(k); if (c) c.t = 0; if (cur === v) { v.top = view.scrollTop; if (v.page) draw(v, v.page); show(v); lit(Promise.resolve(true)); }
     const live = playingFrom(k) && np.playing; if (live && r === 'on') await playAt(k, np, Math.round(npPct(performance.now()) / 100 * np.dur));   // the song that's on was started without it: carry on from the same spot with it
     say(r === 'on' ? L('Mix is live.', live ? 'Mix is on: the next song blends in.' : 'Mix is on. Press play to hear it.') : 'Mix is off.');
   }
@@ -636,9 +636,9 @@
     if (!it || it.kind !== 'track') return;
     const anchor = at.getBoundingClientRect ? at.getBoundingClientRect() : at;
     popList(it.name, [
-      ['Play next', async () => { const ok = await cc.call('sp-queue', { op: 'next', uri: it.uri }); if (ok) queueSoon(400); say(ok ? 'Plays next: ' + it.name : 'Play next needs Spotify open on this PC.'); }],
+      ['Play next', async () => { const ok = await ack(cc.call('sp-queue', { op: 'next', uri: it.uri })); if (ok) queueSoon(400); say(ok ? 'Plays next: ' + it.name : 'Play next needs Spotify open on this PC.'); }],
       ['Add to queue', () => queueUp(it)],
-      ...(qi >= 0 ? [['Remove from queue', async () => { const ok = await cc.call('sp-queue', { op: 'drop', uri: it.uri, i: qi }); if (ok) { if (qNext[qi] === it) { qNext.splice(qi, 1); drawQueue(); } queueSoon(600); } say(ok ? 'Removed from the queue: ' + it.name : 'That needs Spotify open on this PC.'); }]] : []),
+      ...(qi >= 0 ? [['Remove from queue', async () => { const ok = await ack(cc.call('sp-queue', { op: 'drop', uri: it.uri, i: qi })); if (ok) { if (qNext[qi] === it) { qNext.splice(qi, 1); drawQueue(); } queueSoon(600); } say(ok ? 'Removed from the queue: ' + it.name : 'That needs Spotify open on this PC.'); }]] : []),
       ['Add to playlist ›', () => plMenu(it, anchor)],
       [loveKnown.get(it.uri) ? 'Remove from Liked Songs' : 'Save to Liked Songs', () => setLove(it.uri, !loveKnown.get(it.uri))],
       ...(cur?.type === 'page' && cur.item.kind === 'playlist' && it.sec === 0 && cur.item.own && cur.item.own === meId ? [[cur.page?.items.filter(t => t.uri === it.uri).length > 1 ? 'Remove every copy from this playlist' : 'Remove from this playlist', () => dropSong(it)]] : []),
@@ -747,14 +747,16 @@
     say(ok ? (on ? 'Added to Liked Songs.' : 'Removed from Liked Songs.') : needs(r) || why(r)); }
   const needs = r => r.status === 403 && !linked && 'That needs one more permission: press Link on Home.';
   $('.splove').addEventListener('click', () => np?.uri && setLove(np.uri, !loveKnown.get(np.uri)));
+  npFail = r => open() ? say(why(r)) : volSay('Spotify refused that', 2500);
   seekBar($('.npseek'), r => say(why(r || {})));   // shared with the strip (index.html)
   const vol = $('.spvol input'); let volT = 0, volAt = 0, volWas = 50;
   const volDraw = () => { vol.style.setProperty('--v', vol.value + '%'); const b = $('.spmute'), m = +vol.value === 0; if (b._m !== m) { b._m = m; b.innerHTML = m ? I.mute : I.vol; b.title = m ? 'Unmute' : 'Mute'; } };
-  const setVol = v => { vol.value = v; volAt = Date.now(); volDraw(); clearTimeout(volT); volT = setTimeout(() => api('PUT', '/me/player/volume?volume_percent=' + Math.round(vol.value)), 150); };
+  const setVol = v => { vol.value = v; volAt = Date.now(); volDraw(); clearTimeout(volT); volT = setTimeout(async () => { const r = await api('PUT', '/me/player/volume?volume_percent=' + Math.round(vol.value), undefined, $('.spmute')); if (!good(r)) { volAt = 0; cc.np(); say(why(r)); } }, 150); };
   vol.addEventListener('input', () => setVol(vol.value)); volDraw();
   $('.spmute').addEventListener('click', () => { if (+vol.value) { volWas = vol.value; setVol(0); } else setVol(volWas); });
   // equalizer (eq.js): its page here, the short list on a right-click of the volume; its messages go to the panel's own line while that's open
   const goEq = () => { if (cur?.type !== 'eq') go({ type: 'eq' }); }; EQ.open = () => { if (!open()) cc.app('spotify'); goEq(); }; EQ.sayWith(t => open() && (say(t), true));
+  EQ.watch(k => { const b = $('.speqbtn'), on = !!k && k !== 'off'; b.classList.toggle('on', on); b.title = 'Equalizer: ' + EQ.label(k); });
   $('.speqbtn').addEventListener('click', goEq); for (const s of ['.spmute', '.spvol input', '.speqbtn']) $(s).addEventListener('contextmenu', e => { e.preventDefault(); EQ.menu(e.currentTarget); });
   $('.spvol').addEventListener('wheel', e => { e.preventDefault(); setVol(+vol.value - Math.sign(e.deltaY) * 5); }, { passive: false });
   $('.spdev').addEventListener('click', async e => { const btn = e.currentTarget, r = await api('GET', '/me/player/devices'); if (r.status !== 200) return say(why(r));
