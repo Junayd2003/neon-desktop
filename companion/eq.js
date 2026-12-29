@@ -23,7 +23,7 @@ window.EQ = (() => {     // on window: index.html asks EQ?.isOpen() before this 
 
   // ---- putting one on: one at a time, and only the newest pick if you click through several. going = the pick Spotify hasn't confirmed yet: drawn at once, undone if refused
   let say = t => volSay(t, 3000), busy = false, next = null, going = null; const ZERO = [0, 0, 0, 0, 0, 0], actual = () => ({ k: st.cur, g: st.cur === 'off' ? ZERO : gains(st.cur) || st.g || ZERO });
-  const WHY = { closed: "Spotify didn't start", remote: 'music is playing on another device', game: 'not over a full-screen game', none: "couldn't find Spotify's equalizer", stuck: "Spotify didn't take it, try again" };
+  const WHY = { closed: "Spotify didn't start", remote: 'music is playing on another device', game: 'game mode is on. Turn it off to change this', none: "couldn't find Spotify's equalizer", stuck: "Spotify didn't take it, try again" };
   async function put(k, g = gains(k)) {
     if (k !== 'off' && !g) return false; going = { k, g: g || ZERO }; changed(); if (busy) { next?.res(false); return new Promise(res => { next = { k, g, res }; }); }
     busy = true; say('EQ ' + (k ? label(k) : 'custom') + '…'); let r = 'stuck';

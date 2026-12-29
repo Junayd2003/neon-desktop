@@ -158,35 +158,25 @@ async function restOllama() {
   if (updating || pulling || localRun || (await ollamaLoaded()).length) { clearTimeout(ollamaT); ollamaT = setTimeout(restOllama, 15e3); return; }
   if (ollamaProc) execFile('taskkill', ['/pid', String(ollamaProc.pid), '/T', '/F'], { windowsHide: true }, () => {});
 }
-// ---- game mode: a full-screen app (games) or a busy CPU switches local models off; . commands keep working
-// st.game: 'auto' (default) | 'on' | 'off', set with .GAME
-const busy = { full: false, cpu: false }, cpuLoad = [];
-const gameMode = () => !st.app && (st.game === 'on' || (st.game !== 'off' && (busy.full || busy.cpu)));   // never in the big window
+// ---- game mode: local models off, light models only; . commands keep working
+// st.game: 'off' (default) | 'on' = the 🎮 button, and it stays that way until you press it again. Only .game auto lets a full-screen app switch it
+const busy = { full: false };
+const gameMode = () => !st.app && (st.game === 'on' || (st.game === 'auto' && busy.full));   // never in the big window
 let wasGame = false;
-const gameSeen = new Set();   // full-screen pids (and 'cpu') whose couch cameo already played this session
+const gameSeen = new Set();   // full-screen pids whose couch cameo already played this session
 // game mode runs Haiku-class models only: Claude = Haiku; ChatGPT/Gemini only if their list has a mini/flash model (none known = not allowed)
 const gmModel = p => p === 'claude' ? 'haiku' : Object.keys(plist[p] || {}).find(k => /mini|flash/i.test(k) && !/image|tts|live|audio/i.test(k));
 const cModel = () => gameMode() ? 'haiku' : st.model;
 function gameCheck() {
-  if (st.game === 'off' && !busy.full && !busy.cpu) st.game = 'auto';   // 'off' (button) lasts until the game closes / CPU calms
   const g = gameMode(); if (g === wasGame) return; wasGame = g; hookGame();
-  const auto = g && st.game !== 'on';   // a game / busy CPU switched it on (not the button): he spawns in on the couch with his TV
-  const key = busy.full ? busy.fullPid : 'cpu', cameo = auto && !gameSeen.has(key); if (cameo) gameSeen.add(key);   // once per launch: alt-tabbing back into the game stays quiet
+  const auto = g && st.game !== 'on';   // a full-screen app switched it on (not the button): he spawns in on the couch with his TV
+  const key = busy.fullPid, cameo = auto && !gameSeen.has(key); if (cameo) gameSeen.add(key);   // once per launch: alt-tabbing back into the game stays quiet
   send('game', { on: g, auto, cameo, fx: true }); if (cameo && !st.app) win.showInactive();
   if (warm) prewarm();   // the big window stays open (user's choice, 2026-12-25); a warm Claude process restarts on Haiku (none running: don't start one as a game launches)
   if (g) fetch(OLLAMA + '/api/ps').then(r => r.json()).then(j => (j.models || []).forEach(m =>   // free the VRAM now, not after keep_alive
     fetch(OLLAMA + '/api/generate', { method: 'POST', body: JSON.stringify({ model: m.name, keep_alive: 0 }) }).catch(() => {}))).catch(() => {});
 
 }
-let cpuPrev = os.cpus();
-setInterval(() => {                                        // CPU busy = over 85% averaged across 15 s; calm again under 60%
-  const now = os.cpus(), t = (c, k) => Object.values(c.times).reduce((a, b) => a + b) - (k ? c.times.idle : 0);
-  const used = now.reduce((a, c, i) => a + t(c, 1) - t(cpuPrev[i], 1), 0), all = now.reduce((a, c, i) => a + t(c) - t(cpuPrev[i]), 0);
-  cpuPrev = now; cpuLoad.push(all ? used / all : 0); if (cpuLoad.length > 3) cpuLoad.shift();
-  const avg = cpuLoad.reduce((a, b) => a + b) / cpuLoad.length;
-  if (cpuLoad.length === 3 && (avg > .85 || avg < .6)) busy.cpu = avg > .85;
-  gameCheck();
-}, 5000).unref();
 let quipAt = 0;
 // writing on the small local model; '' if Ollama isn't there. bg = nobody asked for it: only rides along on a model that is already loaded
 async function localWrite(prompt, bg) {
@@ -1342,8 +1332,8 @@ const ghosted = job => { const r = ghostRun.then(async () => {
     return up ? await job() : 'closed';
   } finally { g.stdin.end(); await gone; }
 }); ghostRun = r.catch(() => {}); return r; };
-// Spotify's equalizer: tools/speq.exe (built once, like spfade) moves the sliders in the app's settings. Never over a full-screen game: even an invisible window on top can cost it frames
-const setEq = async g => g !== null && !(Array.isArray(g) && g.length === 6 && g.every(Number.isFinite)) ? 'stuck' : busy.full && !st.app ? 'game' : ghosted(async () => {
+// Spotify's equalizer: tools/speq.exe (built once, like spfade) moves the sliders in the app's settings. Not in game mode over a full-screen game: even an invisible window on top can cost it frames
+const setEq = async g => g !== null && !(Array.isArray(g) && g.length === 6 && g.every(Number.isFinite)) ? 'stuck' : gameMode() && busy.full ? 'game' : ghosted(async () => {
   const wpf = path.join(process.env.WINDIR || 'C:\\Windows', 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'WPF'), exe = await built('speq', ['-r:' + path.join(wpf, 'UIAutomationClient.dll'), '-r:' + path.join(wpf, 'UIAutomationTypes.dll'), '-r:' + path.join(wpf, 'WindowsBase.dll')]); if (!exe) return 'none';
   return new Promise(res => execFile(exe, g ? g.map(v => v.toFixed(1)) : ['off'], { windowsHide: true, timeout: 40e3 }, (e, o = '') => res(o.trim() || 'stuck')));
 }).catch(() => 'stuck');
@@ -1435,9 +1425,9 @@ async function sysCmd({ c, arg }) {
   const L = (cp, n) => st.style === 'cyberpunk' ? cp : n, gb = b => (b / 2 ** 30).toFixed(1) + ' GB';
   try {
     if (c === 'DISK') { const s = await fs.promises.statfs('C:\\'); const t = `C: ${gb(s.bavail * s.bsize)} free of ${gb(s.blocks * s.bsize)}`; return '💾 ' + L(t + (s.bavail / s.blocks > .2 ? '. Plenty of room for loot.' : '. Getting tight, choom.'), t + '.'); }
-    if (c === 'GAME') { if (st.app) return '🎮 Game mode is off in the big window. Dock the chat first.'; let a = arg.toLowerCase(); if (a === 'toggle') a = !gameMode() ? 'on' : busy.full || busy.cpu ? 'off' : 'auto';   // the 🎮 button
+    if (c === 'GAME') { if (st.app) return '🎮 Game mode is off in the big window. Dock the chat first.'; let a = arg.toLowerCase(); if (a === 'toggle') a = gameMode() ? 'off' : 'on';   // the 🎮 button
       if (['on', 'off', 'auto'].includes(a)) { st.game = a; save(); gameCheck(); }
-      return `🎮 Game mode ${gameMode() ? 'ON' : 'off'} (${st.game || 'auto'}${(st.game || 'auto') === 'auto' ? ': full-screen app ' + (busy.full ? 'yes' : 'no') + ', CPU busy ' + (busy.cpu ? 'yes' : 'no') : ''}). .game on / off / auto`; }
+      return `🎮 Game mode ${gameMode() ? 'ON' : 'off'} (${st.game === 'auto' ? 'auto: full-screen app ' + (busy.full ? 'yes' : 'no') : 'stays ' + (st.game || 'off')}). .game on / off / auto`; }
     if (c === 'RAM') { const t = `RAM: ${gb(os.freemem())} free of ${gb(os.totalmem())}`; return '🧠 ' + t + '.'; }
     if (c === 'CPU') { const p = await psOut('(Get-CimInstance Win32_Processor | Measure-Object LoadPercentage -Average).Average'); return `⚙ CPU at ${p || '?'}% · ${os.cpus()[0]?.model.trim()}`; }
     if (c === 'BATTERY') { const b = await psOut('$b = Get-CimInstance Win32_Battery | Select-Object -First 1; if ($b) { "$($b.EstimatedChargeRemaining)|$($b.BatteryStatus)" }');
