@@ -1,0 +1,17 @@
+{
+  "windows-11-start-menu-styler": { "version": "1.8", "arch": "x86-64", "include": "StartMenuExperienceHost.exe|SearchHost.exe|SearchApp.exe", "exclude": "",
+    "sha256": { "64": "3c4bde0f0f13c1ac4d151aac0e793016e0b7ff4a1b68c8c5d73aa33d1caaf47a" }, "settings": {} },
+  "windows-11-taskbar-styler": { "version": "1.11.2", "arch": "x86-64", "include": "explorer.exe", "exclude": "",
+    "sha256": { "64": "f4463e1176d063b1c659a58cd63620b3955deed269eb84dba4c00ff5f0e93495" }, "settings": { "clickThroughTaskbar": 0, "xamlDiagnosticsHandling": "alert" } },
+  "windows-11-notification-center-styler": { "version": "1.8", "arch": "x86-64", "include": "ShellExperienceHost.exe|ShellHost.exe", "exclude": "",
+    "sha256": { "64": "8928276296f1ab2cf55c8afffccfc9c663519f21814ea80f32c4f0e6cde4239b" }, "settings": {} },
+  "windows-11-file-explorer-styler": { "version": "1.7.2", "arch": "x86-64", "include": "explorer.exe", "exclude": "",
+    "sha256": { "64": "fd46bfb0bc486d82be4f65a760d0c5a148382ad0953db6b6488f6339dfff4f46" }, "settings": { "explorerFrameContainerHeight": 0, "xamlDiagnosticsHandling": "alert" } },
+  "windows-11-settings-styler": { "version": "1.2.1", "arch": "x86-64", "include": "SystemSettings.exe", "exclude": "",
+    "sha256": { "64": "c53dca669fa46122c3342ba61f13e64e40a00ce919a4f5412102463528ec5603" }, "settings": {} },
+  "translucent-windows": { "version": "1.8.2", "arch": "", "include": "*", "exclude": "",
+    "sha256": { "64": "617481d03498992dbf55a29cf95843373e3f7dc8b6003f6df25538b3fab7b0d8", "32": "54cf288ae79f7725dc1495ad917ca8aa1d72d75f45badd4efe510355dd9e1dcb" },
+    "settings": { "RenderingMod.ThemeBackground": 1, "RenderingMod.SysColors": 0, "RenderingMod.AccentColorControls": 1, "BackgroundEffects.type": "acrylicblur", "FlyoutsEffects": 1 } },
+  "invisible-borders": { "version": "1.0.0", "arch": "", "include": "*", "exclude": "devenv.exe",
+    "sha256": { "64": "b4e311f7deda9f72b9064ebb506741a8fc628b567e2ff3b5fbac99faa0e0133e", "32": "fbd7747efa808f8ae42754fc01c4b46dbb5257a0b40dff963c17b8965832fb16" }, "settings": { "SpecialWindows": 0 } }
+}

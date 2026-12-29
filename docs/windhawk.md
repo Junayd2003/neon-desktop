@@ -86,9 +86,10 @@ HKLM\SOFTWARE\Windhawk\Engine\Mods\<mod-id>
     SettingsChangeTime   = <unix time>   <- bump this and the mod reloads its settings
 ```
 
-After installing the mods in Windhawk, run (as admin):
+The [installer](../README.md#install) does all of this. By hand, as admin:
 
 ```powershell
+windhawk\install-mods.ps1    # downloads the 7 mods (pinned versions and hashes in mods.json); skips ones you have
 windhawk\apply-neon.ps1      # Start, notifications, Explorer, Settings, Translucent Windows, exclusions
 windhawk\apply-taskbar.ps1   # Taskbar + Start Styler: clear bar, navy menus, neon hover boxes
 ```

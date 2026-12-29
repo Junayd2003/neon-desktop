@@ -126,6 +126,8 @@ Background lines (quips, song comments) never load a model: they are only writte
 
 ## Setup
 
+The [installer](../README.md#install) does steps 1 and 2, and adds him to the Start menu and sign-in. By hand:
+
 1. Install [Node.js](https://nodejs.org), [Claude Code](https://claude.com/claude-code) (signed in) and the wallpaper from [wallpaper.md](wallpaper.md).
 2. Copy `wallpaper/walkman.js` next to `companion/index.html`, then in `companion/`: `npm install` and `npm start`.
 3. Optional voice input: in `companion/voice/`, create a venv called `.venv` and `pip install faster-whisper` in it. Needs `ffmpeg` on the PATH.

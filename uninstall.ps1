@@ -63,7 +63,7 @@ if ('windhawk' -in $parts) {
         Get-ChildItem 'HKLM:\SOFTWARE\Windhawk\Engine\Mods' -ErrorAction SilentlyContinue | ForEach-Object { Set-ItemProperty $_.PSPath SettingsChangeTime $now -Type DWord }
         Restart-Service Windhawk -Force -ErrorAction SilentlyContinue
     }
-    Note 'the mods are still installed; remove them in Windhawk if you want them gone'
+    Note 'mods you had before are back as they were; Windhawk itself is still installed'
 }
 
 if ('cursors' -in $parts) {
@@ -85,7 +85,12 @@ if ('wallpaper' -in $parts) {
     if ($we) { Run 'remove Neon Glitch from Wallpaper Engine' { Remove-Item "$we\projects\myprojects\neon_glitch" -Recurse -Force -ErrorAction SilentlyContinue } }
     $fr = Find-FrameRust
     if ($fr) { Run 'remove Neon Glitch from frame-rust' { Remove-Item "$fr\wallpapers\neon_glitch" -Recurse -Force -ErrorAction SilentlyContinue } }
-    Note 'pick another wallpaper in frame-rust / Wallpaper Engine'
+    if ($m.frameRust) {
+        Run 'remove the frame-rust this installer added' {
+            Get-Process frame-rust, frame-tools -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$APP\*" } | Stop-Process -Force -PassThru | Wait-Process -Timeout 10
+            Remove-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' 'frame-rust' -ErrorAction SilentlyContinue
+        }
+    } else { Note 'pick another wallpaper in frame-rust / Wallpaper Engine' }
 }
 
 if ('hud' -in $parts) {
@@ -106,6 +111,20 @@ if ('lockscreen' -in $parts) {
     Say 'Lock screen'
     Restore-Reg 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\PersonalizationCSP' 'lockscreen.reg'
     Run 'delete the lock-screen picture' { Remove-Item "$env:ProgramData\NeonLock" -Recurse -Force -ErrorAction SilentlyContinue }
+}
+
+if ('companion' -in $parts) {
+    Say 'Companion'
+    Run 'stop him, remove his shortcuts and keep your chat memory' {
+        Get-Process electron -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$APP\companion\*" } | Stop-Process -Force -PassThru | Wait-Process -Timeout 10
+        foreach ($d in 'Programs', 'Startup') { Remove-Item (Join-Path ([Environment]::GetFolderPath($d)) 'Neon Companion.lnk') -ErrorAction SilentlyContinue }
+        if (Test-Path "$APP\companion\memory") {
+            $keep = "$env:APPDATA\neon-companion\memory-$(Get-Date -Format yyyyMMdd-HHmmss)"
+            New-Item (Split-Path $keep) -ItemType Directory -Force | Out-Null; Move-Item "$APP\companion\memory" $keep
+            Note "your chat memory is kept in $keep"
+        }
+    }
+    Note 'Node.js and Claude Code are still installed'
 }
 
 Say 'Startup'

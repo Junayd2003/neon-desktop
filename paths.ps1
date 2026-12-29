@@ -13,7 +13,7 @@ function Find-WallpaperEngine {   # folder holding wallpaper64.exe, searching ev
 
 function Find-FrameRust {   # folder holding frame-rust.exe (github.com/aliumutidiz/frame-rust), a free, lighter host for the wallpaper
     $r = (Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Run -ErrorAction SilentlyContinue).'frame-rust'   # its "Start with Windows" entry
-    $c = @("$env:USERPROFILE\Tools\frame-rust"); if ($r -match '^"([^"]+)"') { $c = @(Split-Path $Matches[1]) + $c }
+    $c = @("$env:USERPROFILE\Tools\frame-rust", "$env:LOCALAPPDATA\neon-desktop\frame-rust"); if ($r -match '^"([^"]+)"') { $c = @(Split-Path $Matches[1]) + $c }
     foreach ($d in $c) { if ((Test-Path "$d\frame-rust.exe") -and (Test-Path "$d\bin\frame-tools.exe")) { return $d } }
 }
 

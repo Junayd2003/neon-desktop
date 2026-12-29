@@ -8,21 +8,24 @@ I designed and built it with agentic workflows, mainly for fun on my own PC. If 
 
 ## Install
 
-Open PowerShell and paste this:
+**[Download Neon-Desktop-Setup.cmd](https://github.com/Junayd2003/neon-desktop/releases/latest/download/Neon-Desktop-Setup.cmd)** and double-click it.
+Windows may warn you because it isn't signed: **More info > Run anyway**.
+
+Or paste this into PowerShell, it does the same thing:
 
 ```powershell
 irm https://raw.githubusercontent.com/Junayd2003/neon-desktop/main/get.ps1 | iex
 ```
 
-It asks which bits you want, installs what they need (Python, Windhawk, Rainmeter) and backs up your settings
-first. To put everything back:
+It asks which bits you want (Enter for everything), installs what they need (Python, Windhawk and its mods, Rainmeter,
+Node.js, Claude Code) and backs up your settings first. Windows asks for admin a few times along the way. To put everything back:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\neon-desktop\app\uninstall.ps1"
 ```
 
-- **Wallpaper Engine** is paid ([Steam](https://store.steampowered.com/app/431960/)). If you have it, the wallpaper goes straight in. [frame-rust](https://github.com/aliumutidiz/frame-rust) is a free, lighter alternative.
-- **Windhawk mods** install from inside Windhawk. The installer opens it and lists the 7 to grab.
+- **Wallpaper Engine** is paid ([Steam](https://store.steampowered.com/app/431960/)). If you have it, the wallpaper goes straight in. If not, the installer gets [frame-rust](https://github.com/aliumutidiz/frame-rust), a free, lighter alternative.
+- **The companion** needs a Claude Pro or Max account. The installer opens the sign-in page for you.
 
 ## The wallpaper
 Drawn live in code, no video loop. It reacts to whatever's playing. That's the picture at the top:
@@ -112,7 +115,7 @@ And [lessons learned](docs/gotchas.md): everything that broke along the way, and
 ## What you need
 
 - Windows 11 (I'm on 25H2).
-- [Wallpaper Engine](https://store.steampowered.com/app/431960/) for the wallpaper (paid).
+- Optional: [Wallpaper Engine](https://store.steampowered.com/app/431960/) (paid) for the wallpaper.
 - `ffmpeg`, only to remix the sounds yourself.
 
 ## Is it safe?
