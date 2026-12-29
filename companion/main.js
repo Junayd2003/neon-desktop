@@ -1436,6 +1436,7 @@ const spArtist = async ({ id, name } = {}) => { if (!/^\w{22}$/.test(id) || !Str
 const spList = async uri => /^spotify:playlist:\w{22}$/.test(uri) ? (JSON.parse(await spCli('playlist', 'get', uri, '--limit', '500', '--format', 'json')).tracks || []).map(t => t.uri).filter(u => /^spotify:track:\w{22}$/.test(u)) : null;
 const spTracks = async uris => (await spLook((Array.isArray(uris) ? uris : []).filter(u => /^spotify:track:\w{22}$/.test(u)), 'duration')).map(require('./sp-social').webTrack);
 async function spQueue({ op, uri, i, to, at } = {}) {   // move: from i to `to`, where the song `at` is now
+  if (op === 'list') { const j = JSON.parse(await spCli('queue', 'list', '--format', 'json')); return { now: j.currently_playing?.uri, list: (j.next_tracks || []).filter(t => /^spotify:(track|episode):/.test(t.uri)).map(t => ({ uri: t.uri, name: t.name, by: t.artist, queued: t.provider === 'queue' })) }; }
   if (!/^spotify:(track|episode):\w{22}$/.test(uri)) return false;
   const next = async () => JSON.parse(await spCli('queue', 'list', '--format', 'json')).next_tracks || [];
   if (op === 'next') { await spCli('queue', 'add', uri); const at = (await next()).findLastIndex(t => t.uri === uri && t.provider === 'queue'); if (at < 0) return false; if (at > 0) await spCli('queue', 'move', String(at), '0'); return true; }

@@ -721,13 +721,13 @@
     const p = cur.item, r = await api('DELETE', `/playlists/${p.id}/items`, { items: [{ uri: it.uri }] }); say(good(r) ? `Removed from ${p.name}: ${it.name}` : why(r));
     if (good(r)) { const c = cache.get(p.uri); if (c) c.t = 0; if (cur?.item === p) { cur.top = view.scrollTop; show(cur); } }
   }
-  async function queueUp(it) { const r = await api('POST', '/me/player/queue?uri=' + encodeURIComponent(it.uri)), ok = r.status >= 200 && r.status < 300; if (ok) queueSoon(400); say(ok ? L('Queued. ' + it.name, 'Added to queue: ' + it.name) : why(r)); }
+  async function queueUp(it) { const p = qAdd(it), r = await api('POST', '/me/player/queue?uri=' + encodeURIComponent(it.uri)), ok = r.status >= 200 && r.status < 300; qSent(p, ok); say(ok ? L('Queued. ' + it.name, 'Added to queue: ' + it.name) : why(r)); }
   // ⋯ / right-click on a song: what Spotify's menu offers that the Web API allows
   function ctxMenu(it, at, qi = -1) {
     if (!it || it.kind !== 'track') return;
     const anchor = at.getBoundingClientRect ? at.getBoundingClientRect() : at;
     popList(it.name, [
-      ['Play next', async () => { const ok = await ack(cc.call('sp-queue', { op: 'next', uri: it.uri })); if (ok) queueSoon(400); say(ok ? 'Plays next: ' + it.name : 'Play next needs Spotify open on this PC.'); }],
+      ['Play next', async () => { const p = qAdd(it, true), ok = await ack(cc.call('sp-queue', { op: 'next', uri: it.uri })); qSent(p, ok); say(ok ? 'Plays next: ' + it.name : 'Play next needs Spotify open on this PC.'); }],
       ['Add to queue', () => queueUp(it)],
       ...(qi > 0 ? [['Move up', () => qMove(it, qNext.indexOf(it) - 1)]] : []), ...(qi >= 0 && qi < qNext.length - 1 ? [['Move down', () => qMove(it, qNext.indexOf(it) + 1)]] : []),
       ...(qi >= 0 ? [['Remove from queue', async () => { const ok = await ack(cc.call('sp-queue', { op: 'drop', uri: it.uri, i: qi })); if (ok) { if (qNext[qi] === it) { qNext.splice(qi, 1); drawQueue(); } queueSoon(600); } say(ok ? 'Removed from the queue: ' + it.name : 'That needs Spotify open on this PC.'); }]] : []),
@@ -817,10 +817,23 @@
   qList.addEventListener('dragover', e => { const d = qAt(e); if (!d) return; e.preventDefault(); e.stopPropagation(); qList.querySelectorAll('.dropa, .dropb').forEach(n => n.classList.remove('dropa', 'dropb')); d.n.classList.add(d.after ? 'dropa' : 'dropb'); });
   qList.addEventListener('drop', e => { const d = qAt(e); if (!d) return; e.preventDefault(); e.stopPropagation(); const it = qDrag, i = qNext.indexOf(it), to = d.q + d.after; qDrag = null; qMove(it, to > i ? to - 1 : to); });   // cleared here: the redraw removes the dragged row, so its dragend never arrives
   const qEnd = () => { if (!qDrag) return; qDrag = null; qUnmark(); if (!qBusy) queueSoon(600); }; qList.addEventListener('dragend', qEnd);
+  // songs you add show at once, below the ones you added before (Play next: on top), and stay until Spotify's own list has them, or 8 s
+  let qPend = [], qN2 = 0; const qInfo = new Map(), isQ = x => x.queued !== false, qCount = (l, u) => l.filter(x => x.uri === u && isQ(x)).length;
+  const qPut = (l, p) => l.splice(p.top ? 0 : l.filter(x => x.queued).length, 0, { ...p.it, queued: true });
+  function qAdd(it, top) { const p = { it, top, had: qCount(qNext, it.uri), t: Date.now() }; qPend.push(p); qPut(qNext, p); drawQueue(); return p; }
+  function qSent(p, ok) { p.t = Date.now(); if (!ok) { qPend = qPend.filter(x => x !== p); const i = qNext[p.top ? 'findIndex' : 'findLastIndex'](x => x.uri === p.it.uri && x.queued); if (i >= 0) qNext.splice(i, 1); drawQueue(); } queueSoon(400, 1500, 3500, 8500); }
   async function loadQueue() {
-    if (qBusy || qDrag) return; const r = await api('GET', '/me/player/queue'); if (qBusy || qDrag) return; if (r.status !== 200 || (npWant && r.json.currently_playing?.uri !== np?.uri)) return;   // an answer from before your click
-    qNext = (r.json.queue || []).map(x => track(x)).filter(Boolean); drawQueue();
+    if (qBusy || qDrag) return; const me = ++qN2, old = x => npWant && x !== np?.uri; let list, now;
+    const c = np?.local === false ? null : await cc.call('sp-queue', { op: 'list' }).catch(() => null);   // the app's own list: up to date at once, 50 songs, and it knows which ones you added
+    if (c?.now) { now = c.now; const miss = c.list.map(x => x.uri).filter(u => !qInfo.has(u) && /:track:/.test(u)); if (qInfo.size > 600) qInfo.clear();
+      for (const x of [...qNext, ...(miss.length ? (await cc.call('sp-tracks', [...new Set(miss)]).catch(() => null) || []).map(t => track(t)).filter(Boolean) : [])]) if (x.art) qInfo.set(x.uri, x);
+      list = c.list.map(x => ({ kind: 'track', name: x.name, sub: x.by || '', art: '', uri: x.uri, ...qInfo.get(x.uri), queued: x.queued })); }
+    else { const r = await api('GET', '/me/player/queue'); if (r.status !== 200) return; now = r.json.currently_playing?.uri; list = (r.json.queue || []).map(x => track(x)).filter(Boolean); }
+    if (me !== qN2 || qBusy || qDrag) return; if (old(now)) return void queueT.push(setTimeout(loadQueue, 800));   // an answer from before your click: look again
+    qPend = qPend.filter(p => Date.now() - p.t < 8000 && qCount(list, p.it.uri) <= p.had); for (const p of qPend) qPut(list, p); qNext = list; drawQueue();
   }
+  setInterval(() => { if (open() && document.hasFocus()) loadQueue(); }, 10e3);   // songs added elsewhere: the Spotify app, your phone
+  cc.on('npfx', () => queueSoon(400, 1500));    // or from the chat
   let queueT = [];
   const queueSoon = (...ms) => { queueT.forEach(clearTimeout); if (open()) queueT = (ms.length ? ms : [1200, 3000]).map(t => setTimeout(loadQueue, t)); };
   qList.addEventListener('click', async e => { if (artistClick(e)) return; const n = e.target.closest('[data-q]'), i = n && +n.dataset.q, it = qNext[i]; if (!it) return;   // jump to it, keeping the list it belongs to
