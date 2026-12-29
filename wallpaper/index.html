@@ -66,8 +66,8 @@ if(window.wallpaperRegisterMediaThumbnailListener)wallpaperRegisterMediaThumbnai
 function drawArt(hz){const on=window.coverOn&&mediaPlaying&&window.songAlbum&&artNew;
  if(on&&art===artNew)artA=Math.min(1,artA+.04);else{artA=Math.max(0,artA-.06);if(!artA)art=on?artNew:null;}
  if(!art||!artA)return;const s=art.width,ax=Math.round((W-s)/2),ay=Math.round(hz)-s;
- x.save();x.globalAlpha=.42*artA;x.drawImage(art,ax,ay);
- x.globalAlpha=.15*artA;x.drawImage(art.ref,ax,ay+s);x.restore();}   // and its faint reflection in the grid
+ x.save();x.globalAlpha=.5*artA;x.drawImage(art,ax,ay);
+ x.globalAlpha=.18*artA;x.drawImage(art.ref,ax,ay+s);x.restore();}   // and its faint reflection in the grid
 let t=0,glitchUntil=0,nextGlitch=performance.now()+4000;
 function frame(now){
  t=now/1000;
