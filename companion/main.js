@@ -1387,6 +1387,12 @@ function realMix({ uri, on } = {}) {
   return ghosted(() => new Promise(res => execFile('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'tools', 'spmix.ps1')], { windowsHide: true, timeout: 40e3, env: { ...process.env, SPMIX_URI: uri, SPMIX_ON: on ? '1' : '0' } },
     (e, o = '') => res(o.trim().split(/\s+/).pop() || 'stuck')))).catch(() => 'stuck');
 }
+// Where Spotify's Mix leaves song a for song b, in ms (tools/sptrans.exe reads it in the app): a number, or 'off' | 'none' | 'closed' | 'game' | 'stuck'
+async function mixPoint({ uri, a, b } = {}) {
+  if (!/^spotify:playlist:\w{22}$/.test(uri) || !a || !b) return 'none'; if (gameMode() && busy.full) return 'game';
+  const o = await ghosted(async () => { const exe = await built('sptrans', uiaRefs); return exe ? new Promise(res => execFile(exe, [uri, String(a), String(b)], { windowsHide: true, timeout: 30e3 }, (e, o = '') => res(o.trim()))) : 'stuck'; });
+  return /^\d+$/.test(o) ? +o : o || 'stuck';
+}
 // Queue moves the Web API doesn't have, through the command-line tool that comes with the Spotify app (needs the app open on this PC)
 const spCli = (...a) => new Promise((ok, no) => execFile(path.join(process.env.LOCALAPPDATA, 'Microsoft', 'WindowsApps', 'spotify_cli.exe'), a, { windowsHide: true, timeout: 30e3, maxBuffer: 1 << 23 }, (e, o) => e ? no(e) : ok(o)));
 // Followers + what friends are playing (id = you), or one person's profile (one = true): tools/spsocial.exe reads the app's own pages, unseen. { error } if it can't
@@ -1483,6 +1489,10 @@ async function spCall({ m = 'GET', p, body } = {}, ofMix) {
     const dev = await find() || await ghosted(async () => { let v; for (let i = 0; i < 8 && !(v = await find()); i++) { if (i === 1) shell.openExternal('spotify:').catch(() => {}); await new Promise(z => setTimeout(z, 1500)); } return v; }).then(v => v?.id && v);
     if (dev) r = await go(p + (p.includes('?') ? '&' : '?') + 'device_id=' + dev.id);
   }
+  // songs handed over one by one always start at 0:00, whatever position was asked for (seen 2026-12-29; a playlist by name does start there): seek, and look whether it took
+  if (m === 'PUT' && p.startsWith('/me/player/play') && r.status < 300 && body?.uris && body.position_ms > 0) for (const ms of [250, 500, 700]) {
+    await new Promise(z => setTimeout(z, ms)); const s = await nowPlaying(); if (!s || !body.uris.includes(s.uri)) continue;
+    if (s.pos > body.position_ms - 3000) break; await spApi('PUT', '/me/player/seek?position_ms=' + Math.round(body.position_ms)).catch(() => {}); }
   if (m === 'GET' && p.startsWith('/albums?ids')) r.json?.albums?.forEach(x => { delete x?.tracks; });
   if (m === 'GET' && p.startsWith('/me/albums')) r.json?.items?.forEach(x => delete x.album?.tracks);   // ~1 MB a page the panel never reads
   if (m !== 'GET') setTimeout(nowPlaying, 500);
@@ -1696,6 +1706,7 @@ ipcMain.handle('call', async (e, name, a) => {
   if (name === 'mix-play') return playMix(a || {}).catch(e => ({ status: 0, error: String(e.message) }));
   if (name === 'mix-set') return mix?.set(a || {});
   if (name === 'sp-mix-real') return realMix(a);
+  if (name === 'sp-mix-point') return mixPoint(a).catch(() => 'stuck');
   if (name === 'sp-social') return spSocial(a).catch(() => ({ error: 'none' }));
   if (name === 'sp-artist') return spArtist(a).catch(() => null);
   if (name === 'sp-songs') return spSongs(a).catch(() => null);

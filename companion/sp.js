@@ -516,7 +516,15 @@
     say(r === 'on' ? L('Mix is live.', live ? 'Mix is on: the next song blends in.' : 'Mix is on. Press play to hear it.') : 'Mix is off.');
   }
   async function playAt(k, t, pos) { await api('PUT', '/me/player/shuffle?state=false'); from = null; const r = await play({ context_uri: k, offset: { uri: t.uri }, position_ms: pos }, k, t.name ? t : null); if (!r.ok) say(why(r)); return r.ok; }
-  async function hear(v, t) { if (t && await playAt(keyOf(v.item), t, Math.max(0, t.dur - 30000))) say(np?.local === false ? 'Spotify only mixes in its app on this PC, not on another device.' : 'The end of this song: the next one blends in before it finishes.'); }
+  const points = new Map(); let hearing = 0;    // where Spotify leaves one song for the next, read from its app once per pair (about 4 s)
+  async function hear(v, a, b, chip) {
+    if (!a || !b) return; const k = keyOf(v.item), g = k + a.uri + b.uri, me = ++hearing; let at = points.get(g);
+    if (at === undefined) { say(L('Tracing the blend…', 'Finding the transition in Spotify…')); const job = cc.call('sp-mix-point', { uri: k, a: a.name, b: b.name }).catch(() => 'stuck'); ack(job.then(x => typeof x === 'number'), chip); at = await job; if (typeof at === 'number') points.set(g, at); }
+    if (me !== hearing) return;                 // you picked another one meanwhile
+    if (at === 'off') return say('Spotify has no transition between these two songs.');
+    if (typeof at !== 'number') return say({ closed: 'Open the Spotify app first, then try again.', game: 'Not while a full-screen game is running.' }[at] || 'Couldn\'t find this transition in the Spotify app. Try again.');
+    if (await playAt(k, a, Math.max(0, at - 8000))) say(np?.local === false ? 'Spotify only mixes in its app on this PC, not on another device.' : `The transition starts at ${fmt(at)}, 8 seconds from here.`);
+  }
   // ---- a new order for a playlist of yours, in Spotify itself. Songs are moved, never removed and added, so their "date added" stays
   let moving = false;
   async function writeOrder(v, items) {
@@ -565,8 +573,8 @@
   function mixAct(b) {
     const v = cur, k = keyOf(v.item), m = mixOf(k), a = b.dataset.mx, opts = own => [['auto', 'Auto', 'Picked from tempo and key'], ...Object.entries(MIX.TRANS).map(([id, t]) => [id, t.name, t.about])].map(([id, name, about]) => [`<span>${name === own ? '<b>' + name + '</b>' : name}<i>${about}</i></span>`, id]);
     const nameOf = id => id === 'auto' ? 'Auto' : MIX.TRANS[id].name;
-    if (a === 'edit') return cc.call('open', v.item.uri);
-    if (a === 'gap' && inMix[k]) return hear(v, v.page.items.find(t => t.uri === b.dataset.a));
+    if (a === 'edit') { points.clear(); return cc.call('open', v.item.uri); }
+    if (a === 'gap' && inMix[k]) return hear(v, v.page.items.find(t => t.uri === b.dataset.a), v.page.items.find(t => t.uri === b.dataset.b), b);
     if (a === 'save') return saveCopy(v, mixList(k, v.page.items), v.item.name + ' (Mix)');
     if (a === 'reset') { m.order = []; reordered(k); return draw(v, v.page); }
     if (a === 'order') { const l = mixList(k, v.page.items), left = l.filter(t => tempo[t.uri] === undefined).length; if (left) { v.orderAfter = true; return say(`Reading ${left} more songs, then it reorders.`); } return reorder(v); }
