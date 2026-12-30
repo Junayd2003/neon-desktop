@@ -51,6 +51,6 @@ module.exports = function finder({ walk, listFiles, storeApps, open, show, url, 
     if (o.k === 'app') return o.x.id ? (await url('shell:AppsFolder\\' + o.x.id), '') : await open(path.resolve(o.x.f)) || '';
     if (RUNS.test(o.x.f)) { show(o.x.f); return ''; } return await open(o.x.f) || '';
   }
-  return { search, open: go };
+  return { search, open: go, fileOf: id => known.get(id)?.k === 'file' ? known.get(id).x.f : null };
 };
 module.exports.score = score;

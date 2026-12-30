@@ -23,7 +23,7 @@ function plot(f) {
 
 const box = document.createElement('div'); box.id = 'find'; box.hidden = true; bubble.append(box);
 const ACT = [['Focus mode', () => cfg.focus ? 'on' : 'off', () => cc.call('mode', cfg.focus ? 'off' : 'focus')], ['Game mode', () => cfg.game === 'on' ? 'on' : 'off', () => cc.call('mode', cfg.game === 'on' ? 'off' : 'game')],
-  ['Vignette', () => cfg.vignette ? 'on' : 'off', () => cc.call('vignette', !cfg.vignette)], ['New chat', () => '', () => newTab()]];
+  ['Vignette', () => cfg.vignette ? 'on' : 'off', () => cc.call('vignette', !cfg.vignette)], ['Study desk', () => 'PDFs', () => STUDY.open()], ['New chat', () => '', () => newTab()]];
 let on = false, list = [], sel = 0, n = 0, timer = 0, from = null, q, res, msg;
 function open() {
   if (on) return q.select(); closeMenu(); on = true; from = document.activeElement; bubble.classList.add('finding'); box.hidden = false;
@@ -48,7 +48,7 @@ async function pick(i) {
   if (x.k === 'calc') { if (!x.c.plot && x.n !== '= not defined') { q.value = x.n.slice(2); look(); } return; }
   if (x.k === 'act') { close(); return x.go(); }
   if (x.k === 'ask') { close(false); if (inp.value.trim()) { inp.value += ' ' + t; return inp.focus(); } inp.value = t; inp.focus(); return submit(); }   // a half-written message is never sent by accident
-  const me = n; let bad; try { bad = await cc.call('find-open', x.k === 'web' ? { web: t } : { id: x.id }); } catch { bad = 'That could not be opened.'; } if (me !== n || !on) return; if (bad) msg.textContent = bad; else close();
+  const me = n; let bad; try { bad = await cc.call('find-open', x.k === 'web' ? { web: t } : { id: x.id, study: x.k === 'file' && /\.pdf$/i.test(x.n) }); } catch { bad = 'That could not be opened.'; } if (me !== n || !on) return; if (bad) msg.textContent = bad; else close();
 }
 box.addEventListener('click', e => { const r = e.target.closest('.fr'); if (r) pick(+r.dataset.i); });
 // ahead of the chat's own keys (this file loads before cli.js)
@@ -60,5 +60,5 @@ addEventListener('keydown', e => {
   const d = { ArrowDown: 1, ArrowUp: -1 }[e.key]; if (d) { e.preventDefault(); sel = (sel + d + list.length) % (list.length || 1); mark(); } else if (e.key === 'Enter') { e.preventDefault(); pick(sel); } else if (e.key === 'Tab') e.preventDefault();
 }, true);
 tabsEl.addEventListener('click', e => { if (e.target.closest('.fnd')) { e.stopImmediatePropagation(); open(); } }, true);
-return { open, close, isOpen: () => on, calc };
+window.FIND_OPEN = () => on; return { open, close, isOpen: () => on, calc };
 })();

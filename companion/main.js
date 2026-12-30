@@ -1045,7 +1045,7 @@ function setApp(on, reopen, now) {                        // reopen: dock back i
     send('app', true); if (st.appMax) setMax(true); return setTimeout(() => st.app && showClaude(true), 400);   // claude.ai's view after the CRT-on opening
   }
   if (spOn) { spOn = false; send('spview', false); }   // docking closes the Spotify panel too
-  showClaude(false);
+  studyOff(); showClaude(false);
   // closing: hidden while it turns back into the overlay, so nothing flashes; he goes home to the wallpaper (teleport in)
   if (!reopen) focusBack();
   win.hide(); if (pin && !st.lock) pin = null;
@@ -1069,7 +1069,7 @@ const claudeCss = () => fs.readFileSync(path.join(__dirname, 'claude-theme.css')
 ipcMain.on('claude-css', e => { e.returnValue = claudeCss(); });
 // on = app mode is showing: claude.ai under his stage if that setting is on, else his chat. The Spotify panel (sp.js) is page-drawn, so it hides the web view
 function showClaude(on) {
-  const want = on && !spOn && st.claudeWeb ? (makeClaude(), claudeView) : null;
+  const want = on && !spOn && !studyOn && st.claudeWeb ? (makeClaude(), claudeView) : null;
   if (claudeView && claudeView !== want) win.contentView.removeChildView(claudeView);
   if (want) { win.contentView.addChildView(want); fitClaude(); clearTimeout(claudeIdleT); send('claude-seen'); } else idleClaude();
 }
@@ -1086,7 +1086,7 @@ function idleClaude() { clearTimeout(claudeIdleT); if (claudeView && !webShown()
   if (!claudeView || webShown() || claudeBusy) return; claudeView.webContents.close(); claudeView = null; }, 30e3); }
 // the header's claude.ai button and a click on a claude.ai '!': the big window showing claude.ai
 function openClaudeAi() {
-  if (gameMode() && !st.app) return setApp(true);
+  if (gameMode() && !st.app) return setApp(true); studyOff();
   if (spOn) { spOn = false; send('spview', false); }
   if (!st.claudeWeb) setBigWin(true); else if (st.app) showClaudeFx(true);
   if (!st.app) setApp(true);
@@ -1102,10 +1102,22 @@ async function freezeClaude() {
   showClaude(false);
 }
 // Spotify panel in the big window (sp.js, drawn in the page over the Web API; audio plays in the Spotify app via Connect). Not persisted.
+// the study desk (study.js + desk.js) covers the whole big window, so claude.ai and Spotify step aside while it's open
+let studyOn = false;
+const desk = require('./desk')({ win: () => win, st, save, send, dialog, spawn, model: () => cModel(), external: u => shell.openExternal(u), view: () => new WebContentsView({ webPreferences: { partition: 'study', plugins: true, sandbox: true } }) });
+function studyOff() { if (!studyOn) return; studyOn = false; send('study', { on: false }); desk.close(); }
+async function studyCall(a = {}) {
+  if (a.op === 'off') { studyOff(); return showClaudeFx(st.app); }
+  if (a.op !== 'on') return a.op === 'close' ? desk.close() : studyOn || a.op === 'list' ? desk.call(a) : null;
+  if (gameMode() && !st.app) return setApp(true);                 // refused: setApp says why
+  if (spOn) { spOn = false; send('spview', false); }
+  studyOn = true; showClaude(false); const r = a.f ? desk.open(a.f) : null; if (!st.app) { setApp(true); await new Promise(r => setTimeout(r, 900)); }
+  if (studyOn) send('study', { on: true, doc: r && !r.err ? r : null, err: r?.err });
+}
 let spOn = false;
 function toggleSp(on = !spOn) {
   if (on && gameMode() && !st.app) return setApp(true);           // the Spotify panel lives in the big window: refused (setApp says why)
-  spOn = on; send('spview', spOn);
+  if (on) studyOff(); spOn = on; send('spview', spOn);
   if (on && !st.app) return setApp(true);             // from the bubble: pop out, then setApp shows the panel
   showClaudeFx(st.app);
 }
@@ -1123,13 +1135,13 @@ function makeClaude() {                                  // also run at boot whe
 // ☰ BIG WINDOW setting (off by default = his Claude Code chat); saved, and applied at once if the window is open
 let lastShot = null;
 async function showClaudeFx(on) {
-  const cur = webShown(), want = on && !spOn && st.claudeWeb;
+  const cur = webShown(), want = on && !spOn && !studyOn && st.claudeWeb;
   if (cur && !want) { const img = await cur.webContents.capturePage().catch(() => null);
     if (img && !img.isEmpty()) { lastShot = { url: img.toDataURL(), b: cur.getBounds() }; send('claude-shot', { ...lastShot, fx: 'out' }); } return showClaude(on); }
   if (!cur && want && lastShot) { makeClaude(); send('claude-shot', { ...lastShot, fx: 'in' }); await new Promise(r => setTimeout(r, 160)); showClaude(on); return setTimeout(() => send('claude-shot', null), 120); }
   showClaude(on);
 }
-function setBigWin(web) { if (web && gameMode() && !st.app) return setApp(true); st.claudeWeb = web; save(); send('settings', st); if (web) makeClaude(); showClaudeFx(st.app); }
+function setBigWin(web) { if (web && gameMode() && !st.app) return setApp(true); studyOff(); st.claudeWeb = web; save(); send('settings', st); if (web) makeClaude(); showClaudeFx(st.app); }
 // the small window's spot for his wallpaper box (screen-wide page coords), and his box inside that window
 function homeFor(box, W) {
   const b = screen.getPrimaryDisplay().bounds, k = b.width / (W || b.width), bx = box.map(v => v * k);
@@ -1818,8 +1830,9 @@ const finder = require('./finder')({ walk, home: HOME, listFiles: () => walk(HOM
   storeApps: async () => { const t = await psOut("[Console]::OutputEncoding = [Text.Encoding]::UTF8; Get-StartApps | Where-Object AppID -like '*!*' | ForEach-Object { $_.Name + [char]9 + $_.AppID }"); return t.split(/\r?\n/).map(l => l.split('\t')).filter(x => x.length === 2).map(([n, id]) => ({ n, id })); },
   blocked: n => !!st.focus && FOCUS.view(focusApps(), st.focusApps, st.focusGames !== false).some(x => x.on && x.name.toLowerCase() === n.toLowerCase()) });
 ipcMain.handle('call', async (e, name, a) => {
+  if (name === 'study') return studyCall(a);
   if (name === 'find') return finder.search(String(a || '').slice(0, 200));
-  if (name === 'find-open') { if (!a?.web) return finder.open(String(a?.id)); await shell.openExternal('https://www.google.com/search?q=' + encodeURIComponent(String(a.web).slice(0, 500))); return ''; }
+  if (name === 'find-open') { const f = a?.study && !(gameMode() && !st.app) && finder.fileOf(String(a.id)); if (f) { studyCall({ op: 'on', f }); return ''; } if (!a?.web) return finder.open(String(a?.id)); await shell.openExternal('https://www.google.com/search?q=' + encodeURIComponent(String(a.web).slice(0, 500))); return ''; }
   if (name === 'paste-back') return pasteBack(a);
   if (name === 'pick-files') return (await dialog.showOpenDialog(win, { properties: ['openFile', 'multiSelections'] })).filePaths;
   if (name === 'voice') return startVoice();

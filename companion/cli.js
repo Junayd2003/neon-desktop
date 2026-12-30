@@ -26,7 +26,7 @@ function inl(s) {                                         // inline: `code`, **b
   return s.split(/(`[^`\n]+`)/).map((p, i) => i % 2 ? '<code>' + esc(p.slice(1, -1)) + '</code>' : esc(p)
     .replace(/\*\*([^*]+)\*\*|__([^_]+)__/g, (_, a, b) => '<strong>' + (a || b) + '</strong>')
     .replace(/(^|[^*\w])\*([^*\n]+)\*(?!\w)|(^|[^_\w])_([^_\n]+)_(?!\w)/g, (_, a, b, c, d) => (a ?? c ?? '') + '<em>' + (b || d) + '</em>')
-    .replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2">$1</a>')).join('');
+    .replace(/\[([^\]]+)\]\((https?:[^)\s"]+)\)/g, '<a href="$2">$1</a>')).join('');
 }
 function md(src) {
   const L = String(src || '').replace(/\r/g, '').split('\n'), out = []; let para = [], list = null;

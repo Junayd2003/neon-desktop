@@ -129,6 +129,13 @@
     font: 10px/1.35 Consolas, monospace; color: #c9f6ff; background: rgba(0, 240, 255, .05); border-left: 1px solid rgba(0, 240, 255, .35); user-select: text; }
   .say details.th pre { color: #d8ceff; border-color: rgba(185, 166, 255, .4); font-family: inherit; }
   .tb.new { animation: tbIn .25s steps(4); } @keyframes tbIn { from { opacity: 0; transform: translateY(-4px); } }
+  #study { display: none; } body.app.studying #study { position: absolute; inset: 34px 0 14px; z-index: 6; display: flex; flex-direction: column; background: #050d24; font: 13px 'Segoe UI', sans-serif; color: #dff6fb; } #study button { cursor: pointer; font: 11px Consolas, monospace; color: #00F0FF; background: none; border: 1px solid rgba(0, 240, 255, .35); padding: 4px 9px; } #study button:hover, #study button:focus-visible { color: #020713; background: #00F0FF; outline: none; }
+  .sbar { flex: none; display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-bottom: 1px solid rgba(0, 240, 255, .25); } .sbar i { flex: 1; } .sname { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; } .spage { flex: none; color: #8fb4c2; } .sbar button { flex: none; }
+  .smain { flex: 1; min-height: 0; display: flex; } .spdf { position: relative; flex: 1 1 62%; min-width: 0; min-height: 0; } .spdf > img { position: absolute; inset: 1px; width: calc(100% - 2px); height: calc(100% - 2px); } .spdf > img[hidden], .shome[hidden] { display: none; } .sask { flex: 0 1 38%; max-width: 460px; min-width: 0; min-height: 0; display: flex; flex-direction: column; border-left: 1px solid rgba(0, 240, 255, .25); }
+  @media (max-width: 760px) { .smain { flex-direction: column; } .sask { flex: 0 0 42%; max-width: none; border-left: 0; border-top: 1px solid rgba(0, 240, 255, .25); } }
+  .snote { flex: none; margin: 8px; padding: 6px 8px; font-size: 12px; color: #ffe3b5; border: 1px solid rgba(255, 184, 74, .5); background: rgba(255, 184, 74, .08); } .slog { flex: 1; min-height: 0; overflow-y: auto; padding: 0 10px; user-select: text; line-height: 1.5; overflow-wrap: anywhere; } .slog .sq { margin: 10px 0 4px; color: #00F0FF; white-space: pre-wrap; } .serr { color: #ffb84a; } .slog pre { overflow-x: auto; }
+  .sask form { flex: none; display: flex; gap: 6px; padding: 8px; } .sask textarea { flex: 1; min-width: 0; resize: none; padding: 6px 8px; font: 13px 'Segoe UI', sans-serif; color: #eafcff; background: #020713; border: 1px solid rgba(0, 240, 255, .4); outline: none; } .sask textarea:focus { border-color: #00F0FF; } .sask textarea::placeholder { color: #7fa9b8; }
+  .shome { position: absolute; inset: 0; overflow-y: auto; padding: 24px; } .shome h3 { margin: 22px 0 8px; font-size: 14px; } #study .sopen { padding: 9px 18px; font: 600 14px 'Segoe UI', sans-serif; color: #020713; background: #00F0FF; } #study .srec { display: flex; gap: 12px; width: 100%; max-width: 560px; padding: 9px 4px; font: 13px 'Segoe UI', sans-serif; text-align: left; color: #dff6fb; border: 0; border-bottom: 1px solid rgba(0, 240, 255, .18); } .srec span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .srec small { color: #8fb4c2; } #study .srec:hover, #study .srec:focus-visible { color: #fff; background: rgba(0, 240, 255, .12); }
   #tabs .fnd { margin-left: auto; position: sticky; right: 0; cursor: pointer; padding: 1px 6px; font-size: 10px; line-height: 1.4; letter-spacing: .08em; color: #00F0FF; background: rgba(6, 18, 46, .95); border: 1px solid rgba(0, 240, 255, .3); } #tabs .fnd:hover { color: #020713; background: #00F0FF; }
   #bubble.finding { min-height: 360px; } #find { position: absolute; inset: 6px; z-index: 30; display: flex; flex-direction: column; padding: 10px; background: #06122e; border: 1px solid rgba(0, 240, 255, .45); } #find[hidden] { display: none; } body.app #find { inset: 40px 0 auto; width: min(640px, calc(100% - 24px)); max-height: calc(100% - 56px); margin: 0 auto; box-sizing: border-box; box-shadow: 0 12px 40px rgba(0, 0, 0, .6); }
   #find input { flex: none; padding: 8px 10px; font: 14px 'Segoe UI', sans-serif; color: #eafcff; background: #020713; border: 1px solid rgba(0, 240, 255, .4); outline: none; } #find input:focus { border-color: #00F0FF; } #find input::placeholder { color: #7fa9b8; }
@@ -1265,7 +1272,7 @@ function renderModes(m) {
   menuEl.innerHTML = '<div class="hd">//MODES</div>' + row('off', '○', 'Normal', 'No mode') + row('focus', MOON, 'Focus', 'Mutes notifications, blocks the apps on your list, darkens what is behind the chat. For a set time, type .focus 50') +
     row('game', PAD, 'Game', appMode ? 'Not in the big window' : 'Chat, usage + Spotify only, Haiku-class models, no local models', appMode) +
     `<div class="sep"></div><div class="it" data-act="vig" role="switch" aria-checked="${!!cfg.vignette}" title="Darkens everything behind the chat while it's open. Focus mode switches this on, and back to how it was afterwards">Vignette <span class="sw${cfg.vignette ? ' on' : ''}">${cfg.vignette ? 'ON' : 'OFF'}</span></div>` +
-    '<div class="it" data-act="fapps">Focus settings &amp; blocked apps</div><div class="it" data-act="night">Night Shift &amp; bedtime</div><div class="sep"></div><div class="sec">SCREEN BRIGHTNESS</div>' +
+    '<div class="it" data-act="study">Study desk</div><div class="it" data-act="fapps">Focus settings &amp; blocked apps</div><div class="it" data-act="night">Night Shift &amp; bedtime</div><div class="sep"></div><div class="sec">SCREEN BRIGHTNESS</div>' +
     (m.bright === null ? '<div class="none">this screen doesn\'t let Windows change it</div>' : `<label class="rng"><input type="range" id="brt" min="5" max="100" value="${m.bright ?? 100}" aria-label="Screen brightness"${m.bright === undefined ? ' disabled' : ''}><b>${m.bright === undefined ? '…' : m.bright + '%'}</b></label>`);
   if (!m.basked) { m.basked = true; cc.call('bright').then(b => { if (sliding) return; b ??= null; if (b === m.bright) return; m.bright = b; if (lastMenu === m && mview === 'modes' && menuEl.matches('.show:not(.out)')) renderMenu(m); }); }   // the last known value shows at once; this catches the monitor's own buttons
 }
@@ -1363,6 +1370,7 @@ menuEl.addEventListener('click', e => { const dd = e.target.closest('.ddcur'); i
   if (t.dataset.act === 'night') return menuSwap('night'); if (t.dataset.act === 'nback') return menuSwap('modes');
   if (t.dataset.act === 'vig' || t.dataset.act === 'nsw') { const on = t.getAttribute('aria-checked') !== 'true', s = t.querySelector('.sw'); t.setAttribute('aria-checked', on); s.classList.toggle('on', on); s.textContent = on ? 'ON' : 'OFF'; if (t.dataset.act === 'vig') { cfg.vignette = on; cc.call('vignette', on); } else { nt[t.dataset.v] = on; cc.call('night', { [t.dataset.v]: on }); } return; }
   if (t.dataset.act === 'nshow') { closeMenu(); return cc.call('night', { show: true }); }
+  if (t.dataset.act === 'study') { closeMenu(); return STUDY.open(); }
   if (t.dataset.act === 'fapps') { fq = ''; return menuSwap('focus'); }
   if (t.dataset.act === 'fapp') { const on = t.getAttribute('aria-checked') !== 'true', m = lastMenu, s = t.querySelector('.sw'); t.setAttribute('aria-checked', on); s.classList.toggle('on', on); s.textContent = on ? 'ON' : 'OFF'; cc.call('focus-apps', { id: t.dataset.v, on }).then(d => { if (d) m.fapps = d; }); return; }
   if (t.dataset.act === 'fgames') { const m = lastMenu; cc.call('focus-apps', { games: t.getAttribute('aria-checked') !== 'true' }).then(d => { if (d) { m.fapps = d; if (mview === 'focus') renderMenu(m); } }); return; }
@@ -1432,7 +1440,7 @@ const cameoEl = document.getElementById('cameo');
 let placeLine = null, placeKey = '';
 // chat open: a short line by his side, no sound (the closed-chat '!' is the loud version). Done = a wave; needs an answer = stays until answered
 let nudgeT = 0, nudgeNeed = false;
-function nudge(t, need, hold) {
+function nudge(t, need, hold) { if (document.body.classList.contains('studying') && !asks.length) return;
   if (alertOn || !(wbox = appMode ? stageCache ||= stageBox() : wbox)) return false;
   document.getElementById('pop').classList.remove('blip');   // the big-window blip belongs to its own line only
   const ms = need ? 60000 : hold || 2600; cameoUntil = performance.now() + ms; wakeLoop(); cameoPose = need ? 'idle' : 'wave'; nudgeNeed = need;
@@ -1737,6 +1745,6 @@ let loopT = 0;
 const wakeLoop = () => { if (loopT) { clearTimeout(loopT); loopT = 0; requestAnimationFrame(loop); } };   // chat opening: no 250 ms lag
 requestAnimationFrame(loop);
 </script>
-<script src="find.js"></script><script src="cli.js"></script>
+<script src="find.js"></script><script src="cli.js"></script><script src="study.js"></script>
 <script src="mix.js"></script><script src="eq.js"></script><script src="sp.js"></script>
 </body></html>
