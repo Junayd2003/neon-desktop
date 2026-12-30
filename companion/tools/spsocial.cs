@@ -48,6 +48,22 @@ static class SpSocial {
     string was = string.Join("\n", Try(Main_).ToArray()); Process.Start(new ProcessStartInfo(a) { UseShellExecute = true }); var l = Settled(Main_, was, 8000);
     there = string.Join("\n", l.ToArray()) != was; if (there) moved++; return l;
   }
+  // "Your All-Time Top Songs": the page says "2,890 listens" in each row, nothing else does. Out: "<row number>\t<listens>\t<the row's text>". The row that's playing hides its number, so it takes the one after the row above
+  static Dictionary<int, string> Listens() {
+    var o = new Dictionary<int, string>(); last = null; var rows = new AndCondition(new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.DataItem), new PropertyCondition(AutomationElement.LocalizedControlTypeProperty, "row"));
+    int at = 0; foreach (AutomationElement e in Main_().FindAll(TreeScope.Descendants, rows)) { string n = Clean(e.Current.Name); var c = Regex.Match(n, @"(\d[\d,]*) listens?\b"); if (!c.Success) continue; var i = Regex.Match(n, @"^(\d+) "); if (!i.Success && at == 0) continue;
+      at = i.Success ? int.Parse(i.Groups[1].Value) : at + 1; o[at] = c.Groups[1].Value.Replace(",", "") + "\t" + n; last = e; }
+    return o;
+  }
+  static void Heard(string a) {
+    Func<Dictionary<int, string>> look = () => { try { var l = Listens(); return l.Count > 0 ? l : null; } catch (Exception) { return null; } };
+    if (look() == null) { Process.Start(new ProcessStartInfo(a) { UseShellExecute = true }); moved++; }
+    var all = new SortedDictionary<int, string>(); int none = 0; var got = Until(15000, look);
+    while (got != null && none < 5 && Clock.ElapsedMilliseconds < Budget) { int was = all.Count; foreach (var x in got) all[x.Key] = x.Value; none = all.Count == was ? none + 1 : 0;
+      try { object p; var e = last; if (e != null && !e.TryGetCurrentPattern(ScrollItemPattern.Pattern, out p)) e = e.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Hyperlink)); if (e != null && e.TryGetCurrentPattern(ScrollItemPattern.Pattern, out p)) ((ScrollItemPattern)p).ScrollIntoView(); } catch (Exception) { }
+      Thread.Sleep(400); got = look() ?? got; }
+    var o = new List<string>(); foreach (var x in all) o.Add(x.Key + "\t" + x.Value); Print(a, o);
+  }
   static void Print(string a, List<string> l) { Console.Out.Write("#" + a + "\n"); foreach (var x in l) Console.Out.Write(x + "\n"); Console.Out.Flush(); }
   static void Run(string[] args) {
     IntPtr h = IntPtr.Zero; foreach (var p in Process.GetProcessesByName("Spotify")) if (p.MainWindowHandle != IntPtr.Zero) h = p.MainWindowHandle;
@@ -55,7 +71,8 @@ static class SpSocial {
     root = AutomationElement.FromHandle(h); Until(4000, Main_);
     try {
       foreach (var a in args) {
-        if (a == "activity") {
+        if (a.StartsWith("spotify:playlist:")) Heard(a);
+        else if (a == "activity") {
           Func<AutomationElement> panel = () => Find(root, ControlType.Group, "Listening activity"); bool open = panel() != null, queue = Find(root, ControlType.TabItem, "Queue") != null;
           if (!open) { Press(Find(root, ControlType.Button, "Listening activity")); Until(4000, panel); }
           Print(a, Settled(panel, null, 5000));

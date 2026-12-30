@@ -55,11 +55,16 @@ async function pictures(items, cli) {
 const val = (e, k) => e?.metadata?.find(m => m.field === k)?.value, idOf = u => (u || '').split(':')[2];
 const images = u => u ? (u.includes('ab67616d00004851') ? ['b273', '1e02', '4851'].map(s => ({ url: u.replace('ab67616d00004851', 'ab67616d0000' + s) })) : [{ url: u }]) : [];
 const artists = e => (e.contributors || []).map(c => ({ id: idOf(c.uri), name: c.name }));
-const webTrack = e => ({ uri: e.uri, name: e.name, artists: artists(e), duration_ms: +val(e, 'duration') || 0, plays: +val(e, 'total_plays') || 0, album: { id: idOf(e.parent?.uri), name: e.parent?.name, images: images(e.image_url) } });
+const webTrack = e => ({ uri: e.uri, name: e.name, artists: artists(e), duration_ms: +val(e, 'duration') || 0, plays: +val(e, 'total_plays') || 0, explicit: val(e, 'content_ratings') === 'CONTENT_RATING_EXPLICIT', album: { id: idOf(e.parent?.uri), name: e.parent?.name, images: images(e.image_url) } });
 const webAlbum = e => ({ uri: e.uri, id: idOf(e.uri), name: e.name, artists: artists(e), images: images(e.image_url), release_date: (val(e, 'release_date') || '').replace(/-(\d)(?!\d)/g, '-0$1'),
   album_type: { Compilation: 'compilation', Single: 'single', EP: 'single' }[e.type] || 'album', total_tracks: e.type === 'EP' ? 4 : 1 });   // 4 = how sp.js tells an EP from a single
 // most played first; the same recording on several releases shares one play count, so it's listed once
 const popular = l => { const seen = new Set(); return [...l].sort((a, b) => b.plays - a.plays).filter(t => !t.plays || !seen.has(t.plays) && seen.add(t.plays)).slice(0, 10); };
 // every song: here two different songs can share a small play count, so the name (without "- Remastered", "(Live)") has to match too
 const allSongs = l => { const seen = new Set(); return [...l].sort((a, b) => b.plays - a.plays).filter(t => { const k = t.plays ? t.plays + t.name.toLowerCase().replace(/\s+[-([].*/, '') : t.uri; return !seen.has(k) && seen.add(k); }); };
-module.exports = { split, people, profile, fill, artist, activity, pictures, val, webTrack, webAlbum, popular, allSongs };
+// your own listens: the rows of the app's page, matched to the playlist's songs by number and name (the tool can leave out songs the page shows, so the numbers may drift by a few)
+const heard = (out, songs) => { const o = {}, flat = s => s.replace(/\s+/g, ' ').trim();
+  for (const l of out.split('\n')) { const m = /^(\d+)\t(\d+)\t(.*)$/.exec(l.trimEnd()); if (!m) continue;
+    for (const d of [0, -1, -2, -3, -4, -5, 1, 2, 3, 4, 5]) { const s = songs[m[1] - 1 + d]; if (s && !(s.uri in o) && flat(m[3]).includes(' ' + flat(s.name) + ' by ')) { o[s.uri] = +m[2]; break; } } }
+  return o; };
+module.exports = { heard, split, people, profile, fill, artist, activity, pictures, val, webTrack, webAlbum, popular, allSongs };

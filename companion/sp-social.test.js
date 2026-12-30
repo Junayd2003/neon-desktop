@@ -24,4 +24,5 @@ const got = S.split('#spotify:user:bo\n' + g('Bo') + t('Profile') + g('Public Pl
 assert.deepEqual(S.fill(S.profile(got['spotify:user:bo']), got, 'spotify:user:bo').secs.map(x => x.items.map(y => y.name)), [['One', 'Two', 'Three'], ['Band']]);
 assert.deepEqual(S.allSongs([{ name: 'A', plays: 5, uri: 1 }, { name: 'A - Remastered', plays: 5, uri: 2 }, { name: 'B', plays: 5, uri: 3 }, { name: 'C', plays: 0, uri: 4 }, { name: 'D', plays: 0, uri: 5 }]).map(x => x.name), ['A', 'B', 'C', 'D']);
 assert.deepEqual(S.split('closed\n'), {});
+assert.deepEqual(S.heard('1\t2890\t1 Play A by X A 2,890 listens\n3\t7\t3 Play C by X C 7 listens\n', [{ uri: 'a', name: 'A' }, { uri: 'c', name: 'C' }]), { a: 2890, c: 7 });   // the page has a song the tool left out
 S.pictures([a[0]], async (...x) => JSON.stringify({ entities: [{ uri: x[1], image_url: 'https://i.scdn.co/image/ab67757000003b82ff' }] })).then(() => { assert.equal(a[0].art, 'https://i.scdn.co/image/ab6775700000ee85ff'); console.log('sp-social ok'); });

@@ -1437,10 +1437,18 @@ const spList = async uri => /^spotify:playlist:\w{22}$/.test(uri) ? (JSON.parse(
 // the daylist's name of the moment ("90s r&b slow jams tuesday late night"): the Web API and the public embed can say just "daylist"; the app's own tool knows. Shaped like a Web API playlist
 const spDay = async () => { const uri = 'spotify:playlist:' + DAYLIST, [p, l] = await Promise.all([spCli('playlist', 'get', uri, '--limit', '1', '--format', 'json').then(JSON.parse), spLook([uri], 'duration').catch(() => [])]), art = l[0]?.image_url;
   return p.name ? { name: p.name, description: p.description, uri, id: DAYLIST, images: art ? [{ url: art }] : [], owner: { id: 'spotify', display_name: 'Spotify' } } : null; };
-const spTracks = async uris => (await spLook((Array.isArray(uris) ? uris : []).filter(u => /^spotify:track:\w{22}$/.test(u)), 'duration')).map(require('./sp-social').webTrack);
+// what Spotify says about anything: description, release date, copyright, saves, plays, tempo, key...
+const spInfo = async uris => Object.fromEntries((await spLook((Array.isArray(uris) ? uris : []).filter(u => /^spotify:(track|album|artist|playlist):\w{22}$/.test(u)), 'release_date,copyright,followers,total_plays,bpm,key,mode,camelot_key,monthly_listeners,duration,content_ratings')).filter(e => e.type)
+  .map(e => [e.uri, { name: e.name, about: e.description || '', track: e.uri.startsWith('spotify:track:') ? require('./sp-social').webTrack(e) : null, ...Object.fromEntries((e.metadata || []).map(m => [m.field, m.value])) }]));
+// how often YOU played each song of "Your All-Time Top Songs": only the app's own page says, read there out of sight. Never starts the app
+const spHeard = async uri => { if (!/^spotify:playlist:37i9dQ\w{16}$/.test(uri) || gameMode() && busy.full || !JSON.parse(await spCli('status', '--format', 'json')).running) return null;
+  const list = spCli('playlist', 'get', uri, '--limit', '500', '--format', 'json').then(o => JSON.parse(o).tracks || []).catch(() => []), out = await ghosted(async () => { const exe = await built('spsocial', uiaRefs); return exe ? new Promise(res => execFile(exe, [uri], { windowsHide: true, timeout: 60e3 }, (e, o) => res(o || ''))) : ''; });
+  const n = require('./sp-social').heard(String(out), await list); return Object.keys(n).length ? n : null; };
+const spTracks = async uris => (await spLook((Array.isArray(uris) ? uris : []).filter(u => /^spotify:track:\w{22}$/.test(u)), 'duration,total_plays,content_ratings')).map(require('./sp-social').webTrack);
 async function spQueue({ op, uri, i, to, at } = {}) {   // move: from i to `to`, where the song `at` is now
   if (op === 'list') { const j = JSON.parse(await spCli('queue', 'list', '--format', 'json')); return { now: j.currently_playing?.uri, list: (j.next_tracks || []).filter(t => /^spotify:(track|episode):/.test(t.uri)).map(t => ({ uri: t.uri, name: t.name, by: t.artist, queued: t.provider === 'queue' })) }; }
   if (!/^spotify:(track|episode):\w{22}$/.test(uri)) return false;
+  if (op === 'add') { await spCli('queue', 'add', uri); return true; }
   const next = async () => JSON.parse(await spCli('queue', 'list', '--format', 'json')).next_tracks || [];
   if (op === 'next') { await spCli('queue', 'add', uri); const at = (await next()).findLastIndex(t => t.uri === uri && t.provider === 'queue'); if (at < 0) return false; if (at > 0) await spCli('queue', 'move', String(at), '0'); return true; }
   if (op === 'drop') { const l = await next(), at = l[i]?.uri === uri ? i : l.findIndex(t => t.uri === uri); if (at < 0) return false; await spCli('queue', 'remove', String(at)); return true; }
@@ -1719,6 +1727,9 @@ ipcMain.handle('call', async (e, name, a) => {
   if (name === 'sp-artist') return spArtist(a).catch(() => null);
   if (name === 'sp-songs') return spSongs(a).catch(() => null);
   if (name === 'sp-tracks') return spTracks(a).catch(() => []);
+  if (name === 'sp-info') return spInfo(a).catch(() => ({}));
+  if (name === 'sp-heard') return spHeard(String(a)).catch(() => null);
+  if (name === 'sp-lyrics') return lastNp ? require('./lyrics').find(lastNp).then(lines => ({ uri: lastNp.uri, lines }), () => null) : null;
   if (name === 'sp-day') return spDay().catch(() => null);
   if (name === 'sp-list') return spList(String(a)).catch(() => null);
   if (name === 'sp-queue') return spQueue(a).catch(() => false);

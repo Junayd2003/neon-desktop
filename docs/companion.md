@@ -44,6 +44,13 @@ local or cloud models through Ollama are optional extra providers, each signed i
   - *Queue order*: drag a song up or down, or right-click › *Move up* / *Move down*.
   - *Sleep timer* (moon, bottom right), and *Play next* / *Remove from queue* on right-click (these and the queue order use the command-line tool that
     comes with the Spotify app).
+  - *Streams*: album pages show everyone's plays per song and in total, the release date and copyright, and more by the artist. **Go to song** (right-click)
+    opens a song's own page: streams, release date, tempo and key. "Your All-Time Top Songs" shows how often *you* played each song, read
+    from the Spotify app's page out of sight, at most once a day.
+  - *Lyrics* (microphone, bottom right): they follow the song, from LRCLIB; click a line to go there. Beside the queue: about the artist, and
+    **Recently played**. Long rows have **Show all**.
+  - *Keys*, while you're not typing: Space, M (mute), Ctrl+S (shuffle), Ctrl+R (repeat), Ctrl+L or Ctrl+K (search), Ctrl+F (search in the
+    page), Alt+Shift+B (like the song), H (home), S (Liked Songs), Q (queue).
 - **Song suggestions straight into your queue**: ask for songs that fit what's playing, say "queue them", and he
   adds them to your Spotify queue himself. The tool line shows him doing it (`▸ spotify__SpotifyQueue`).
 - **Usage gauge**: Claude's 5-hour usage window, live.
