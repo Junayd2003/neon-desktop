@@ -698,11 +698,11 @@ app.whenReady().then(() => {
   win.on('resize', fitClaude);
   nightTick(1500); setInterval(nightTick, 20e3, 8000);
   if (st.focus) focusRun();   // on when the PC or he went down
-  let quitting = false; app.on('before-quit', () => quitting = true);   // Quit from the tray still quits
+  let quitting = false; app.on('before-quit', () => { quitting = true; keepApp(); });   // Quit from the tray still quits
   win.on('close', e => { if (quitting) return; e.preventDefault(); st.app ? setApp(false) : win.hide(); });   // never destroyed while the app runs: later win.* calls would throw   // Alt+F4 / taskbar close: close the app window, not the companion
   ipcMain.on('resize', (_, on, tl) => {                      // app mode's corner grips: that corner follows the cursor, the opposite one stays (tl: top left)
     const was = dragT; clearInterval(dragT); dragT = null; if (!st.app) return;
-    if (!on) { if (was && !st.appMax) { st.appBounds = win.getBounds(); save(); } return; }   // let go: the only place its size is saved
+    if (!on) { if (was) keepApp(); return; }
     const b0 = win.getBounds(), c0 = screen.getCursorScreenPoint(), a = screen.getDisplayMatching(b0).workArea;
     dragT = setInterval(() => { const c = screen.getCursorScreenPoint();
       const k = tl ? -1 : 1, width = Math.max(380, Math.min(a.width, b0.width + k * (c.x - c0.x))), height = Math.max(480, Math.min(a.height, b0.height + k * (c.y - c0.y)));
@@ -710,8 +710,8 @@ app.whenReady().then(() => {
       Math.max(4, Math.floor(1000 / (screen.getPrimaryDisplay().displayFrequency || 60))));
   });
   let boundsT = null;
-  win.on('move', () => { clearTimeout(boundsT); boundsT = setTimeout(() => {   // only where it is, and only if it's still the normal big window by then: full screen, minimised and the small chat aren't its place
-    if (!st.app || st.appMax || win.isMinimized()) return; const b = win.getBounds(); st.appBounds = { ...(st.appBounds || b), x: b.x, y: b.y }; save(); }, 400); });
+  for (const e of ['move', 'resize']) win.on(e, () => { clearTimeout(boundsT); boundsT = setTimeout(keepApp, 400); });
+  win.on('maximize', () => { if (!st.app) return; win.unmaximize(); setMax(!st.appMax); });   // Windows' own maximise (double-click or drag to the top): the same as □, so the normal place is kept
   ipcMain.on('ask', (_, p, tab) => als.run(tab ?? tabNow, () => {
     if (tab == null || tab === tabNow) return ask(p);
     const t = tabs.get(tab); if (!t) return;             // a message queued in a tab that isn't in front: ask with that tab's conversation
@@ -1043,12 +1043,19 @@ function appRect() {
   const width = Math.min(b.width, a.width), height = Math.min(b.height, a.height), fit = (v, lo, hi) => Math.round(Math.max(lo, Math.min(hi, v)));
   return { x: fit(b.x, a.x, a.x + a.width - width), y: fit(b.y, a.y, a.y + a.height - height), width, height };
 }
+// remembers where the big window is and how big. Full screen, minimised and the small chat (always on top) aren't its place
+function keepApp() {
+  if (!st.app || st.appMax || win.isDestroyed() || win.isMinimized() || win.isMaximized() || win.isAlwaysOnTop()) return;
+  st.appBounds = win.getBounds(); save();
+}
 function setMax(on) {
+  keepApp();
   st.appMax = !!on; save(); send('max', st.appMax); if (!st.app) return;
   win.setBounds(on ? screen.getDisplayMatching(win.getBounds()).workArea : appRect()); fitClaude();
 }
 function setApp(on, reopen, now) {                        // reopen: dock back into the bubble with the chat open; else close it. now: skip the collapse
   if (on && !st.app && !now && gameMode()) return send('note', '🎮 Big window can\'t be opened in game mode: Spotify stays in the little hub.');
+  if (!on) keepApp();                                     // moved a moment ago: not saved yet
   if (!on && st.app && !now) {                            // leaving: the page plays its CRT-off collapse first (claude.ai's native view can't animate, so it goes now)
     if (setApp.out) return;                               // already on its way out (a second click)
     setApp.out = true; send('appout');                    // the page: he teleports out, then the window collapses
@@ -1068,10 +1075,11 @@ function setApp(on, reopen, now) {                        // reopen: dock back i
   showClaude(false);
   // closing: hidden while it turns back into the overlay, so nothing flashes; he goes home to the wallpaper (teleport in)
   if (!reopen) focusBack();
+  const low = win.isMinimized(); if (low) { win.setOpacity(0); win.restore(); }   // a minimised window ignores setBounds: the chat would come back where the big window was
   win.hide(); if (pin && !st.lock) pin = null;
   win.setSkipTaskbar(true); win.setAlwaysOnTop(true, 'screen-saver'); win.setIgnoreMouseEvents(true, { forward: true });
   const at = pin ? pin.pos : lastPos || st.home?.pos;   // remembered spot: where the small window belongs next to him
-  win.setBounds(at ? { x: at[0], y: at[1], width: OW, height: OH } : { ...win.getBounds(), width: OW, height: OH });
+  win.setBounds(at ? { x: at[0], y: at[1], width: OW, height: OH } : { ...win.getBounds(), width: OW, height: OH }); if (low) win.setOpacity(1);
   // docking back: the chat opens in the same step, so he never 'leaves' (the page plays one teleport where he lands);
   // closing: he goes home and the wallpaper teleports him in
   send('app', false); send('pin', pinInfo()); if (pin || lastBox) send('wp-box', { box: pin ? pin.box : lastBox });   // his spot with the switch, not after it
@@ -1318,9 +1326,9 @@ function startBridge() {
       req.resume(); const v = webShown() || claudeView; if (!v) return res.end('');   // the panel on show (Spotify or claude.ai)
       return v.webContents.capturePage().then(img => res.end(img.isEmpty() ? '' : img.toPNG().toString('base64'))).catch(() => res.end(''));
     }
-    if (req.url === '/vis' && req.method === 'POST') {            // ◂ ▸ on the wallpaper: another scene, only while one is running there. Or the lyrics window was dragged somewhere
+    if (req.url === '/vis' && req.method === 'POST') {            // ◂ ▸ and Full screen on the wallpaper: another scene, or this one over the whole screen, only while one is running there. Or the lyrics window was dragged somewhere
       let body = ''; req.on('data', d => { if (body.length < 200) body += d; });
-      return req.on('end', () => { res.end(); try { const { id, ly: at } = JSON.parse(body); if (at) visSet({ lyBox: at }); else if (visWall()) visSet({ id }); } catch {} });
+      return req.on('end', () => { res.end(); try { const { id, ly: at, full } = JSON.parse(body); if (at) visSet({ lyBox: at }); else if (visWall()) visSet(full === true ? { full } : { id }); } catch {} });
     }
     if (req.url === '/track' && req.method === 'POST') { req.resume(); res.end(); clearTimeout(lyT); lyT = setTimeout(lyTick, 500); return; }   // song changed, paused or resumed: Spotify's servers need a moment to know
     if (req.url === '/beat' && req.method === 'POST') { req.resume(); res.end(); if (st.app) send('beat'); return; }   // music beat from the wallpaper   // music beat from the wallpaper

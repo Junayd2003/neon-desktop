@@ -10,7 +10,7 @@ body::after{content:"";position:fixed;inset:0;pointer-events:none;
 #v{background:#000}body:not(.vis) #v{display:none}
 #vbar{position:fixed;left:50%;bottom:76px;transform:translateX(-50%);display:flex;align-items:center;gap:10px;padding:6px 10px;font:13px 'Segoe UI',sans-serif;color:#dff6fb;background:rgba(6,18,46,.8);border:1px solid rgba(0,240,255,.35);opacity:0;transition:opacity .3s;pointer-events:none;user-select:none}
 body.vis #vbar.on{opacity:1;pointer-events:auto}#vbar b{min-width:130px;text-align:center;font-weight:normal}#vbar i{padding:4px 10px;font-style:normal;color:#00F0FF;cursor:pointer}#vbar i:hover{color:#020713;background:#00F0FF}body.vis::after{opacity:0}
-</style></head><body><canvas id="v"></canvas><canvas id="c"></canvas><div id="vbar"><i data-d="-1">◂</i><b></b><i data-d="1">▸</i></div>
+</style></head><body><canvas id="v"></canvas><canvas id="c"></canvas><div id="vbar"><i data-d="-1">◂</i><b></b><i data-d="1">▸</i><i data-full>Full screen</i></div>
 <script src="walkman.js"></script>
 <script>
 const c=document.getElementById('c'),x=c.getContext('2d');
@@ -71,10 +71,11 @@ if(window.wallpaperRegisterMediaThumbnailListener)wallpaperRegisterMediaThumbnai
 // Sky, grid, dust and scanlines fade out for it; the EQ, cover, lyrics and he stay (vis.js, loaded on first use)
 let vis=null,visA=0,visT=0,visJs=0,eqA=1;const visSpec=new Float32Array(64),vc=document.getElementById('v'),vx=vc.getContext('2d');
 // press and drag on it to turn the scenes that turn (black hole, nebula, sphere)
-// and move the mouse to the bottom middle for the scene's name and ◂ ▸, as in full screen (the desktop keeps the arrow keys)
+// and move the mouse to the bottom middle for the scene's name, ◂ ▸ and Full screen, which the companion opens (the desktop keeps the arrow keys)
 let hold=null,btnSeen=false,barT=0;const vbar=document.getElementById('vbar');
 function barShow(){const v=window.NeonVis&&NeonVis.list.find(v=>v.id===window.visId);if(!v)return;vbar.children[1].textContent=v.name;vbar.classList.add('on');clearTimeout(barT);barT=setTimeout(()=>vbar.classList.remove('on'),2500);}
 addEventListener('mousedown',e=>{if(e.button!==0)return;const b=lyRect;if(b&&e.clientX>b[0]&&e.clientX<b[2]&&e.clientY>b[1]&&e.clientY<b[3]){lyDrag=[e.clientX-b[0],e.clientY-b[1]];btnSeen=false;return;}if(!window.visId||!vis)return;const d=e.target.closest&&e.target.closest('#vbar i');
+ if(d&&'full' in d.dataset){fetch('http://127.0.0.1:8766/vis',{method:'POST',body:'{"full":true}'}).catch(()=>{});return;}
  if(d){const L=NeonVis.list,i=L.findIndex(v=>v.id===window.visId);window.visId=L[(i+ +d.dataset.d+L.length)%L.length].id;barShow();fetch('http://127.0.0.1:8766/vis',{method:'POST',body:JSON.stringify({id:window.visId})}).catch(()=>{});return;}
  hold=[e.clientX,e.clientY];});addEventListener('mouseup',()=>{hold=null;lyDrop();});
 // Wallpaper Engine may not say which button is down while the mouse moves: only believe "none" once it has said "left"
