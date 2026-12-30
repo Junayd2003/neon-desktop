@@ -1813,7 +1813,13 @@ async function listFiles() {                               // home folder, 4 lev
   if (!fileCache) { fileCache = walk(HOME, 4, () => true, SKIP).then(a => a.map(p => p.slice(HOME.length + 1))); setTimeout(() => fileCache = null, 2 * 60e3); }
   return fileCache;
 }
+// the search box (find.js; finder.js does the looking)
+const finder = require('./finder')({ walk, home: HOME, listFiles: () => walk(HOME, 6, () => true, n => SKIP(n) || /^(anaconda3|miniconda3|pkgs|curseforge)$/i.test(n), 80000).then(a => a.map(p => p.slice(HOME.length + 1))), open: p => shell.openPath(p), show: p => shell.showItemInFolder(p), url: async u => { if (u.startsWith('shell:')) execFile('explorer.exe', [u], () => {}); else await shell.openExternal(u); },
+  storeApps: async () => { const t = await psOut("[Console]::OutputEncoding = [Text.Encoding]::UTF8; Get-StartApps | Where-Object AppID -like '*!*' | ForEach-Object { $_.Name + [char]9 + $_.AppID }"); return t.split(/\r?\n/).map(l => l.split('\t')).filter(x => x.length === 2).map(([n, id]) => ({ n, id })); },
+  blocked: n => !!st.focus && FOCUS.view(focusApps(), st.focusApps, st.focusGames !== false).some(x => x.on && x.name.toLowerCase() === n.toLowerCase()) });
 ipcMain.handle('call', async (e, name, a) => {
+  if (name === 'find') return finder.search(String(a || '').slice(0, 200));
+  if (name === 'find-open') { if (!a?.web) return finder.open(String(a?.id)); await shell.openExternal('https://www.google.com/search?q=' + encodeURIComponent(String(a.web).slice(0, 500))); return ''; }
   if (name === 'paste-back') return pasteBack(a);
   if (name === 'pick-files') return (await dialog.showOpenDialog(win, { properties: ['openFile', 'multiSelections'] })).filePaths;
   if (name === 'voice') return startVoice();

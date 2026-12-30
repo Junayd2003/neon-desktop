@@ -52,6 +52,8 @@ local or cloud models through Ollama are optional extra providers, each signed i
   - *Keys*, while you're not typing: Space, M (mute), Ctrl+S (shuffle), Ctrl+R (repeat), Ctrl+L or Ctrl+K (search), Ctrl+F (search in the
     page), Alt+Shift+B (like the song), H (home), S (Liked Songs), Q (queue).
 - **Modes**: the MODE button in the header (or ☰ > Modes & brightness) switches between normal, focus and game mode, one at a time. It also has a slider for the monitor's own brightness (`.bright 40`).
+- **Search box** (Ctrl+Space while the chat is open, or FIND in the tab row): finds apps, files and Obsidian notes (names and text), flips modes, does sums (`2(3+4)^2`) and draws graphs (`sin(x)/x`), or passes your words to him or to a web search.
+  Apps blocked by focus mode say so. A script or program file is shown in its folder, not started.
 - **Night Shift & bedtime** (MODE button): set bedtime and wake-up on a 24-hour dial like the iPhone's (10 PM to 7 AM to start with; drag a handle, or the band to move both). Between them the screen turns warmer, with less blue light;
   at bedtime he comes up over whatever is open, says it's time to sleep and goes to bed to a two-second lullaby (one bar of [berceuse à cologne](https://freesound.org/s/527218/) by rap2h, CC0). Each part has its own switch, and warmth has a slider. Both start switched on.
 - **Vignette** (MODE button): darkens everything behind the chat while it's open, fading in. Focus mode switches it on by itself (you can still turn it off), and back to how it was when it ends.
@@ -126,6 +128,7 @@ Background lines (quips, song comments) never load a model: they are only writte
 | `companion/main.js` | Electron main process: Claude Code / API / Ollama providers, bridge to the wallpaper (`127.0.0.1:8766`), hotkeys, Spotify, updates |
 | `companion/index.html` | The overlay: chat box, tabs, menu, on-top copy of him, animations |
 | `companion/preload.js` | The page's bridge to the main process |
+| `companion/find.js`, `finder.js` | The search box: the interface, and the part that looks for things |
 | `companion/guard.js` | Decides which commands and file changes ask first |
 | `companion/approve-mcp.js` | Small MCP server: permission prompts in the bubble, `set_model`, `screenshot` |
 | `companion/sp.js` | The big window's Spotify panel |

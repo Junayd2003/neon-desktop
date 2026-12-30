@@ -129,6 +129,11 @@
     font: 10px/1.35 Consolas, monospace; color: #c9f6ff; background: rgba(0, 240, 255, .05); border-left: 1px solid rgba(0, 240, 255, .35); user-select: text; }
   .say details.th pre { color: #d8ceff; border-color: rgba(185, 166, 255, .4); font-family: inherit; }
   .tb.new { animation: tbIn .25s steps(4); } @keyframes tbIn { from { opacity: 0; transform: translateY(-4px); } }
+  #tabs .fnd { margin-left: auto; position: sticky; right: 0; cursor: pointer; padding: 1px 6px; font-size: 10px; line-height: 1.4; letter-spacing: .08em; color: #00F0FF; background: rgba(6, 18, 46, .95); border: 1px solid rgba(0, 240, 255, .3); } #tabs .fnd:hover { color: #020713; background: #00F0FF; }
+  #bubble.finding { min-height: 360px; } #find { position: absolute; inset: 6px; z-index: 30; display: flex; flex-direction: column; padding: 10px; background: #06122e; border: 1px solid rgba(0, 240, 255, .45); } #find[hidden] { display: none; } body.app #find { inset: 40px 0 auto; width: min(640px, calc(100% - 24px)); max-height: calc(100% - 56px); margin: 0 auto; box-sizing: border-box; box-shadow: 0 12px 40px rgba(0, 0, 0, .6); }
+  #find input { flex: none; padding: 8px 10px; font: 14px 'Segoe UI', sans-serif; color: #eafcff; background: #020713; border: 1px solid rgba(0, 240, 255, .4); outline: none; } #find input:focus { border-color: #00F0FF; } #find input::placeholder { color: #7fa9b8; }
+  #fres { overflow-y: auto; margin-top: 8px; min-height: 0; } .fr { display: flex; align-items: baseline; gap: 8px; padding: 6px 8px; cursor: pointer; font: 13px 'Segoe UI', sans-serif; color: #dff6fb; } .fr b { flex: none; width: 46px; font: 10px Consolas, monospace; color: #6fd3e2; } .fr span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 1 auto; min-width: 40%; } .fr small { margin-left: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: #8fb4c2; }
+  .fr:hover { background: rgba(0, 240, 255, .07); } .fr.sel { background: rgba(0, 240, 255, .16); box-shadow: inset 2px 0 #00F0FF; } .fr.off span { opacity: .55; } .fmsg { flex: none; font: 12px 'Segoe UI', sans-serif; color: #ffb84a; } .fmsg:not(:empty) { padding: 6px 8px 0; } #find .plot { fill: none; display: block; width: 100%; height: 130px; } .fy { font: 11px 'Segoe UI', sans-serif; color: #8fb4c2; margin: 2px 8px 6px; }
   #tabs .add { cursor: pointer; color: #00F0FF; opacity: .6; padding: 0 5px; font-size: 13px; line-height: 1.1; } #tabs .add:hover { opacity: 1; }
   .say { overflow-y: auto; user-select: text; min-height: 1.4em; flex: 1 1 auto; padding-right: 4px; }
   .say > div { white-space: pre-wrap; margin-bottom: 8px; }
@@ -828,7 +833,7 @@ function renderTabs(fresh) {
   requestAnimationFrame(() => tabsEl.querySelector('.tb.on')?.scrollIntoView({ inline: 'nearest', block: 'nearest' }));   // the active tab is always in view
   const needs = tabList.some(t => (t.id === loaded ? asks : t.s?.asks)?.length); document.body.classList.toggle('needs', needs);
   if (!needs && nudgeNeed) endNudge();   // a tab waits on an answer: '!' in the title bar, tabs and menu
-  tabsEl.innerHTML = tabList.map(t => `<div class="tb ${t.id === tabOn ? 'on' : ''} ${t.id === fresh ? 'new' : ''} ${(t.id === loaded ? busy : t.s?.busy) ? 'busy' : ''} ${t.unread ? 'unread' : ''} ${(t.id === loaded ? asks : t.s?.asks)?.length ? 'wait' : ''}" data-id="${t.id}"><span>${esc(t.title)}</span><b class="x" data-x="${t.id}">×</b></div>`).join('') + (tabList.length < MAX_TABS ? '<div class="add" title="new chat (Ctrl+T)">+</div>' : '');
+  tabsEl.innerHTML = tabList.map(t => `<div class="tb ${t.id === tabOn ? 'on' : ''} ${t.id === fresh ? 'new' : ''} ${(t.id === loaded ? busy : t.s?.busy) ? 'busy' : ''} ${t.unread ? 'unread' : ''} ${(t.id === loaded ? asks : t.s?.asks)?.length ? 'wait' : ''}" data-id="${t.id}"><span>${esc(t.title)}</span><b class="x" data-x="${t.id}">×</b></div>`).join('') + (tabList.length < MAX_TABS ? '<div class="add" title="new chat (Ctrl+T)">+</div>' : '') + '<div class="fnd" role="button" title="Find an app, file or note, or do a sum (Ctrl+Space)">FIND</div>';
 }
 function leaveTab() { finishTyping(); stash(tab()); tab().draft = inp.value; say.style.display = 'none'; dropAttachment(); }
 function enterTab(t) {   // each tab keeps its own draft: the box never carries text into another tab
@@ -1732,6 +1737,6 @@ let loopT = 0;
 const wakeLoop = () => { if (loopT) { clearTimeout(loopT); loopT = 0; requestAnimationFrame(loop); } };   // chat opening: no 250 ms lag
 requestAnimationFrame(loop);
 </script>
-<script src="cli.js"></script>
+<script src="find.js"></script><script src="cli.js"></script>
 <script src="mix.js"></script><script src="eq.js"></script><script src="sp.js"></script>
 </body></html>
