@@ -3,7 +3,7 @@
 // gets the user's current skills, plugins, MCPs, settings and memory, and forwards its events to a small bubble overlay.
 // Permissions work like the terminal: what settings allow just runs, anything else is asked in the bubble
 // (approve-mcp.js is the --permission-prompt-tool). One conversation per tab via --resume; "stop" / Ctrl+Enter kill the running request.
-const { app, BrowserWindow, ipcMain, globalShortcut, screen, Menu, Tray, nativeImage, desktopCapturer, dialog, safeStorage, session: ses, WebContentsView, shell, clipboard } = require('electron');
+const { app, BrowserWindow, ipcMain, globalShortcut, screen, Menu, Tray, nativeImage, desktopCapturer, dialog, safeStorage, session: ses, WebContentsView, shell, clipboard, Notification } = require('electron');
 app.commandLine.appendSwitch('enable-smooth-scrolling');   // animated wheel scrolling everywhere, claude.ai panel included
 if (!app.requestSingleInstanceLock()) app.exit(0);
 // a stray error in a callback must not pop Electron's "A JavaScript error occurred" dialog: log it and keep running
@@ -675,7 +675,7 @@ app.whenReady().then(() => {
   startBridge();
   findBins().then(() => { loadLocalModels(); refreshAuth().then(a => { if (a.gemini?.in) loadGeminiModels(); }); send('apps', { apps: appsState(), dl: dlState(), providers: provList() }); });
   setTimeout(checkUpdates, 60e3); setInterval(checkUpdates, 6 * 3600e3);   // keeps the Update button honest
-  win.webContents.on('did-finish-load', () => { chatOpen = false; focusDim(); send('settings', st); send('game', { on: gameMode() }); if (st.app) setApp(true); });
+  win.webContents.on('did-finish-load', () => { send('settings', st); focusDim(); send('game', { on: gameMode() }); if (st.app) setApp(true); });
 
 
   ipcMain.on('mouse', (_, over) => st.app || win.setIgnoreMouseEvents(!over, { forward: true }));
@@ -683,6 +683,7 @@ app.whenReady().then(() => {
     : a === 'claudeai' ? openClaudeAi() : a === 'spotify' ? toggleSp() : a === 'spoff' ? toggleSp(false)
     : a === 'menuclosed' ? (showClaude(st.app), send('claude-shot', null)) : setApp(a === 'on', a === 'dock'));
   win.on('resize', fitClaude);
+  nightTick(1500); setInterval(nightTick, 20e3, 8000);
   if (st.focus) focusRun();   // on when the PC or he went down
   let quitting = false; app.on('before-quit', () => quitting = true);   // Quit from the tray still quits
   win.on('close', e => { if (quitting) return; e.preventDefault(); st.app ? setApp(false) : win.hide(); });   // never destroyed while the app runs: later win.* calls would throw   // Alt+F4 / taskbar close: close the app window, not the companion
@@ -710,7 +711,8 @@ app.whenReady().then(() => {
     prewarm();
   });
   // the page has played his teleport-out at the dragged spot: forget it and let the wallpaper teleport him in at home
-  win.on('focus', () => { warmBack(); focusDim(); }); win.on('blur', () => { coolBack(); focusDim(); });
+  win.webContents.on('did-start-loading', () => { chatOpen = false; });   // the page says so itself once the chat is open again
+  win.on('focus', () => { warmBack(); focusDim(); }); win.on('blur', coolBack); for (const e of ['minimize', 'restore', 'show', 'hide']) win.on(e, () => focusDim());
   ipcMain.on('focus-back', (_, closed) => { chatOpen = !closed; focusDim(); if (closed) focusBack(); else if (handing) { back?.kill(); back = null; handing = false; } });   // the chat closed / opened again
   ipcMain.on('unpin', () => { if (st.lock) return; pin = null; comp.copy = false; send('pin', pinInfo()); push({ teleport: 1 }); });
   // drag him while the chat is open (window follows the cursor, kept inside the work area); lock = stay there, on top, across restarts
@@ -743,7 +745,7 @@ app.whenReady().then(() => {
   win.webContents.on('did-finish-load', () => { send('pin', pinInfo()); if (pin || lastBox) send('wp-box', { box: pin ? pin.box : lastBox }); });
   ipcMain.on('teleport', () => push({ teleport: 1 }));
   // right-click on him: the styled menu drawn in the overlay page (the tray keeps the native menu)
-  ipcMain.on('menu', async () => { await Promise.all([freezeClaude(), loadLocalModels()]); win.focus(); win.webContents.focus(); send('menu', { models: MODELS, modelNews: newsText(), providers: provList(), plist, styles: Object.keys(STYLES), st, auth, game: gameMode() ? { claude: 'haiku', chatgpt: gmModel('chatgpt'), gemini: gmModel('gemini') } : null, updates, apps: appsState(), dl: dlState() }); refreshAuth(); });
+  ipcMain.on('menu', async () => { await Promise.all([freezeClaude(), loadLocalModels()]); win.focus(); win.webContents.focus(); send('menu', { bright: brightNow, models: MODELS, modelNews: newsText(), providers: provList(), plist, styles: Object.keys(STYLES), st, auth, game: gameMode() ? { claude: 'haiku', chatgpt: gmModel('chatgpt'), gemini: gmModel('gemini') } : null, updates, apps: appsState(), dl: dlState() }); refreshAuth(); });
   // chat tabs: each tab keeps its own Claude session, other providers' sessions and API history
   ipcMain.on('tab', (_, { act, id }) => {               // a running reply keeps going in its own tab (see als)
     // each tab keeps its own conversation AND its own model + talking style (picked when the tab opens)
@@ -1520,7 +1522,7 @@ async function spCall({ m = 'GET', p, body } = {}, ofMix) {
 // Success also sends 'npfx' so the page flashes the matching strip button / shows the queued song flying into the strip
 // A song name goes through Spotify's own search (closest match = its top result), then the real API call
 // ---- . system commands: straight answers from this PC, no AI (the model used to run these same one-liners)
-// ---- focus mode (.focus, the header's mode drop-down, tray): tools/focusmode.cs turns on Do Not Disturb, closes the apps on the block list (focus.js) and darkens what's behind the chat. st.focus = { until: ms, or 0 = until switched off; was: Do Not Disturb before }; kept, so a restart picks it up again
+// ---- focus mode (.focus, the header's mode drop-down, tray): tools/focusmode.cs turns on Do Not Disturb, and closes the apps on the block list (focus.js). st.focus = { until: ms, or 0 = until switched off; was: Do Not Disturb before }; kept, so a restart picks it up again
 let focusProc = null, focusT = null, focusSaid = 0, focusN = 0, chatOpen = false;
 const focusSay = (cp, n) => { const t = st.style === 'cyberpunk' ? cp : n; if (st.app) send('note', '🌙 ' + t); else { win.showInactive(); send('cameo', t); } };
 const focusLeft = () => { const m = Math.ceil((st.focus.until - Date.now()) / 6e4); return st.focus.until ? `${m} minute${m === 1 ? '' : 's'} left` : 'until you turn it off'; };
@@ -1538,13 +1540,14 @@ async function focusPick(a) {                    // the block list: {} = as it i
   else return focusView();
   save(); focusRules(); return focusView();
 }
-// everything behind the chat goes dark while it's open. The big window, or a chat that's locked open: only while you're in it
-function focusDim() { if (!focusProc || !win || win.isDestroyed()) return; const on = st.focus && win.isVisible() && !win.isMinimized() && (st.app || st.lock ? win.isFocused() : chatOpen);
-  focusProc.stdin.write(on ? `dim ${win.getNativeWindowHandle().readBigUInt64LE(0)} ${+!st.app}\n` : 'undim\n'); }
+// the vignette (tools/screen.cs): everything behind the chat goes dark while it's open. Always in focus mode, or all the time with its own switch (st.vignette). An app you click while the big window is open comes up in front of the darkness
+let dimOn = false;
+function focusDim() { if (!win || win.isDestroyed()) return; const on = !!(st.focus || st.vignette) && win.isVisible() && !win.isMinimized() && (st.app || chatOpen);
+  if (on) scrSay(`dim ${win.getNativeWindowHandle().readBigUInt64LE(0)} ${+!st.app}`); else if (dimOn && scr) scrSay('undim'); dimOn = on; }
 async function focusRun() {
   const exe = await built('focusmode'); if (!exe || !st.focus || focusProc) return !!focusProc;
   const p = focusProc = spawn(exe, st.focus.was ? [st.focus.was] : [], { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] }); p.stdin.on('error', () => {}); p.on('error', () => {});
-  focusRules(); if (!focusApps().length) focusScan(); focusDim();
+  focusRules(); if (!focusApps().length) focusScan();
   let buf = ''; p.stdout.on('data', d => { buf += d; const l = buf.split('\n'); buf = l.pop();   // switching on says nothing: "open" and "shut" stay quiet, only an app you try to open is answered
     for (const x of l) { const [, k, v] = /^(\w+) ?(.*)$/.exec(x) || []; if (k === 'was' && st.focus && !st.focus.was) { st.focus.was = v; save(); }
       if (k === 'blocked' || k === 'stuck') { if (k === 'blocked') focusN++; if (Date.now() - focusSaid > 8000) { focusSaid = Date.now(); k === 'stuck' ? focusSay(`Couldn't kill ${v}.`, `Windows wouldn't let me close ${v}.`) : focusSay(`Not now, samurai. ${v} can wait.`, `Focus mode is on, so I closed ${v}.`); } } } });
@@ -1557,18 +1560,44 @@ async function setMode(m) {
   if (m === 'focus') return focusSet(0); if (st.focus) await focusSet(null);
   if (m === 'game' ? !st.app : gameMode()) { st.game = m === 'game' ? 'on' : 'off'; save(); gameCheck(); } return true;
 }
-// the monitor's own brightness (tools/bright.cs); null = this screen can't be controlled. Dragging the slider sends many: only the latest one counts. Never under 5%, so the screen can't go black
-const bright = async v => { const exe = await built('bright'); return exe ? new Promise(r => execFile(exe, v == null ? [] : [String(v)], { windowsHide: true, timeout: 10e3 }, (e, o) => r(/^\d+$/.test(o) ? +o : null))) : null; };
-let brightWant = null, brightRun = null;
-const brightSet = v => { brightWant = Math.max(5, Math.min(100, Math.round(v))); return brightRun ||= (async () => { let r = null; while (brightWant != null) { const w = brightWant; brightWant = null; r = await bright(w); } return r; })().finally(() => { brightRun = null; }); };
+// ---- the screen (tools/screen.cs): the monitor's own brightness, Night Shift's tint, the vignette. The helper stays while one of them is in use, else a minute, so a slider is answered at once
+const NIGHT = require('./night.js'); st.night = NIGHT.clean(st.night, st.night);
+let scr = null, scrGo = null, scrT = null, brightNow, brightAsk = [], warmNow = 0, warmTry = null, warmT = null;   // brightNow: undefined = not read yet, null = this screen can't be controlled
+const scrKeep = () => warmNow > 0 || !!st.focus || !!st.vignette;
+const scrOn = () => scr ? Promise.resolve(scr) : scrGo ||= (async () => {
+  const exe = await built('screen'); if (!exe || quitting) return null; const p = scr = spawn(exe, [], { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] }); let buf = '';
+  const gone = () => { if (scr !== p) return; scr = null; dimOn = false; warmNow = 0; brightAsk.splice(0).forEach(r => r(null)); if (!quitting) setTimeout(() => { nightTick(1500); focusDim(); }, 3000); };
+  p.stdin.on('error', () => {}); p.on('error', gone); p.on('exit', gone);
+  p.stdout.on('data', d => { buf += d; const l = buf.split('\n'); buf = l.pop(); for (const x of l) { const g = /^b (\d+|none)/.exec(x); if (g) { brightNow = g[1] === 'none' ? null : +g[1]; brightAsk.splice(0).forEach(r => r(brightNow)); } } });
+  return p; })().finally(() => { scrGo = null; });
+async function scrSay(l) { const p = await scrOn(); p?.stdin.write(l + '\n'); clearTimeout(scrT); scrT = setTimeout(() => { if (scr && !scrKeep()) { const q = scr; scr = null; q.stdin.end(); } }, 6e4); return !!p; }
+const brightWait = l => new Promise(r => { const t = setTimeout(() => r(brightNow ?? null), 8000); brightAsk.push(v => { clearTimeout(t); r(v); }); scrSay(l).then(ok => ok || r(null)); });
+const bright = () => brightWait('b?');
+const brightSet = (v, wait) => { v = Math.max(5, Math.min(100, Math.round(v))); if (wait) return brightWait('b ' + v); scrSay('b ' + v); return v; };   // never under 5%, so the screen can't go black
+// Night Shift and the bedtime reminder: st.night = { tint, remind, from, to (minutes since midnight), warm 5-100, said = the last night he reminded you }
+function nightTick(ms = 8000) {
+  const d = new Date(), n = st.night, w = warmTry ?? (n.tint && NIGHT.isNight(n, d) ? n.warm : 0); if (w !== warmNow) { warmNow = w; scrSay(`warm ${w} ${ms}`); }
+  const night = n.remind && NIGHT.due(n, d); if (night) { n.said = night; save(); bedtime(); }
+}
+function bedtime() {                             // he comes up over whatever is open, says it to a lullaby and goes to bed
+  const c = NIGHT.clock(st.night.from), t = st.style === 'cyberpunk' ? `${c}. Jack out, samurai. Time to sleep.` : `${c}. It's time to sleep.`;
+  if (!st.app) win.showInactive(); else if (!win.isFocused() && Notification.isSupported()) new Notification({ title: 'Bedtime', body: t, silent: true }).show();   // the big window may be behind something
+  send('bedtime', t);
+}
+function nightSet(a) {                           // { tint, remind, from, to, warm }; { try: 70 } = show this warmth while its slider moves
+  if (Number.isInteger(a?.try)) { warmTry = Math.max(5, Math.min(100, a.try)); clearTimeout(warmT); warmT = setTimeout(() => { warmTry = null; nightTick(600); }, 1500); nightTick(0); return st.night; }
+  if (a?.show) { bedtime(); return st.night; }
+  const was = st.night; st.night = NIGHT.clean(a, was); if (st.night.from !== was.from || st.night.remind && !was.remind) st.night.said = NIGHT.due(st.night, new Date()) || st.night.said;   // moving bedtime to right now isn't a reminder
+  save(); send('settings', st); if (warmTry == null) nightTick(600); return st.night;
+}
 async function focusSet(min, over) {              // minutes, 0 = until switched off, null = off
-  clearTimeout(focusT); if (min === null) { const p = focusProc; focusProc = null; st.focus = null; save(); send('settings', st);
+  clearTimeout(focusT); if (min === null) { const p = focusProc; focusProc = null; st.focus = null; save(); send('settings', st); focusDim();
     if (p) await new Promise(r => { p.on('exit', r); setTimeout(r, 3000); p.stdin.end(); });   // Do Not Disturb is back before anything can switch it on again
     if (over) focusSay('Time. Go breathe, choom.', 'Focus time is over. Take a break.'); return true; }
   if (st.game === 'on') { st.game = 'off'; gameCheck(); }   // one mode at a time
   if (!st.focus) focusN = 0; st.focus = { was: st.focus?.was, until: min ? Date.now() + min * 6e4 : 0 }; save(); send('settings', st);
   if (focusProc) { if (min) focusT = setTimeout(() => focusSet(null, true), min * 6e4); return true; }
-  if (await focusRun()) return true; st.focus = null; save(); send('settings', st); return false;
+  if (await focusRun()) { focusDim(); return true; } st.focus = null; save(); send('settings', st); return false;
 }
 const SYS_CMDS = ['FOCUS', 'BRIGHT', 'BRIGHTNESS', 'GAME', 'DISK', 'RAM', 'CPU', 'BATTERY', 'IP', 'UPTIME', 'LOCK', 'OPEN'];
 const psOut = cmd => new Promise(r => execFile('powershell', ['-NoProfile', '-Command', cmd], { windowsHide: true, timeout: 15e3 }, (e, o) => r(String(o || '').trim())));
@@ -1585,7 +1614,7 @@ async function sysCmd({ c, arg }) {
       if ((a || !st.focus) && !await focusSet(m || 0)) return '🎯 Focus mode couldn\'t start.';
       return '🎯 ' + L(`Focus mode on: ${focusLeft()}. Notifications muted, distractions locked.`, `Focus mode is on: ${focusLeft()}. Notifications are muted and the apps on your list are blocked. .focus off ends it.`); }
     if (c === 'BRIGHT' || c === 'BRIGHTNESS') { const n = parseInt(arg, 10); if (arg && !(n >= 0 && n <= 100)) return '🔆 Try .bright 40 (5 to 100)';
-      const r = arg ? await brightSet(n) : await bright(); return '🔆 ' + (r == null ? 'This screen doesn\'t let Windows change its brightness.' : `Brightness ${r}%.`); }
+      const r = arg ? await brightSet(n, true) : await bright(); return '🔆 ' + (r == null ? 'This screen doesn\'t let Windows change its brightness.' : `Brightness ${r}%.`); }
     if (c === 'RAM') { const t = `RAM: ${gb(os.freemem())} free of ${gb(os.totalmem())}`; return '🧠 ' + t + '.'; }
     if (c === 'CPU') { const p = await psOut('(Get-CimInstance Win32_Processor | Measure-Object LoadPercentage -Average).Average'); return `⚙ CPU at ${p || '?'}% · ${os.cpus()[0]?.model.trim()}`; }
     if (c === 'BATTERY') { const b = await psOut('$b = Get-CimInstance Win32_Battery | Select-Object -First 1; if ($b) { "$($b.EstimatedChargeRemaining)|$($b.BatteryStatus)" }');
@@ -1807,6 +1836,8 @@ ipcMain.handle('call', async (e, name, a) => {
   if (name === 'np-act') return spControl(a);
   if (name === 'mode') return setMode(a);
   if (name === 'focus-apps') return focusPick(a);
+  if (name === 'night') return nightSet(a);
+  if (name === 'vignette') { st.vignette = !!a; save(); send('settings', st); focusDim(); return st.vignette; }
   if (name === 'bright') return typeof a === 'number' ? brightSet(a) : bright();
   if (name === 'sp-eq') return setEq(a);
   if (name === 'sp-eq-now') return eqNow();
@@ -1850,7 +1881,7 @@ Write one short, playful message the user might send next: a fun twist on this e
   if (name === 'fork') { forks.set(a.tab, a.at && a.sid ? { sid: a.sid, at: a.at } : null); return true; }
 });
 let quitting = false;
-app.on('will-quit', () => { quitting = true; globalShortcut.unregisterAll(); cancel(); hook?.kill(); fader?.stdin.end(); focusProc?.stdin.end(); coolBack();
+app.on('will-quit', () => { quitting = true; globalShortcut.unregisterAll(); cancel(); hook?.kill(); fader?.stdin.end(); focusProc?.stdin.end(); scr?.stdin.end(); coolBack();
   stopWarm();
   // sync: on Restart the new copy must find port 8765 free
   for (const p of [voiceProc, ollamaProc]) if (p) try { require('child_process').execFileSync('taskkill', ['/pid', String(p.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }); } catch {} });

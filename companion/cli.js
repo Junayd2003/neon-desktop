@@ -630,7 +630,8 @@ addEventListener('keydown', e => {
   if (window.EQ?.isOpen()) { stop(); return EQ.close(); }
   if (menuEl.classList.contains('show')) { stop(); navMark(null);
     if (ddOpen) { ddOpen = ''; return renderMenu(lastMenu); }
-    if (mview === 'models' || mview === 'focus') return menuSwap('');
+    if (mview === 'focus' || mview === 'night') return menuSwap('modes');
+    if (mview === 'models') return menuSwap('');
     return closeMenu(); }
   const pop = document.querySelector('.sppop'); if (pop && pop.style.display === 'block') { stop(); pop.hide(); return; }
   if (cheatEl.classList.contains('on')) { stop(); return toggleCheat(false); }

@@ -321,6 +321,14 @@
   body.focusm #gbtn { opacity: 1; color: #fff; background: rgba(0, 240, 255, .28); border-color: #00F0FF; }   /* focus: just lit, nothing moves */
   #menu .md::before { display: none; } #menu .md svg { width: 16px; height: 10px; flex: none; } #menu .md .ic { width: 16px; display: grid; place-items: center; } #menu .md.on { color: #fff; background: rgba(0, 240, 255, .14); } #menu .md.on::after { content: '●'; margin-left: auto; color: #00F0FF; font-size: 9px; }
   #menu .rng { display: flex; align-items: center; gap: 8px; padding: 3px 12px 7px; font-size: 11px; color: #cfefff; } #menu .rng input { flex: 1; min-width: 0; accent-color: #00F0FF; } #menu .rng b { width: 34px; text-align: right; font-weight: 400; }
+  #menu .rng input { height: 20px; margin: 0; cursor: pointer; touch-action: none; }
+  /* Night Shift & bedtime: the bedtime dial of the iPhone's alarm app, in neon */
+  .ntm { display: grid; grid-template-columns: 1fr 1fr; text-align: center; padding: 4px 10px 6px; color: #8fbfcf; font-size: 9.5px; letter-spacing: .1em; } .ntm b { display: block; color: #fff; font-size: 17px; letter-spacing: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .dial { position: relative; width: 220px; height: 220px; margin: 0 auto; touch-action: none; user-select: none; } .dial svg.face { width: 220px; height: 220px; display: block; pointer-events: none; }
+  .dial .arc { fill: none; stroke: #12305c; stroke-width: 28; stroke-linecap: round; } .dial .teeth { fill: none; stroke: #00F0FF; stroke-width: 11; stroke-dasharray: 1.6 4.2; opacity: .75; }
+  .dial text { fill: #8fbfcf; font-size: 9.5px; text-anchor: middle; dominant-baseline: central; } .dial text.q { fill: #fff; font-weight: 700; font-size: 10px; }
+  .dial .hd2 { position: absolute; width: 28px; height: 28px; margin: -14px 0 0 -14px; border-radius: 50%; display: grid; place-items: center; background: #0b1c40; color: #00F0FF; border: 1px solid #00F0FF; box-sizing: border-box; cursor: pointer; outline: none; } .dial .hd2:hover, .dial .hd2:focus-visible, .dial .hd2.navon { color: #fff; box-shadow: 0 0 10px #00F0FF; } .dial .hd2 svg { width: 15px; height: 15px; }
+  .dial .onarc { cursor: grab; } .nlen { text-align: center; color: #fff; font-size: 13px; padding: 4px 0 6px; } .dial.off { opacity: .4; }
   #menu .fq { display: block; box-sizing: border-box; width: calc(100% - 20px); margin: 2px 10px 6px; padding: 4px 7px; font: inherit; font-size: 11px; color: #e8fbff; background: rgba(0, 240, 255, .06); border: 1px solid rgba(0, 240, 255, .35); outline: none; } #menu .fq:focus { border-color: #00F0FF; }
   #menu .fa { padding-top: 3px; padding-bottom: 3px; font-size: 11px; } #menu .fa .fn { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #menu .fa .sw { flex: none; } #menu .fa[hidden] { display: none; }
   body.game #gbtn { opacity: 1; color: #fff; background: rgba(0, 240, 255, .28); border-color: #00F0FF; animation: gbtnOn 1.6s steps(2) infinite; }
@@ -1198,16 +1206,17 @@ isz.addEventListener('dblclick', () => { sizeInput(BASE_IN); localStorage.neonIn
 place();
 
 // click-through: the window only takes the mouse over the bubble or the wallpaper character
-const overHim = e => wbox && (copyOn || (deskFront && performance.now() - wboxT < 3000)) &&
+const overHim = e => wbox && !e.target.closest?.('#menu, .sppop, #eqbox') && (copyOn || (deskFront && performance.now() - wboxT < 3000)) &&
   e.clientX >= wbox[0] && e.clientX <= wbox[2] && e.clientY >= wbox[1] && e.clientY <= wbox[3];
 let lastOver = null;
 addEventListener('mousemove', e => {
   hovering = (bubble.classList.contains('show') && bubble.contains(e.target)) || (menuEl.classList.contains('show') && menuEl.contains(e.target)) || (window.EQ?.isOpen() && EQ.box.contains(e.target));
-  const over = !!dragFrom || sizing || npHold != null || hovering || overHim(e);   // sizing: keep the mouse while the resize drag leaves the bubble
+  const over = !!dragFrom || sizing || sliding || npHold != null || hovering || overHim(e);   // sizing: keep the mouse while the resize drag leaves the bubble
   if (over !== lastOver) { cc.mouse(over); lastOver = over; }
 });
 // with the chat open, press and drag him anywhere; a click without moving is still his teleport glitch
-let dragFrom = null;
+let dragFrom = null, sliding = false;   // sliding: a slider or the bedtime dial has the mouse, also when it strays outside the menu
+addEventListener('pointerdown', e => { sliding = !!e.target.closest?.('#menu input[type=range], .dial'); }, true); for (const n of ['pointerup', 'pointercancel', 'blur']) addEventListener(n, () => { sliding = false; }, true);
 const grabBox = e => !appMode && !!e.target.closest('#head, #gauge') && !e.target.closest('#run, #ubtn, #cbtn, #gbtn');   // the bubble's header strip moves him + the chat together
 addEventListener('mousedown', e => { if (e.button === 0 && (overHim(e) || grabBox(e)) && bubble.classList.contains('show')) { dragFrom = [e.screenX, e.screenY]; dragBox = grabBox(e); cc.drag(true); } });
 let dragBox = false;
@@ -1250,15 +1259,45 @@ function renderModes(m) {
   const k = modeNow(), row = (v, ic, name, t, off) => `<div class="it md${k === v ? ' on' : ''}${off ? ' off' : ''}" data-act="mode" data-v="${v}" role="menuitemradio" aria-checked="${k === v}" title="${t}"><span class="ic">${ic}</span>${name}</div>`;
   menuEl.innerHTML = '<div class="hd">//MODES</div>' + row('off', '○', 'Normal', 'No mode') + row('focus', MOON, 'Focus', 'Mutes notifications, blocks the apps on your list, darkens what is behind the chat. For a set time, type .focus 50') +
     row('game', PAD, 'Game', appMode ? 'Not in the big window' : 'Chat, usage + Spotify only, Haiku-class models, no local models', appMode) +
-    '<div class="sep"></div><div class="it" data-act="fapps">Apps focus mode blocks</div><div class="sep"></div><div class="sec">SCREEN BRIGHTNESS</div>' +
+    '<div class="sep"></div><div class="it" data-act="fapps">Focus settings &amp; blocked apps</div><div class="it" data-act="night">Night Shift &amp; bedtime</div><div class="sep"></div><div class="sec">SCREEN BRIGHTNESS</div>' +
     (m.bright === null ? '<div class="none">this screen doesn\'t let Windows change it</div>' : `<label class="rng"><input type="range" id="brt" min="5" max="100" value="${m.bright ?? 100}" aria-label="Screen brightness"${m.bright === undefined ? ' disabled' : ''}><b>${m.bright === undefined ? '…' : m.bright + '%'}</b></label>`);
-  if (m.bright === undefined) cc.call('bright').then(b => { m.bright = b ?? null; if (lastMenu === m && mview === 'modes' && menuEl.matches('.show:not(.out)')) renderMenu(m); });
+  if (!m.basked) { m.basked = true; cc.call('bright').then(b => { if (sliding) return; b ??= null; if (b === m.bright) return; m.bright = b; if (lastMenu === m && mview === 'modes' && menuEl.matches('.show:not(.out)')) renderMenu(m); }); }   // the last known value shows at once; this catches the monitor's own buttons
+}
+// ---- Night Shift & bedtime: two handles on a 24-hour face (midnight on top). Drag one, or the band between them to move both; arrow keys work too. Steps of 5 minutes
+const BED = '<svg viewBox="0 0 16 16"><path fill="currentColor" d="M1 3h1.6v5.4H15V13h-1.6v-1.8H2.6V13H1zM4.6 4.6a1.7 1.7 0 1 1 0 3.4 1.7 1.7 0 0 1 0-3.4zM7.2 5H13a2 2 0 0 1 2 2v.6H7.2z"/></svg>', WAKE = '<svg viewBox="0 0 16 16"><path d="M8 3.6a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM8 6v2.8l1.9 1.2M1.8 4.4 4 2.4M14.2 4.4 12 2.4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>';
+const clock12 = t => `${(t / 60 | 0) % 12 || 12}:${String(t % 60).padStart(2, '0')} ${t < 720 ? 'AM' : 'PM'}`, onDial = (t, r) => [110 + r * Math.sin(t / 720 * Math.PI), 110 - r * Math.cos(t / 720 * Math.PI)];
+let nt = null;                                 // what the page shows while you change it
+function renderNight() {
+  nt = { from: 1320, to: 420, warm: 50, tint: true, remind: true, ...cfg.night }; const sw = (k, name, t) => `<div class="it" data-act="nsw" data-v="${k}" role="switch" aria-checked="${nt[k]}" title="${t}">${name} <span class="sw${nt[k] ? ' on' : ''}">${nt[k] ? 'ON' : 'OFF'}</span></div>`;
+  const ticks = [...Array(96)].map((_, i) => { const a = onDial(i * 15, 70), b = onDial(i * 15, i % 4 ? 68 : 66); return `M${a}L${b}`; }).join(''), nums = [...Array(12)].map((_, i) => { const p = onDial(i * 120, 54), q = i % 3 === 0; return `<text x="${p[0]}" y="${p[1]}"${q ? ' class="q"' : ''}>${(i * 2) % 12 || 12}${q ? (i < 6 ? 'AM' : 'PM') : ''}</text>`; }).join('');
+  menuEl.innerHTML = '<div class="hd">//NIGHT SHIFT &amp; BEDTIME</div><div class="it" data-act="nback">‹ back</div><div class="ntm"><div>BEDTIME<b id="nfrom"></b></div><div>WAKE UP<b id="nto"></b></div></div>' +
+    `<div class="dial"><svg class="face" viewBox="0 0 220 220"><circle cx="110" cy="110" r="90" fill="none" stroke="#020713" stroke-width="34"/><circle cx="110" cy="110" r="72" fill="#0a1a3a"/><path d="${ticks}" stroke="#4a6f92" stroke-width=".8"/>${nums}<g transform="translate(103 72) scale(.85)" color="#9fb4ff">${MOON.replace(/<\/?svg[^>]*>/g, '')}</g><g stroke="#ffd84a" stroke-width="1.5" stroke-linecap="round"><circle cx="110" cy="143" r="3" fill="#ffd84a" stroke="none"/><path d="M110 136.5v1.2M110 148.300v1.200M103.500 143h1.200M115.300 143h1.200M105.400 138.400l.8.8M113.800 146.800l.8.8M105.400 147.600l.8-.8M113.800 139.200l.8-.8"/></g><path class="arc"/><path class="teeth"/></svg>` +
+    `<div class="hd2" id="hfrom" tabindex="0" role="slider" aria-label="Bedtime" aria-valuemin="0" aria-valuemax="1435">${BED}</div><div class="hd2" id="hto" tabindex="0" role="slider" aria-label="Wake up" aria-valuemin="0" aria-valuemax="1435">${WAKE}</div></div><div class="nlen"></div>` +
+    sw('tint', 'Night Shift', 'Less blue light between these times') + `<label class="rng" title="Less warm to more warm. Shows while you drag"><span>Warmth</span><input type="range" id="nwarm" min="5" max="100" value="${nt.warm}" aria-label="Night Shift warmth"></label>` +
+    sw('remind', 'Bedtime reminder', 'At bedtime he goes to bed, with a lullaby') + '<div class="it" data-act="nshow">Show me the reminder</div>';
+  nightDraw();
+}
+function nightDraw() {
+  const len = (nt.to - nt.from + 1440) % 1440, arc = r => { const a = onDial(nt.from, r), b = onDial(nt.to, r); return `M${a}A${r} ${r} 0 ${+(len > 720)} 1 ${b}`; };
+  menuEl.querySelector('.arc').setAttribute('d', arc(90)); menuEl.querySelector('.teeth').setAttribute('d', arc(90));
+  for (const k of ['from', 'to']) { const h = document.getElementById('h' + k), p = onDial(nt[k], 90); h.style.left = p[0] + 'px'; h.style.top = p[1] + 'px'; h.setAttribute('aria-valuenow', nt[k]); h.setAttribute('aria-valuetext', clock12(nt[k])); document.getElementById('n' + k).textContent = clock12(nt[k]); }
+  menuEl.querySelector('.nlen').textContent = `${len / 60 | 0} hr${len % 60 ? ` ${len % 60} min` : ''}`;
+}
+function nightMove(k, t) { t = (Math.round(t / 5) * 5 + 1440) % 1440; const n = { ...nt, [k]: t }, gap = (n.to - n.from + 1440) % 1440; if (gap < 15 || gap > 1425 || t === nt[k]) return; nt = n; nightDraw(); }   // the handles never meet
+{ let grab = null; const spot = e => { const r = menuEl.querySelector('.dial').getBoundingClientRect(), x = e.clientX - r.left - 110, y = e.clientY - r.top - 110; return { t: (Math.atan2(x, -y) / Math.PI * 720 + 1440) % 1440, r: Math.hypot(x, y) }; };
+  const what = e => { const s = spot(e), d = k => { const p = onDial(nt[k], 90), q = onDial(s.t, s.r); return Math.hypot(p[0] - q[0], p[1] - q[1]); }, a = d('from'), b = d('to'); return Math.min(a, b) < 20 ? (a <= b ? 'from' : 'to') : s.r > 72 && s.r < 110 && (s.t - nt.from + 1440) % 1440 < (nt.to - nt.from + 1440) % 1440 ? 'both' : null; };
+  menuEl.addEventListener('pointerdown', e => { const d = e.target.closest('.dial'); if (!d || e.button) return; const k = what(e); if (!k) return; e.preventDefault(); d.setPointerCapture(e.pointerId); grab = { k, at: spot(e).t, from: nt.from, to: nt.to }; document.getElementById(k === 'to' ? 'hto' : 'hfrom').focus({ preventScroll: true }); });
+  menuEl.addEventListener('pointermove', e => { const d = e.target.closest('.dial'); if (!d) return; if (!grab) { d.classList.toggle('onarc', what(e) === 'both'); return; }
+    const t = spot(e).t; if (grab.k !== 'both') return nightMove(grab.k, t); const by = Math.round((t - grab.at) / 5) * 5; nt = { ...nt, from: (grab.from + by + 2880) % 1440, to: (grab.to + by + 2880) % 1440 }; nightDraw(); });
+  const drop = () => { if (!grab) return; grab = null; cc.call('night', { from: nt.from, to: nt.to }); }; menuEl.addEventListener('pointerup', drop); menuEl.addEventListener('lostpointercapture', drop);
+  menuEl.addEventListener('keydown', e => { const h = e.target.closest?.('.hd2'), by = { ArrowRight: 5, ArrowUp: 5, ArrowLeft: -5, ArrowDown: -5, PageUp: 60, PageDown: -60 }[e.key]; if (!h || !by) return; e.preventDefault(); e.stopPropagation(); const k = h.id.slice(1); nightMove(k, nt[k] + by); cc.call('night', { from: nt.from, to: nt.to }); });
+  menuEl.addEventListener('change', e => { if (e.target.id === 'nwarm') cc.call('night', { warm: nt.warm = +e.target.value }); });
 }
 let fq = '';                                   // what's typed in the block list's search
 function renderFocus(m) {
   const v = m.fapps, sw = on => `<span class="sw${on ? ' on' : ''}">${on ? 'ON' : 'OFF'}</span>`, row = (act, id, name, on) => `<div class="it fa" data-act="${act}" data-v="${esc(id)}" role="switch" aria-checked="${on}" title="${esc(name)}"><span class="fn">${esc(name)}</span>${sw(on)}</div>`;
   const rows = g => v.apps.filter(a => a.game === g).map(a => row('fapp', a.id, a.name, a.on)).join('');
-  menuEl.innerHTML = '<div class="hd">//FOCUS APPS</div><div class="it" data-act="mback">‹ back</div><div class="mnote">ON = blocked while focus mode is on. An app that\'s open is asked to close, so it can offer to save. A game that\'s already open is left alone.</div>' +
+  menuEl.innerHTML = '<div class="hd">//FOCUS</div><div class="it" data-act="nback">‹ back</div>' + `<div class="it" data-act="vig" role="switch" aria-checked="${!!cfg.vignette}" title="Darkens everything behind the chat, also when focus mode is off. Focus mode always does it">Vignette ${sw(!!cfg.vignette)}</div><div class="mnote">Darkens what's behind the chat. Focus mode always does; ON = the rest of the time too.</div>` + '<div class="sep"></div><div class="mnote">ON = blocked while focus mode is on. An app that\'s open is asked to close, so it can offer to save. A game that\'s already open is left alone.</div>' +
     `<input class="fq" id="fq" placeholder="find an app" aria-label="Find an app" spellcheck="false" value="${esc(fq)}">` +
     (!v ? '<div class="none">looking for your apps…</div>' : '<div class="sec">APPS</div>' + rows(false) + '<div class="sec">GAMES</div>' + row('fgames', '', 'All games', v.games) + rows(true)) + (v && m.fscan ? '<div class="none">looking for new apps…</div>' : '');
   fFilter();
@@ -1267,10 +1306,12 @@ function renderFocus(m) {
 }
 const fFilter = () => menuEl.querySelectorAll('.fa').forEach(r => { r.hidden = !!fq && !r.querySelector('.fn').textContent.toLowerCase().includes(fq.trim().toLowerCase()); });
 menuEl.addEventListener('input', e => { if (e.target.id === 'fq') { fq = e.target.value; fFilter(); }
+  if (e.target.id === 'nwarm') cc.call('night', { try: nt.warm = +e.target.value });
   if (e.target.id === 'brt') { lastMenu.bright = +e.target.value; e.target.nextElementSibling.textContent = e.target.value + '%'; cc.call('bright', +e.target.value); } });
 function renderMenu(m) {
-  menuEl.classList.toggle('wide', mview === 'models' || mview === 'focus');
+  menuEl.classList.toggle('wide', mview === 'models' || mview === 'focus' || mview === 'night');
   if (mview === 'modes') { renderModes(m); return placeMenu(); }
+  if (mview === 'night') { renderNight(); return placeMenu(); }
   if (mview === 'focus') { const at = menuEl.scrollTop, typing = document.activeElement?.id === 'fq'; renderFocus(m); placeMenu(); menuEl.scrollTo({ top: at, behavior: 'instant' }); if (typing) { const f = document.getElementById('fq'); f.focus(); f.setSelectionRange(fq.length, fq.length); } return; }
   if (mview === 'models') { renderModels(m); return placeMenu(); }
   pend ||= { provider: m.st.provider, model: modelOf(m, m.st.provider), style: m.st.style };
@@ -1313,6 +1354,9 @@ let ddOpen = '';   // which drop-down is open (survives the menu redrawing)
 menuEl.addEventListener('click', e => { const dd = e.target.closest('.ddcur'); if (dd) { const k = dd.parentElement.dataset.dd; ddOpen = ddOpen === k ? '' : k; return renderMenu(lastMenu); }
   const t = e.target.closest('[data-act]'); if (!t) return; ddOpen = '';
   if (t.dataset.act === 'modes') { viaMenu = true; return menuSwap('modes'); }   // the MODE button is behind the Spotify panel in the big window
+  if (t.dataset.act === 'night') return menuSwap('night'); if (t.dataset.act === 'nback') return menuSwap('modes');
+  if (t.dataset.act === 'vig' || t.dataset.act === 'nsw') { const on = t.getAttribute('aria-checked') !== 'true', s = t.querySelector('.sw'); t.setAttribute('aria-checked', on); s.classList.toggle('on', on); s.textContent = on ? 'ON' : 'OFF'; if (t.dataset.act === 'vig') { cfg.vignette = on; cc.call('vignette', on); } else { nt[t.dataset.v] = on; cc.call('night', { [t.dataset.v]: on }); } return; }
+  if (t.dataset.act === 'nshow') { closeMenu(); return cc.call('night', { show: true }); }
   if (t.dataset.act === 'fapps') { fq = ''; return menuSwap('focus'); }
   if (t.dataset.act === 'fapp') { const on = t.getAttribute('aria-checked') !== 'true', m = lastMenu, s = t.querySelector('.sw'); t.setAttribute('aria-checked', on); s.classList.toggle('on', on); s.textContent = on ? 'ON' : 'OFF'; cc.call('focus-apps', { id: t.dataset.v, on }).then(d => { if (d) m.fapps = d; }); return; }
   if (t.dataset.act === 'fgames') { const m = lastMenu; cc.call('focus-apps', { games: t.getAttribute('aria-checked') !== 'true' }).then(d => { if (d) { m.fapps = d; if (mview === 'focus') renderMenu(m); } }); return; }
@@ -1419,7 +1463,25 @@ function placeBeside(el) {
 function endNudge() { clearTimeout(nudgeT); document.getElementById('pop').classList.remove('blip'); if (alertOn || !cameoEl.classList.contains('nudge')) return; nudgeNeed = false; cameoUntil = 0; cameoEl.className = ''; }
 // app-launch cameo (Discord, Steam...): anything you do with him ends it at once, text and wave
 let cameoT = 0;
-function endCameo() { if (cameoEl.dataset.kind !== 'cameo') return; clearTimeout(cameoT); delete cameoEl.dataset.kind; cameoUntil = 0; cameoEl.className = ''; }
+// bedtime: he goes to bed over whatever is open, to Brahms' lullaby (1868) on a music box made here. A click on him or a key in his window ends both
+let lullStop = null, bedAt = 0;
+function lullaby() {
+  lullStop?.(); ac.resume(); const t0 = ac.currentTime + .7, out = new GainNode(ac, { gain: .0001 }), lp = new BiquadFilterNode(ac, { type: 'lowpass', frequency: 2600 }), beat = .5; lp.connect(out); out.connect(ac.destination);
+  out.gain.setValueAtTime(.0001, t0); out.gain.exponentialRampToValueAtTime(.5, t0 + 1.2);
+  const N = { D: 62, E: 64, F: 65, G: 67, A: 69, B: 71, C: 72 }, tune = 'E.5 E.5 G2 E.5 E.5 G2 E.5 G.5 C1 B1 A1 A.5 G1.5 D.5 E.5 F1 D1 D.5 E.5 F2 D.5 F.5 B.5 A.5 G1 B1 C3'.split(' '); let at = 0;
+  const pluck = (m, t, v, d) => { for (const [k, g] of [[1, 1], [2, .28], [4, .1]]) { const o = new OscillatorNode(ac, { frequency: 440 * 2 ** ((m + 5 - 69) / 12) * k }), e = new GainNode(ac, { gain: 0 }); o.connect(e); e.connect(lp); e.gain.setValueAtTime(0, t); e.gain.linearRampToValueAtTime(v * g, t + .008); e.gain.exponentialRampToValueAtTime(.0001, t + d / k ** .5); o.start(t); o.stop(t + d + .1); } };
+  for (const n of tune) { const len = +n.slice(1); pluck(N[n[0]] + 12, t0 + at * beat, .16, 1.1 + len * .45); if (at % 3 === 1 || at === 0) pluck(at > 11 && at < 19 ? 55 : 48 + 12, t0 + at * beat, .07, 2); at += len; }
+  const end = t0 + at * beat; out.gain.setValueAtTime(.5, end - .5); out.gain.exponentialRampToValueAtTime(.0001, end + 1.2);
+  lullStop = () => { lullStop = null; out.gain.cancelScheduledValues(ac.currentTime); out.gain.setTargetAtTime(0, ac.currentTime, .08); setTimeout(() => out.disconnect(), 600); }; const mine = lullStop; setTimeout(() => { if (lullStop === mine) { lullStop = null; out.disconnect(); } }, (end - ac.currentTime + 1.5) * 1000);
+  return (end - ac.currentTime) * 1000;
+}
+cc.on('bedtime', t => {
+  const now = performance.now(), ms = Math.max(9000, lullaby() + 900); bedAt = now; cameoUntil = now + ms; wakeLoop(); cameoPose = 'bed'; if (appMode) line('sys', '🌙 ' + t);
+  cameoEl.dataset.kind = 'cameo'; wbox ||= [innerWidth - 130, innerHeight - 104, innerWidth - 34, innerHeight - 24]; cameoEl.textContent = t; cameoEl.className = 'on'; cameoEl.style.maxWidth = '';
+  placeLine = () => { const S = Math.max(1, Math.round((wbox[2] - wbox[0]) / 48)), V = visRect(); cameoEl.style.left = Math.max(V[0] + 4, Math.min(V[2] - cameoEl.offsetWidth - 4, (wbox[0] + wbox[2] - cameoEl.offsetWidth) / 2)) + 'px'; cameoEl.style.top = Math.max(V[1] + 4, wbox[1] - 8 * S - cameoEl.offsetHeight) + 'px'; keepOnScreen(cameoEl); }; placeLine();
+  clearTimeout(cameoT); cameoT = setTimeout(() => { cameoEl.classList.remove('on'); delete cameoEl.dataset.kind; }, ms - 300);
+});
+function endCameo() { if (cameoEl.dataset.kind !== 'cameo') return; lullStop?.(); clearTimeout(cameoT); delete cameoEl.dataset.kind; cameoUntil = 0; cameoEl.className = ''; }
 addEventListener('mousedown', endCameo, true); addEventListener('keydown', endCameo, true); addEventListener('wheel', endCameo, true);   // capture: before anything else handles it
 cc.on('cameo', t => {
   if (appMode) return;
@@ -1455,11 +1517,11 @@ const UP = 30;                                  // art px of headroom above him:
   const glitching = copyLeave > now || shootT > now || now < copyGlitch + 50;
   if (!glitching && now - (drawCopy.t || 0) < 33) return; drawCopy.t = now;
   const pz =now < cameoUntil - 300 ? cameoPose : MOOD_POSE[mood] || (appMode ? 'phone' : wpPose);   // app window: standing, holding one earphone
-  const spr = walkmanFrame({ pose: pz, n: appMode && pz === 'phone' && now - beatAt < 110 ? 1 : 0, k: 1, now, mouth: false });   // nod only on real beats: no music, he stands still
+  const spr = walkmanFrame({ pose: pz, n: appMode && pz === 'phone' && now - beatAt < 110 ? 1 : 0, k: 1, now, t: now - bedAt, mouth: false });   // nod only on real beats: no music, he stands still
   hx.clearRect(0, 0, w, h + top); hx.imageSmoothingEnabled = false; hx.save(); hx.translate(0, top);
   if (wpFlip) { hx.translate(w, 0); hx.scale(-1, 1); }
   const leaving = copyLeave > now || shootT > now;
-  const wide = pz === 'lay' || pz === 'couch' || pz === 'sleep';
+  const wide = pz === 'lay' || pz === 'couch' || pz === 'sleep' || pz === 'bed';
   if (!leaving && now >= copyGlitch) footShadow(hx, (wide ? 22 : 21) * S, 39 * S, S, wide ? 17 : 11, wide ? 2 : 3);   // exactly the wallpaper's shadow
   if (leaving || now < copyGlitch) {             // his usual teleport glitch: red/cyan split + flicker (also when leaving a dragged spot)
     hx.globalAlpha = .75; hx.drawImage(tinted(spr, '#FF2E4D'), -3 * S, 0, w, h); hx.drawImage(tinted(spr, '#00F0FF'), 3 * S, 0, w, h);

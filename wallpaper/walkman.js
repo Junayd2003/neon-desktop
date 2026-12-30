@@ -150,6 +150,26 @@ function couch() {                                     // low modern couch facin
   r('chrome', 7, 36, 1, 2); r('chrome', 6, 37, 2, 1); r('chrome', 30, 36, 1, 2); r('chrome', 30, 37, 2, 1);
 }
 
+// bedtime (the companion's reminder), t = ms since it started: he stretches and yawns, sits down on his bed, lies back, pulls the blanket up, eyes shut, asleep
+function bedtime(o) {
+  const t = o.t || 0, by = 21;
+  r('cb', 0, 16, 3, 20); r('neon', 0, 16, 3, 1); r('mag', 1, 19, 1, 13); r('cb', 45, 25, 3, 11); r('neon', 45, 25, 3, 1);   // head and foot board
+  r('w', 3, 31, 42, 1); r('x', 3, 32, 42, 2); r('cb', 2, 34, 44, 2); r('neon', 2, 34, 44, 1); r('mag', 5, 36, 38, 1);         // mattress, base, underglow
+  r('chrome', 3, 36, 1, 3); r('chrome', 44, 36, 1, 3); r('w', 4, 27, 14, 3); r('z', 4, 30, 14, 1);                             // legs, pillow
+  const cover = (x0, up) => { for (let x1 = x0; x1 < 45; x1++) { const y = (x1 < 30 ? 23 - up : x1 < 38 ? 21 : x1 < 41 ? 24 : 26); r(x1 < x0 + 2 ? 'z' : (x1 - y) % 8 ? 'cs' : 'cb', x1, y, 1, 34 - y); r(x1 < x0 + 2 ? 'w' : 'neon', x1, y); } };
+  if (t < 1700) {                                                        // on his feet: arms up, a yawn
+    const bx = 13, b = FOOT - 19, hy = b - 17, yawn = t > 450 && t < 1500, a = yawn ? 0 : 5; cover(41, 0);
+    grid(LEGS_STAND, bx, b + 12); grid(TORSO, bx, b); grid(yawn ? openMouth(HEAD_SHUT) : HEAD, bx - 2, hy);
+    arm([bx + 4, b + 3], [bx - 2, b - 3 + a], [bx - 1, b - 12 + a * 3]); arm([bx + 13, b + 3], [bx + 19, b - 3 + a], [bx + 18, b - 12 + a * 3]);
+    return [bx + 8, hy + 8];
+  }
+  if (t < 3000) { const bx = 15, n = t > 2300 ? 1 : 0; cover(41, 0);       // sitting on the edge, getting heavy
+    grid(SEAT, bx, by); grid(n ? HEAD_SHUT : HEAD, bx - 2, by - 17 + n); arm([bx + 5, by + 3], [bx + 7, by + 7], [bx + 9, by + 7]); arm([bx + 12, by + 3], [bx + 15, by + 6], [bx + 14, by + 7]); return [bx + 8, by - 9]; }
+  const p = Math.max(0, Math.min(1, (t - 3400) / 900)), out = t > 4700;     // lying down, the blanket comes up, then he's gone
+  headRot(0, by - 10, out ? HEAD_SHUT : HEAD); grid(LAY, 17, by); arm([21, by + 3], [24, by + 4], [27, by + 3]);
+  cover(Math.round(41 - 16 * p), out && (o.now / 1100 | 0) % 2);
+  return [10, by - 4];
+}
 // one frame of a pose -> sprite canvas. Returns head centre (for notes) and, when lying, the ball hand.
 // o: {pose, n (nod 0/1), k (putting headphones on 0..1), now}
 function frame(o) {
@@ -165,6 +185,7 @@ function frame(o) {
     r('#505668', bx + 10, by + 6, 6, 2); r('#505668', bx + 9, by + 8, 2, 1); r('#505668', bx + 15, by + 8, 2, 1);
     r('#ff2e4d', bx + 14, by + 6); r('pipe', bx + 12, by + 6); r('#8a90a0', bx + 11, by + 7);   // buttons, d-pad
     head = [bx + 8, by - 9];
+  } else if (p === 'bed') { head = bedtime(o);
   } else if (p === 'sleep') {                                            // asleep on his back, eyes shut, hand on his chest
     const by = FOOT - 9;
     headRot(0, by - 10, HEAD_SHUT); grid(LAY, 17, by);
@@ -200,6 +221,7 @@ function frame(o) {
     head = [bx + 8, hy + 8];
   }
   outline();
+  if (p === 'bed' && o.t > 5000) for (let i = 0; i < 3; i++) { const u = ((o.t - 5000) / 2600 + i / 3) % 1; if (o.t - 5000 > i * 860) { s.globalAlpha = Math.min(1, 3 * (1 - u)); Z_G.forEach((row, j) => { for (let k = 0; k < 3; k++) if (row[k] === '#') r('#9fdcff', 17 + Math.round(u * 9) + k, 13 - Math.round(u * 13) + j); }); s.globalAlpha = 1; } }   // z z z
   return { head, hand };
 }
 

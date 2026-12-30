@@ -1,9 +1,9 @@
-// Focus mode (.focus in the companion): Windows' Do Not Disturb on, the apps you picked closed, everything behind the chat darkened. Runs only while focus mode is on.
+// Focus mode (.focus in the companion): Windows' Do Not Disturb on, the apps you picked closed. Runs only while focus mode is on.
 // Closing stdin ends it and puts Do Not Disturb back, so it also ends by itself if the companion crashes. Argument: what Do Not Disturb was before, if focus mode is being picked up again after a restart.
-// In, one a line: "rules", then "<how>\t<name>\t<folder>\t<program>" each, then "go" (focus.js writes them; the first match counts); "dim <window> <1 = always on top>" darkens everything under that window, "undim" ends it
+// In, one a line: "rules", then "<how>\t<name>\t<folder>\t<program>" each, then "go" (focus.js writes them; the first match counts)
 // how: allow = never touched; block = closed, an open one is asked first so unsaved work gets its question; game = closed as it starts, an open one is left alone (closing it could lose progress)
 // Out, one a line: "was <profile>", "open <app>" (left alone), "shut <app>" (was open, closed now), "blocked <app>" (just started), "stuck <app>" (Windows wouldn't allow it), "nodnd"
-using System; using System.Collections.Generic; using System.Diagnostics; using System.IO; using System.Runtime.InteropServices; using System.Text; using System.Threading; using System.Windows.Forms;
+using System; using System.Collections.Generic; using System.Diagnostics; using System.IO; using System.Runtime.InteropServices; using System.Text; using System.Threading;
 static class Focus {
   // Windows' own switch for Do Not Disturb. Not documented; alarms and your priority list still come through
   [ComImport, Guid("6bff4732-81ec-4ffb-ae67-b6c1bc29631f"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface IQuiet { [return: MarshalAs(UnmanagedType.LPWStr)] string Get(); void Set([MarshalAs(UnmanagedType.LPWStr)] string p); }
@@ -24,28 +24,12 @@ static class Focus {
   static void Say(string s) { try { lock (rulesLock) { Console.Out.Write(s + "\n"); Console.Out.Flush(); } } catch (Exception) { } }
   static readonly object rulesLock = new object();
 
-  // ---- the darkness: one black see-through window under the companion's. Clicks go through it, it never takes the keyboard, and it stays out of screenshots. Not over the taskbar: a screen-sized window makes Wallpaper Engine pause
-  [DllImport("user32")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int t, uint f); [DllImport("user32")] static extern bool SetProcessDPIAware(); [DllImport("user32")] static extern bool SetWindowDisplayAffinity(IntPtr h, uint a);
-  class Dark : Form {
-    public Dark(System.Drawing.Rectangle r) { FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual; BackColor = System.Drawing.Color.Black; Opacity = .55; Bounds = r; }
-    protected override bool ShowWithoutActivation { get { return true; } }
-    protected override CreateParams CreateParams { get { var c = base.CreateParams; c.ExStyle |= 0x80000 | 0x20 | 0x80 | 0x08000000; return c; } }   // layered, click-through, no taskbar / Alt+Tab, never active
-  }
-  static readonly List<Dark> dark = new List<Dark>(); static Control ui;
-  static void Dim(IntPtr under, bool top) {
-    var areas = Screen.AllScreens; if (dark.Count != areas.Length) { Undim(); foreach (var a in areas) { var d = new Dark(a.WorkingArea); var h = d.Handle; SetWindowDisplayAffinity(h, 0x11); dark.Add(d); } }
-    for (int i = 0; i < dark.Count; i++) { dark[i].Bounds = areas[i].WorkingArea; const uint keep = 0x13;   // same place and size, not active
-      SetWindowPos(dark[i].Handle, new IntPtr(top ? -1 : -2), 0, 0, 0, 0, keep); SetWindowPos(dark[i].Handle, under, 0, 0, 0, 0, keep | 0x40); }
-  }
-  static void Undim() { foreach (var d in dark) d.Dispose(); dark.Clear(); }
-
   static void Listen() {
     List<Rule> got = null; string l;
     try { while ((l = Console.In.ReadLine()) != null) { var a = l.Split(got != null && l.IndexOf('\t') >= 0 ? '\t' : ' ');
       if (l == "rules") got = new List<Rule>(); else if (l == "go" && got != null) { rules = got; got = null; fresh = true; ready.Set(); }
       else if (got != null) { if (a.Length == 4 && a[2].Length > 0) got.Add(new Rule { how = a[0], name = a[1], dir = a[2], exe = a[3] }); }
-      else if (a[0] == "dim" && a.Length == 3) { long h; if (long.TryParse(a[1], out h)) { bool top = a[2] == "1"; ui.BeginInvoke((Action)(() => Dim(new IntPtr(h), top))); } }
-      else if (l == "undim") ui.BeginInvoke((Action)Undim); } } catch (Exception) { }
+    } } catch (Exception) { }
   }
   static bool Kill(int id) { try { using (var p = Process.GetProcessById(id)) { try { p.Kill(); return true; } catch (Exception) { return p.HasExited; } } } catch (ArgumentException) { return true; } }
   static void Watch(ManualResetEvent end) {
@@ -69,12 +53,10 @@ static class Focus {
       seen = now;
     } while (!end.WaitOne(1000));
   }
-  [STAThread] static void Main(string[] a) {
-    SetProcessDPIAware(); Console.SetOut(new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false))); Console.SetIn(new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false)));
+  static void Main(string[] a) {
+    Console.SetOut(new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false))); Console.SetIn(new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false)));
     string was = P + "Unrestricted"; try { was = a.Length > 0 && a[0].StartsWith(P) ? a[0] : Quiet().Get(); Quiet().Set(P + "PriorityOnly"); } catch (Exception) { Say("nodnd"); } Say("was " + was);
-    ui = new Control(); var made = ui.Handle; var end = new ManualResetEvent(false);
-    new Thread(() => { Listen(); end.Set(); try { ui.BeginInvoke((Action)Application.ExitThread); } catch (Exception) { } }) { IsBackground = true }.Start();
-    var w = new Thread(() => Watch(end)) { IsBackground = true }; w.Start(); Application.Run(); Undim(); w.Join(2000);
+    var end = new ManualResetEvent(false); new Thread(() => { Listen(); end.Set(); }) { IsBackground = true }.Start(); Watch(end);
     try { Quiet().Set(was); } catch (Exception) { }
   }
 }

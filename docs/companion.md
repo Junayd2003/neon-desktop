@@ -52,8 +52,11 @@ local or cloud models through Ollama are optional extra providers, each signed i
   - *Keys*, while you're not typing: Space, M (mute), Ctrl+S (shuffle), Ctrl+R (repeat), Ctrl+L or Ctrl+K (search), Ctrl+F (search in the
     page), Alt+Shift+B (like the song), H (home), S (Liked Songs), Q (queue).
 - **Modes**: the MODE button in the header (or ☰ > Modes & brightness) switches between normal, focus and game mode, one at a time. It also has a slider for the monitor's own brightness (`.bright 40`).
+- **Night Shift & bedtime** (MODE button): set bedtime and wake-up on a 24-hour dial like the iPhone's (10 PM to 7 AM to start with; drag a handle, or the band to move both). Between them the screen turns warmer, with less blue light;
+  at bedtime he comes up over whatever is open, says it's time to sleep and goes to bed to Brahms' lullaby. Each part has its own switch, and warmth has a slider. Both start switched on.
+- **Vignette** (MODE button > Focus settings): darkens everything behind the chat while it's open, fading in. Focus mode always does this; the switch keeps it on the rest of the time too.
 - **Focus mode**: `.focus`, `.focus 50` (minutes), `.focus off`, the MODE button (a crescent moon while it's on) or the tray. Turns on Windows' Do Not Disturb (alarms still ring), blocks the apps you choose
-  and darkens everything behind the chat while the chat is open. "Apps focus mode blocks" lists every app and game on the PC with a switch; games and Discord start switched on. A blocked app that's open is asked to close,
+  and darkens everything behind the chat while the chat is open. "Focus settings & blocked apps" lists every app and game on the PC with a switch; games and Discord start switched on. A blocked app that's open is asked to close,
   so it can offer to save; a game that's already open is left alone. It survives a restart, and Do Not Disturb goes back to how it was. The rules are in `focus.js`.
 - **Smart Shuffle**: the shuffle button goes off > shuffle > Smart Shuffle > off for playlists and Liked Songs, in the small hub and the big panel. It needs the Spotify app open on the PC, in English.
 - **Song suggestions straight into your queue**: ask for songs that fit what's playing, say "queue them", and he
@@ -128,8 +131,9 @@ Background lines (quips, song comments) never load a model: they are only writte
 | `companion/lyrics.js` | Finds timed lyrics for the wallpaper (LRCLIB) |
 | `companion/sp-social.js`, `tools/spsocial.cs` | Followers, friends' profiles and listening activity, and the lower shelves of artist pages, read from the Spotify app's own pages out of sight |
 | `companion/sp-watch.js` | Notices Spotify updates: app version, news, and Web API features that open or close |
-| `companion/tools/focusmode.cs`, `focus-apps.ps1` | Focus mode: Do Not Disturb, blocking apps, the darkening; and the list of apps on the PC |
-| `companion/tools/bright.cs` | Monitor brightness |
+| `companion/tools/focusmode.cs`, `focus-apps.ps1` | Focus mode: Do Not Disturb and blocking apps; and the list of apps on the PC |
+| `companion/tools/screen.cs` | Monitor brightness, Night Shift's warm tint and the vignette |
+| `companion/night.js` | Bedtime and wake-up times: when it's night, when the reminder is due |
 | `companion/tools/spmix.ps1` | Presses Spotify's own Mix switch for a playlist |
 | `companion/tools/spghost.cs` | Keeps the Spotify app invisible while the companion changes something in it (equalizer, Mix, starting it to play), then puts its window back |
 | `companion/mix.js`, `companion/tools/spfade.cs` | Mix: tempo / key readings, order, transitions, and the volume moves on Spotify's own sound |
