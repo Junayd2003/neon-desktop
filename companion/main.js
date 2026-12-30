@@ -700,16 +700,18 @@ app.whenReady().then(() => {
   if (st.focus) focusRun();   // on when the PC or he went down
   let quitting = false; app.on('before-quit', () => quitting = true);   // Quit from the tray still quits
   win.on('close', e => { if (quitting) return; e.preventDefault(); st.app ? setApp(false) : win.hide(); });   // never destroyed while the app runs: later win.* calls would throw   // Alt+F4 / taskbar close: close the app window, not the companion
-  ipcMain.on('resize', (_, on) => {                          // app mode's corner grip: the window follows the cursor
-    clearInterval(dragT); dragT = null; if (!on || !st.app) return;
-    const b0 = win.getBounds(), c0 = screen.getCursorScreenPoint();
+  ipcMain.on('resize', (_, on, tl) => {                      // app mode's corner grips: that corner follows the cursor, the opposite one stays (tl: top left)
+    const was = dragT; clearInterval(dragT); dragT = null; if (!st.app) return;
+    if (!on) { if (was && !st.appMax) { st.appBounds = win.getBounds(); save(); } return; }   // let go: the only place its size is saved
+    const b0 = win.getBounds(), c0 = screen.getCursorScreenPoint(), a = screen.getDisplayMatching(b0).workArea;
     dragT = setInterval(() => { const c = screen.getCursorScreenPoint();
-      win.setBounds({ x: b0.x, y: b0.y, width: Math.max(380, b0.width + c.x - c0.x), height: Math.max(480, b0.height + c.y - c0.y) }); },
+      const k = tl ? -1 : 1, width = Math.max(380, Math.min(a.width, b0.width + k * (c.x - c0.x))), height = Math.max(480, Math.min(a.height, b0.height + k * (c.y - c0.y)));
+      win.setBounds({ x: tl ? b0.x + b0.width - width : b0.x, y: tl ? b0.y + b0.height - height : b0.y, width, height }); },
       Math.max(4, Math.floor(1000 / (screen.getPrimaryDisplay().displayFrequency || 60))));
   });
   let boundsT = null;
-  const keepBounds = () => { if (!st.app || win.isMinimized() || st.appMax) return; clearTimeout(boundsT); boundsT = setTimeout(() => { st.appBounds = win.getBounds(); save(); }, 400); };
-  win.on('move', keepBounds); win.on('resize', keepBounds);
+  win.on('move', () => { clearTimeout(boundsT); boundsT = setTimeout(() => {   // only where it is, and only if it's still the normal big window by then: full screen, minimised and the small chat aren't its place
+    if (!st.app || st.appMax || win.isMinimized()) return; const b = win.getBounds(); st.appBounds = { ...(st.appBounds || b), x: b.x, y: b.y }; save(); }, 400); });
   ipcMain.on('ask', (_, p, tab) => als.run(tab ?? tabNow, () => {
     if (tab == null || tab === tabNow) return ask(p);
     const t = tabs.get(tab); if (!t) return;             // a message queued in a tab that isn't in front: ask with that tab's conversation
@@ -1035,9 +1037,15 @@ const pinInfo = () => ({ pinned: !!pin, locked: !!st.lock });
 // with him standing inside it; the wallpaper hides its own him meanwhile. ⧉ / ✕ docks it back to the bubble.
 // shortcut: one window for both modes, so app mode is resized by our own grip (transparent windows can't use the frame's edges)
 // big window full screen: fills the screen (taskbar stays), □ / F11 / double-click the title bar toggle it; the normal size is kept
+// the big window's normal place: as the user left it, 1200 x 800 mid-screen the first time, always whole on a screen
+function appRect() {
+  const p = screen.getPrimaryDisplay().workArea, b = st.appBounds || { x: p.x + (p.width - 1200) / 2, y: p.y + (p.height - 800) / 2, width: 1200, height: 800 }, a = screen.getDisplayMatching({ x: Math.round(b.x), y: Math.round(b.y), width: b.width, height: b.height }).workArea;
+  const width = Math.min(b.width, a.width), height = Math.min(b.height, a.height), fit = (v, lo, hi) => Math.round(Math.max(lo, Math.min(hi, v)));
+  return { x: fit(b.x, a.x, a.x + a.width - width), y: fit(b.y, a.y, a.y + a.height - height), width, height };
+}
 function setMax(on) {
   st.appMax = !!on; save(); send('max', st.appMax); if (!st.app) return;
-  win.setBounds(on ? screen.getDisplayMatching(win.getBounds()).workArea : st.appBounds || win.getBounds()); fitClaude();
+  win.setBounds(on ? screen.getDisplayMatching(win.getBounds()).workArea : appRect()); fitClaude();
 }
 function setApp(on, reopen, now) {                        // reopen: dock back into the bubble with the chat open; else close it. now: skip the collapse
   if (on && !st.app && !now && gameMode()) return send('note', '🎮 Big window can\'t be opened in game mode: Spotify stays in the little hub.');
@@ -1053,8 +1061,7 @@ function setApp(on, reopen, now) {                        // reopen: dock back i
   }
   st.app = !!on; save(); gameCheck(); clearInterval(dragT); dragT = null; chatOpen = !!reopen; setTimeout(focusDim, 300);
   if (on) {
-    const wa = screen.getPrimaryDisplay().workArea, b = st.appBounds || { width: 520, height: 720, x: wa.x + Math.round((wa.width - 520) / 2), y: wa.y + Math.round((wa.height - 720) / 2) };
-    win.setAlwaysOnTop(false); win.setSkipTaskbar(false); win.setIgnoreMouseEvents(false); win.setBounds(b); win.show(); win.focus();
+    win.setAlwaysOnTop(false); win.setSkipTaskbar(false); win.setIgnoreMouseEvents(false); win.setBounds(appRect()); win.show(); win.focus();
     send('app', true); if (st.appMax) setMax(true); return setTimeout(() => st.app && showClaude(true), 400);   // claude.ai's view after the CRT-on opening
   }
   if (spOn) { spOn = false; send('spview', false); }   // docking closes the Spotify panel too
@@ -1192,7 +1199,7 @@ const visNow = () => ({ ...st.vis, cover: !!st.cover, lyrics: st.lyrics || '', h
 const visTell = () => { const s = visNow(); for (const w of [win, fullWin, holoWin]) if (w && !w.isDestroyed()) w.webContents.send('vis', s); };
 function visSet(a) {
   const was = !!visWall(), name = v => typeof v === 'string' && /^[a-z]{2,20}$/.test(v); if (name(a?.id)) st.vis.id = a.id; if (a?.full) a.on = true; if (name(a?.shape)) st.vis.shape = a.shape;
-  if (typeof a?.on === 'boolean') { st.vis.on = a.on; if (a.on) st.vis.id ||= 'blackhole'; } if (typeof a?.eq === 'boolean') st.vis.eq = a.eq; if (Array.isArray(a?.lyBox) && a.lyBox.length === 2 && a.lyBox.every(v => v >= 0 && v <= 1)) st.vis.lyBox = a.lyBox; if (/^#[0-9a-f]{6}$/i.test(a?.lyCol)) st.vis.lyCol = a.lyCol; if (typeof a?.lyGlow === 'boolean') st.vis.lyGlow = a.lyGlow;
+  if (typeof a?.on === 'boolean') { st.vis.on = a.on; if (a.on) st.vis.id ||= 'blackhole'; } if (typeof a?.eq === 'boolean') st.vis.eq = a.eq; if (Array.isArray(a?.lyBox) && a.lyBox.length === 2 && a.lyBox.every(v => v >= 0 && v <= 1)) st.vis.lyBox = a.lyBox; if (/^(auto|#[0-9a-f]{6})$/i.test(a?.lyCol)) st.vis.lyCol = a.lyCol; if (typeof a?.lyGlow === 'boolean') st.vis.lyGlow = a.lyGlow;
   if (typeof a?.solo === 'boolean') { st.vis.solo = a.solo; if (holoWin) { send('holo', withHolo()); holoHim(); } }
   visCover(was); if (typeof a?.cover === 'boolean') { st.cover = a.cover; st.vis.cover = false; } if (typeof a?.hud === 'boolean' && hudOn() !== null && visNow().hud !== a.hud) hudFlip(a.hud);
   if (['', 'road', 'box'].includes(a?.lyrics)) { const had = !!st.lyrics; st.lyrics = a.lyrics; if (had !== !!st.lyrics) { ly.uri = ly.lines = null; push({ lyrics: null }); lyTick(); } }
@@ -1650,10 +1657,9 @@ async function focusPick(a) {                    // the block list: {} = as it i
   else return focusView();
   save(); focusRules(); return focusView();
 }
-// the vignette (tools/screen.cs): everything behind the chat goes dark while it's open. One switch (st.vignette): focus mode turns it on, and puts it back as it was (st.focus.vig) when it ends. An app you click while the big window is open comes up in front of the darkness.
-// In focus mode the edges of the screen stay dark over every other app too, whenever the chat isn't what you are using
+// the vignette (tools/screen.cs): everything behind the chat goes dark while you're in it, and the edges of the screen stay dark over every other app the rest of the time. One switch (st.vignette): focus mode turns it on, and puts it back as it was (st.focus.vig) when it ends.
 let dimOn = false, rimOn = false;
-function focusDim() { if (!win || win.isDestroyed()) return; const on = !!st.vignette && win.isVisible() && !win.isMinimized() && (st.app ? !st.focus || win.isFocused() : chatOpen), rim = !!st.vignette && !!st.focus && !on;
+function focusDim() { if (!win || win.isDestroyed()) return; const on = !!st.vignette && win.isVisible() && !win.isMinimized() && (st.app ? win.isFocused() : chatOpen), rim = !!st.vignette && !on;
   if (rim) scrSay(`rim ${win.getNativeWindowHandle().readBigUInt64LE(0)}`); else if (rimOn && scr) scrSay('unrim'); rimOn = rim;
   if (on) scrSay(`dim ${win.getNativeWindowHandle().readBigUInt64LE(0)} ${+!st.app}`); else if (dimOn && scr) scrSay('undim'); dimOn = on; }
 async function focusRun() {

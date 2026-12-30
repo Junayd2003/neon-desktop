@@ -94,7 +94,7 @@ function drawArt(hz){const on=window.coverOn&&mediaPlaying&&window.songAlbum&&ar
  if(!art||!artA)return;const s=art.width,ax=Math.round((W-s)/2),ay=Math.round(hz)-s;if(on)window.artBox=[ax,ay,ax+s,ay+s];
  x.save();x.globalAlpha=.5*artA;x.drawImage(art,ax,ay);
  x.globalAlpha=.18*artA;x.drawImage(art.ref,ax,ay+s);x.restore();}   // and its faint reflection in the grid
-// the song's words on the grid: each line is typed in under the EQ as it's sung and never stops moving toward you, at one speed for the whole song.
+// the song's words on the grid: each line appears under the EQ as it's sung, softly from left to right, goes out of focus once it's over, and never stops moving toward you, at one speed for the whole song.
 // Its sides follow the grid's lines, and letters grow equally in width and height, so they keep their shape. Off until you switch it on in the
 // companion's menu; the companion sends the lines [ms, words] and, every second, where the song is
 let ly=null,lyOn=false,lyPos=0,lyOff=0,lySeen=-1e9,lyLast=0,lyA=0,lyV=.4;   // lyV = rows a second
@@ -108,38 +108,53 @@ function lyRows(l){const out=[],max=W*.8*LY_Q;lyM.font=lyFont();const wide=s=>ly
  // the slowest speed at which every line has room and none starts more than half a second late
  for(lyV=.35;lyV<3;lyV+=.05){let late=0,p=-1e9;for(const o of out){o.t=Math.max(o.at,p+o.rows.length/lyV*1000);p=o.t;late=Math.max(late,o.t-o.at);}if(late<=500)break;}
  return out;}
-function lyMsg(d){lyOn=!!d.lyOn;if(d.lyStyle)lyStyle=d.lyStyle;if(d.lyCol)lyCol=d.lyCol;lyGlow=!!d.lyGlow;if(d.lyBox&&!lyDrag&&performance.now()>lyHold)lyBox=d.lyBox;if('lyrics'in d)ly=Array.isArray(d.lyrics)?lyRows(d.lyrics):null;
+function lyMsg(d){lyOn=!!d.lyOn;if(d.lyStyle)lyStyle=d.lyStyle;if(d.lyCol&&d.lyCol!==lyCol){lyCol=d.lyCol;lyAt=0;}if(lyCol!=='auto')lyDye(lyCol);if(lyGlow!==!!d.lyGlow){lyGlow=!lyGlow;lyDye(lyInk,true);}if(d.lyBox&&!lyDrag&&performance.now()>lyHold)lyBox=d.lyBox;if('lyrics'in d)ly=Array.isArray(d.lyrics)?lyRows(d.lyrics):null;
  if(d.ly==null){lySeen=-1e9;return;}lySeen=performance.now();lyOff=d.ly-lyPos;if(Math.abs(lyOff)>900){lyPos=d.ly;lyOff=0;}}   // a seek jumps, a small error is made up bit by bit
-// the other way to show them, box: only the words, which you can drag anywhere, in your colour and with a glow if you like
-let lyCol='#00F0FF',lyGlow=false,lyStyle='road',lyBox=[.66,.1],lyRect=null,lyDrag=null,lyHold=0,lyRoll=0;
+// the other way to show them, box: only the words, which you can drag anywhere. Both are in your colour, with a glow if you like
+let lyCol='#00F0FF',lyInk='#00F0FF',lyWant='#00F0FF',lyAt=0,lyStep=0,lyHue=-1,lyGlow=false,lyStyle='road',lyBox=[.66,.1],lyRect=null,lyDrag=null,lyHold=0,lyRoll=0;
 function lyDrop(){if(!lyDrag)return;lyDrag=null;lyHold=performance.now()+3000;fetch('http://127.0.0.1:8766/vis',{method:'POST',body:JSON.stringify({ly:lyBox.map(v=>+v.toFixed(4))})}).catch(()=>{});}   // the companion remembers the place
-function lyLine(s,X,Y,size,max,col,glow){x.font='600 '+size+'px "Segoe UI",sans-serif';let w=x.measureText(s).width;if(w>max){size*=Math.max(.62,max/w);x.font='600 '+size+'px "Segoe UI",sans-serif';w=Math.min(max,x.measureText(s).width);}
- x.lineWidth=size*.14;x.strokeStyle='rgba(2,7,19,.6)';x.strokeText(s,X,Y,max);x.fillStyle=col;if(glow){x.shadowColor=col;x.shadowBlur=size*.75;x.fillText(s,X,Y,max);x.shadowBlur=size*.3;}x.fillText(s,X,Y,max);x.shadowBlur=0;return w;}
+// a row's picture, sharp and out of focus, drawn once (P = the room around the words for glow and blur)
+function lyPic(l,size,max){const P=Math.ceil(size*1.3),k=l.k=document.createElement('canvas'),q=k.getContext('2d'),z=k.soft=document.createElement('canvas'),b=z.getContext('2d'),f=()=>q.font='600 '+size+'px "Segoe UI",sans-serif';f();let w=q.measureText(l.s).width;if(w>max){size*=Math.max(.62,max/w);f();w=Math.min(max,q.measureText(l.s).width);}
+ k.P=P;z.width=k.width=Math.ceil(w)+2*P;z.height=k.height=Math.ceil(size)+2*P;f();q.textBaseline='middle';q.lineJoin='round';const Y=k.height/2;q.lineWidth=size*.14;q.strokeStyle='rgba(2,7,19,.6)';q.strokeText(l.s,P,Y,max);q.fillStyle=lyInk;if(lyGlow){q.shadowColor=lyInk;q.shadowBlur=size*.75;q.fillText(l.s,P,Y,max);q.shadowBlur=size*.3;}q.fillText(l.s,P,Y,max);b.filter=`blur(${(size*.085).toFixed(1)}px)`;b.drawImage(k,0,0);return k;}
 // the window is narrow: a long line becomes several, each at its own moment
 let lyCut=null,lyCutOf=null;
 function lyRowsFor(max,size){const key=ly;if(lyCutOf===key&&lyCut.max===max)return lyCut;x.font='600 '+size+'px "Segoe UI",sans-serif';const out=[];out.max=max;
  ly.forEach((l,n)=>{const rows=[''],nx=ly[n+1],len=Math.min((nx?nx.at:l.at+5000)-l.at,(l.end||1e12)-l.at,l.s.length*95+700);for(const w of l.s.split(' ')){const r=rows[rows.length-1];if(!r||x.measureText(r+' '+w).width<=max)rows[rows.length-1]=r?r+' '+w:w;else rows.push(w);}
   let c=0;rows.forEach((s,k)=>{out.push({at:l.at+len*c/l.s.length,s,end:k===rows.length-1?l.end:0});c+=s.length+1;});});lyCutOf=key;return lyCut=out;}
-function lyShow(dt){const bw=Math.round(Math.max(300,W*.27)),bh=Math.round(H*.3),gap=bh*.165,size=bh*.092,ly=lyRowsFor(bw-32,size),i=ly.findLastIndex(l=>l.at<=lyPos),over=i>=0&&ly[i].end&&lyPos>ly[i].end;lyRoll=Math.abs(i-lyRoll)>3?i:lyRoll+(i-lyRoll)*(1-Math.exp(-dt/130));
+function lyShow(dt){const bw=Math.round(Math.max(300,W*.27)),bh=Math.round(H*.3),gap=bh*.165,size=bh*.092,ly=lyRowsFor(bw-32,size),i=ly.findLastIndex(l=>l.at<=lyPos),over=i>=0&&ly[i].end?lyEase((lyPos-ly[i].end)/800):0;lyRoll=Math.abs(i-lyRoll)>3?i:lyRoll+(i-lyRoll)*(1-Math.exp(-dt/130));
  lyBox=[Math.max(0,Math.min(1-bw/W,lyBox[0])),Math.max(0,Math.min(1-bh/H,lyBox[1]))];const bx=Math.round(lyBox[0]*W),by=Math.round(lyBox[1]*H);lyRect=[bx,by,bx+bw,by+bh];
- x.save();x.textBaseline='middle';x.lineJoin='round';x.textAlign='left';
+ x.save();for(let j=0;j<ly.length;j++)if(Math.abs(j-lyRoll)>6)ly[j].k=null;   // far off: its picture can go
  for(let j=Math.max(0,Math.floor(lyRoll)-4);j<=Math.min(ly.length-1,Math.ceil(lyRoll)+4);j++){const d=Math.abs(j-lyRoll),near=Math.min(1,d),fade=Math.min(1-near*.5-Math.max(0,d-1)*.14,Math.max(0,2.9-d));if(fade<=0)continue;
-  x.globalAlpha=lyA*fade*(j===i&&over?.5:1);lyLine(ly[j].s,bx+16,by+bh*.42+(j-lyRoll)*gap,size*(1-near*.16),bw-32,lyCol,lyGlow);}
+  const k=ly[j].k||lyPic(ly[j],size,bw-32),z=1-near*.16,out=lyEase(Math.max(near,j===i?over:0)),a=lyA*fade*(j===i?1-.4*over:1);   // out: how far out of focus. Only the line being sung is sharp
+  for(const[pic,v]of[[k.soft,out],[k,1-out]])if(v>.01){x.globalAlpha=a*v;x.drawImage(pic,bx+16-k.P*z,by+bh*.42+(j-lyRoll)*gap-k.height/2*z,k.width*z,k.height*z);}}
  x.restore();}
-function lyTex(l,r){const k=l.k[r]=document.createElement('canvas'),q=k.getContext('2d');q.font=lyFont();k.w=q.measureText(l.rows[r]).width;k.width=Math.ceil(k.w)+24;k.height=Math.round(H*.1*LY_Q);
- q.font=lyFont();q.textBaseline='middle';q.fillStyle='#C9FAFF';q.shadowColor=CYAN;q.shadowBlur=8;q.fillText(l.rows[r],12,k.height/2);return k;}
+// the words' colour. auto: the strongest colour of what is on the wallpaper (the visualiser, else the album cover, else the neon), looked at every 2.5 s on a 32 x 18 copy and made light enough to read
+function lyDye(c,force){if(c===lyInk&&!force)return;lyInk=c;lyCutOf=null;if(ly)for(const l of ly)l.k=[];}
+const lyS=Object.assign(document.createElement('canvas'),{width:32,height:18}).getContext('2d',{willReadFrequently:false});   // stays on the graphics card, or every look would copy the whole picture out
+function lyPick(src){let d;try{lyS.clearRect(0,0,32,18);lyS.drawImage(src,0,0,32,18);d=lyS.getImageData(0,0,32,18).data;}catch{return'#00F0FF';}
+ const bin=new Float32Array(24);let all=0,sat=0;for(let i=0;i<d.length;i+=4){const r=d[i],g=d[i+1],b=d[i+2],M=Math.max(r,g,b),c=M-Math.min(r,g,b);if(c<12)continue;const h=((M===r?(g-b)/c:M===g?2+(b-r)/c:4+(r-g)/c)+6)%6*4,w=c/M*c/255,k=h|0,f=h-k;bin[k]+=w*(1-f);bin[(k+1)%24]+=w*f;all+=w;sat+=w*c/M;}
+ if(all<4){lyHue=-1;return'#EAF6FF';}let best=0,top=0;for(let i=0;i<24;i++){const v=(bin[i]+.6*(bin[(i+1)%24]+bin[(i+23)%24]))*(i===lyHue?1.35:1);if(v>top){top=v;best=i;}}lyHue=best;   // the colour it already has wins a close call, so it doesn't flicker
+ const s=.55+.45*sat/all,l=.73,a=s*(1-l);return'#'+[0,8,4].map(n=>{const k=(n+best/2)%12;return Math.round(255*(l-a*Math.max(-1,Math.min(k-3,9-k,1)))).toString(16).padStart(2,'0');}).join('');}
+function lyAuto(now){if(lyCol!=='auto')return;if(now>=lyAt){lyAt=now+2500;lyWant=visA>.5?lyPick(vc):art&&artA>.5?lyPick(art):'#00F0FF';}
+ if(lyInk===lyWant||now<lyStep)return;lyStep=now+110;const n=c=>[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)),a=n(lyInk),b=n(lyWant);lyDye(Math.max(...a.map((v,i)=>Math.abs(v-b[i])))<14?lyWant:'#'+a.map((v,i)=>Math.round(v+(b[i]-v)*.35).toString(16).padStart(2,'0')).join(''));}   // over about a second
+// a row's picture, sharp and out of focus, with room around the words so neither glow nor blur is cut off
+const LY_PAD=26,LY_OV=.32,lyEase=v=>(v=Math.max(0,Math.min(1,v)))*v*(3-2*v),lyW=document.createElement('canvas');
+function lyTex(l,r){const k=l.k[r]=document.createElement('canvas'),q=k.getContext('2d'),z=k.soft=document.createElement('canvas'),b=z.getContext('2d');q.font=lyFont();k.w=q.measureText(l.rows[r]).width;z.width=k.width=Math.ceil(k.w)+2*LY_PAD;z.height=k.height=Math.round(H*.1*LY_Q*(1+2*LY_OV));
+ q.font=lyFont();q.textBaseline='middle';q.lineJoin='round';q.lineWidth=H*.0065;q.strokeStyle='rgba(2,7,19,.65)';q.strokeText(l.rows[r],LY_PAD,k.height/2);q.fillStyle=lyInk;if(lyGlow){q.shadowColor=lyInk;q.shadowBlur=16;q.fillText(l.rows[r],LY_PAD,k.height/2);q.shadowBlur=6;}q.fillText(l.rows[r],LY_PAD,k.height/2);b.filter=`blur(${(H*.0032).toFixed(1)}px)`;b.drawImage(k,0,0);return k;}
+// the part sung so far, with a soft edge that moves on evenly
+function lySoFar(k,p){const F=70,at=LY_PAD+(k.w+F)*p,q=lyW.getContext('2d');lyW.width=k.width;lyW.height=k.height;q.drawImage(k,0,0);const f=q.createLinearGradient(at-F,0,at,0);f.addColorStop(0,'#000');f.addColorStop(1,'rgba(0,0,0,0)');q.globalCompositeOperation='destination-in';q.fillStyle=f;q.fillRect(0,0,k.width,k.height);return lyW;}
 function drawLyrics(now,hz){const dt=Math.min(100,now-lyLast);lyLast=now;const on=lyOn&&mediaPlaying&&ly&&now-lySeen<4000;lyA=Math.max(0,Math.min(1,lyA+(on?.04:-.06)));
- if(on){const fix=Math.max(-.15*dt,Math.min(.15*dt,lyOff));lyOff-=fix;lyPos+=dt+fix;}
+ if(on){const fix=Math.max(-.12*dt,Math.min(.12*dt,lyOff*(1-Math.exp(-dt/900))));lyOff-=fix;lyPos+=dt+fix;lyAuto(now);}   // eased, or the words speed up and slow down with every report
  lyRect=null;if(!ly||!lyA)return;if(lyStyle!=='road')return lyShow(dt);const e=18/(W*.09),fh=H-hz,sc=y=>e+(1-e)*(y-hz)/fh,s0=e+(1-e)*LY_TOP,g=(1-e)/fh*H*.1;   // sc = the grid's width at height y; g = how much a row grows on its way to the next
  const Y=w=>hz+(s0*Math.exp(g*w)-e)/(1-e)*fh,W0=y=>Math.log(sc(y)/s0)/g;       // rows travelled <-> height on screen
- x.save();lyM.font=lyFont();
- for(let i=ly.length-1;i>=0;i--){const l=ly[i],age=lyPos-l.t;if(age<0)continue;const w=age/1000*lyV;if(Y(w)>H){for(let j=i;j>=0&&ly[j].k.length;j--)ly[j].k=[];break;}   // off the bottom: its picture can go
-  const nx=ly[i+1],off=Math.min(nx?nx.t:1e12,l.end||1e12),lit=Math.max(0,Math.min(1,1-(lyPos-off)/350)),key=Math.min(LY_KEY,nx?(nx.t-l.t)*.85/l.len:LY_KEY);let left=Math.floor(age/key)+1;
-  for(let r=0;r<l.rows.length;r++){const n=Math.max(0,Math.min(left,l.rows[r].length)),typing=left>=0&&left<l.rows[r].length;left-=l.rows[r].length;if(!n&&!typing)continue;
-   const k=l.k[r]||lyTex(l,r),done=n===l.rows[r].length,tw=done?k.w+12:lyM.measureText(l.rows[r].slice(0,n)).width,y0=Y(w+r),y1=Math.min(H,Y(w+r+1));
-   for(let y=Math.ceil(y0);y<y1;y++){const v=W0(y)-w-r,v2=Math.min(1,W0(y+1)-w-r),z=sc(y)/LY_Q,x0=W/2-k.width/2*z,sw=Math.min(k.width,12+tw);if(v<0||v2<=v)continue;
-    x.globalAlpha=lyA*(.36+.6*lit)*Math.max(0,Math.min(1,(H-y)/(fh*.22)));x.drawImage(k,0,v*k.height,sw,(v2-v)*k.height,x0,y,sw*z,1);
-    if(typing&&v>.18&&v<.8){x.fillStyle='#C9FAFF';x.fillRect(x0+(14+tw)*z,y,H*.034*LY_Q*z,1);}}}}                             // the cursor
+ x.save();
+ for(let i=ly.length-1;i>=0;i--){const l=ly[i],age=lyPos-l.t;if(age<0)continue;const w=age/1000*lyV;if(Y(w-LY_OV)>H){for(let j=i;j>=0&&ly[j].k.length;j--)ly[j].k=[];break;}   // off the bottom: its picture can go
+  const nx=ly[i+1],off=Math.min(nx?nx.t:1e12,l.end||1e12),past=lyEase((lyPos-off)/800),key=Math.min(LY_KEY,nx?(nx.t-l.t)*.85/l.len:LY_KEY);let left=age/key;   // past: 0 being sung, 1 sung: dimmer and out of focus
+  for(let r=0;r<l.rows.length;r++){const n=l.rows[r].length,p=Math.min(1,left/n);left-=n;if(p<=0)break;
+   const k=l.k[r]||lyTex(l,r),y1=Math.min(H,Y(w+r+1+LY_OV));
+   for(const[pic,a]of[[k.soft,.46*past],[p<1?lySoFar(k,p):k,.96*(1-past)]]){if(a<.01)continue;
+    for(let y=Math.ceil(Y(w+r-LY_OV));y<y1;y++){const v=(W0(y)-w-r+LY_OV)/(1+2*LY_OV),v2=Math.min(1,(W0(y+1)-w-r+LY_OV)/(1+2*LY_OV)),z=sc(y)/LY_Q;if(v<0||v2<=v)continue;
+     x.globalAlpha=lyA*a*lyEase((H-y)/(fh*.26));x.drawImage(pic,0,v*k.height,k.width,(v2-v)*k.height,W/2-k.width/2*z,y,k.width*z,1);}}}}
  x.restore();}
 let t=0,glitchUntil=0,nextGlitch=performance.now()+4000;
 function frame(now){

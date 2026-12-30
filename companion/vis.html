@@ -10,7 +10,7 @@
   button { padding: 5px 11px; font: inherit; cursor: pointer; color: #00F0FF; background: none; border: 1px solid rgba(0, 240, 255, .4); } button:is(:hover, :focus-visible) { color: #020713; background: #00F0FF; outline: none; }
   @media (prefers-reduced-motion: reduce) { body, #bar { transition: none; } }
 </style></head>
-<body><canvas></canvas><div id="bar"><button data-d="-1" aria-label="Previous">◂</button><div><b></b><small role="status"></small></div><button data-d="1" aria-label="Next">▸</button><button data-x>Close (Esc)</button></div>
+<body><canvas></canvas><div id="bar"><script src="exit.js"></script><script>document.currentScript.outerHTML = EXIT('data-x');</script><button data-d="-1" aria-label="Previous">◂</button><div><b></b><small role="status"></small></div><button data-d="1" aria-label="Next">▸</button></div>
 <script src="vis.js"></script>
 <script>
 // only the visualiser, over the whole screen. Esc brings up its name and buttons, Esc again closes it. The mouse only shows its pointer, so he can be used on top without the box in the way

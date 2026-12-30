@@ -74,25 +74,26 @@ window.EQ = (() => {     // on window: index.html asks EQ?.isOpen() before this 
   async function menu(at) {
     if (isOpen()) return close(); await seed();
     const it = k => `<a role="button" tabindex="0" data-k="${esc(k)}" class="${k === st.cur ? 'on' : ''}">${esc(label(k))}</a>`;
-    box.className = 'list'; box.innerHTML = `<div class="hd">//EQUALIZER</div><div class="eqgrid">${['off', ...Object.keys(LIST)].map(it).join('')}</div>` +
+    box.className = 'list'; box.innerHTML = `<div class="hd">${EXIT()}//EQUALIZER</div><div class="eqgrid">${['off', ...Object.keys(LIST)].map(it).join('')}</div>` +
       (st.mine.length ? `<div class="sec">YOURS</div><div class="eqgrid mine">${st.mine.map(m => `<span>${it('my:' + m.name)}<a role="button" tabindex="0" data-edit="${esc(m.name)}" title="edit" aria-label="Edit ${esc(m.name)}">✎</a></span>`).join('')}</div>` : '') +
       '<a role="button" tabindex="0" class="new" data-new="1">+ Create your own</a>';
     place(at); box.onclick = e => { const d = e.target.closest('a')?.dataset; if (!d) return; if (d.k) { close(); put(d.k); } else editor(at, d.edit); };
   }
   function editor(at, name, start) {            // name = one of yours to change; start = gains to begin from
     const old = st.mine.find(m => m.name === name);
-    box.className = 'edit'; box.innerHTML = `<div class="hd">//${old ? 'EDIT' : 'NEW'} EQ</div><div class="eqboard"></div><p class="eqhint">Drag the bars. Double-click one for 0.</p><form><input maxlength="40" spellcheck="false" placeholder="Name it" aria-label="Name"><p class="eqerr" role="alert"></p>
-      <div class="eqbtns">${old ? '<button type="button" data-b="del" class="del">Delete</button>' : ''}<button type="button" data-b="flat">Flat</button><button type="button" data-b="try">Try it</button><button type="button" data-b="no">Cancel</button><button class="ok">Save</button></div></form>`;
+    box.className = 'edit'; box.innerHTML = `<div class="hd">${EXIT()}//${old ? 'EDIT' : 'NEW'} EQ</div><div class="eqboard"></div><p class="eqhint">Drag the bars. Double-click one for 0.</p><form><input maxlength="40" spellcheck="false" placeholder="Name it" aria-label="Name"><p class="eqerr" role="alert"></p>
+      <div class="eqbtns">${old ? '<button type="button" data-b="del" class="del">Delete</button>' : ''}<button type="button" data-b="flat">Flat</button><button type="button" data-b="try">Try it</button><button class="ok">Save</button></div></form>`;
     const f = box.querySelector('input'), err = box.querySelector('.eqerr'), b = board(box.querySelector('.eqboard'), old?.g || start || [0, 0, 0, 0, 0, 0]); place(at); f.value = old?.name || ''; f.focus(); f.oninput = () => { err.textContent = ''; }; let sure = false;
     box.onclick = e => { const a = e.target.closest('[data-b]'); if (!a) return; const w = a.dataset.b;
-      if (w === 'flat') b.load([0, 0, 0, 0, 0, 0]); if (w === 'try') put(null, b.get()); if (w === 'no') close();
+      if (w === 'flat') b.load([0, 0, 0, 0, 0, 0]); if (w === 'try') put(null, b.get());
       if (w === 'del') { if (!sure) { sure = true; a.textContent = 'Really?'; return; } st.mine = st.mine.filter(m => m !== old); if (st.cur === 'my:' + old.name) st.cur = null; changed(); close(); } };
     box.querySelector('form').onsubmit = e => { e.preventDefault(); const n = f.value.trim(); if (!n) { err.textContent = 'Give it a name first.'; return f.focus(); }
       if (st.mine.some(m => m !== old && m.name.toLowerCase() === n.toLowerCase())) { err.textContent = 'You already have one called that.'; return f.focus(); }
       const m = { name: n, g: b.get() }; if (old) { if (st.cur === 'my:' + old.name) st.cur = 'my:' + n; st.mine[st.mine.indexOf(old)] = m; } else st.mine.push(m); changed(); close(); put('my:' + n); };
   }
+  box.addEventListener('click', e => { if (e.target.closest('.xit')) close(); });
   box.addEventListener('keydown', e => { e.stopPropagation(); if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('a')) { e.preventDefault(); e.target.click(); } });   // typing a name must not reach the chat; Esc: cli.js
-  addEventListener('mousedown', e => { if (box.classList.contains('list') && !box.contains(e.target)) close(); }, true);   // the editor only closes by its own buttons or Esc
+  addEventListener('mousedown', e => { if (box.classList.contains('list') && !box.contains(e.target)) close(); }, true);   // the editor only closes by its exit button, Save or Esc
 
   // ---- the page in the Spotify panel
   const mini = g => { const p = Array.from({ length: 25 }, (_, i) => `${i * 4},${(20 - smooth(g, i / 24) * 1.5).toFixed(1)}`).join(' '); return `<svg viewBox="0 0 96 40" preserveAspectRatio="none"><path d="M0 20h96" stroke="rgba(0,240,255,.2)" stroke-dasharray="2 3"/><polyline points="${p}" fill="none" stroke="#00F0FF" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`; };

@@ -642,10 +642,11 @@
     const below = b.bottom - r.top + pop.offsetHeight + 8 < r.height; pop.style.transformOrigin = below ? 'top right' : 'bottom right';
     pop.style.top = (below ? b.bottom - r.top + 4 : Math.max(8, b.top - r.top - pop.offsetHeight - 4)) + 'px'; };
   pop.hide = () => { if (pop.style.display !== 'block' || pop.classList.contains('out')) return; pop.classList.add('out'); popT = setTimeout(() => { pop.style.display = 'none'; pop.classList.remove('out'); }, 120); };
+  pop.addEventListener('click', e => { if (e.target.closest('.xit')) pop.hide(); });
   async function plMenu(it, btn) {              // add a song to one of your playlists (only ones you own or can edit)
     const at = btn.getBoundingClientRect ? btn.getBoundingClientRect() : btn; meId ||= (await api('GET', '/me')).json?.id;
     const mine = lib.filter(p => p.kind === 'playlist' && (p.own === meId || p.collab)); pop.className = 'sppop';
-    pop.innerHTML = `<div class="sppoph">Add "${esc(it.name)}" to</div><input placeholder="Find a playlist" spellcheck="false"><div class="sppopl"><div data-new="1">${I.plus}<span>New playlist</span></div>` +
+    pop.innerHTML = `<div class="sppoph">${EXIT()}Add "${esc(it.name)}" to</div><input placeholder="Find a playlist" spellcheck="false"><div class="sppopl"><div data-new="1">${I.plus}<span>New playlist</span></div>` +
       (mine.length ? mine.map(p => `<div data-pl="${esc(p.id)}">${cover(p)}<span>${esc(p.name)}</span></div>`).join('') : '<i>No playlists of yours yet.</i>') + '</div>';
     showPop(at);
     const f = pop.querySelector('input'); f.focus();
@@ -661,11 +662,11 @@
   document.addEventListener('mousedown', e => { if (pop.style.display === 'block' && !pop.contains(e.target)) pop.hide(); }, true);
   function popList(head, list, at, cls = '') {  // list = [html label, fn]
     const b = at.getBoundingClientRect ? at.getBoundingClientRect() : at; pop.className = 'sppop ' + cls;
-    pop.innerHTML = (head ? `<div class="sppoph">${esc(head)}</div>` : '') + '<div class="sppopl spcm">' + list.map(([l], i) => `<div data-k="${i}">${l}</div>`).join('') + '</div>'; showPop(b);
+    pop.innerHTML = (head ? `<div class="sppoph">${EXIT()}${esc(head)}</div>` : '') + '<div class="sppopl spcm">' + list.map(([l], i) => `<div data-k="${i}">${l}</div>`).join('') + '</div>'; showPop(b);
     pop.onclick = e => { const d = e.target.closest('[data-k]'); if (!d) return; pop.hide(); list[+d.dataset.k][1](); };
   }
   function popAsk(head, value, at, ok, fn) {    // one line of text: a playlist's name
-    pop.className = 'sppop'; pop.innerHTML = `<div class="sppoph">${esc(head)}</div><input spellcheck="false" maxlength="100"><div class="sppopl spcm"><div data-k="0">${esc(ok)}</div></div>`; showPop(at); const f = pop.querySelector('input'); f.value = value; f.focus(); f.select();
+    pop.className = 'sppop'; pop.innerHTML = `<div class="sppoph">${EXIT()}${esc(head)}</div><input spellcheck="false" maxlength="100"><div class="sppopl spcm"><div data-k="0">${esc(ok)}</div></div>`; showPop(at); const f = pop.querySelector('input'); f.value = value; f.focus(); f.select();
     const done = () => { const v = f.value.trim(); if (!v) return; pop.hide(); fn(v); }; pop.onclick = e => e.target.closest('[data-k]') && done(); f.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') done(); if (e.key === 'Escape') pop.hide(); };
   }
   const good = r => r.status >= 200 && r.status < 300;
@@ -683,10 +684,10 @@
     let u = ''; for (const q of [.92, .85, .75, .6, .45]) { u = c.toDataURL('image/jpeg', q); if (u.length < 250e3) break; } return u; }
   async function sheet(it, song) {              // it = the playlist to edit; none = a new one (song goes in it)
     el.querySelector('.spsheet')?.remove(); const d = document.createElement('div'); d.className = 'spsheet'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', it ? 'Edit details' : 'New playlist');
-    d.innerHTML = `<form><h2>${it ? 'Edit details' : song ? 'New playlist with ' + esc(song.name) : 'New playlist'}</h2><div class="spshc"><label class="spshart" title="Choose a photo, or drop one here"><img alt=""><span>${I.plus}Choose photo</span><input type="file" accept="image/jpeg,image/png,image/webp" aria-label="Choose photo"></label>
+    d.innerHTML = `<form><h2>${EXIT('data-s="no"')}${it ? 'Edit details' : song ? 'New playlist with ' + esc(song.name) : 'New playlist'}</h2><div class="spshc"><label class="spshart" title="Choose a photo, or drop one here"><img alt=""><span>${I.plus}Choose photo</span><input type="file" accept="image/jpeg,image/png,image/webp" aria-label="Choose photo"></label>
       <div><input name="name" maxlength="100" placeholder="Add a name" aria-label="Name" spellcheck="false"><textarea name="desc" maxlength="300" placeholder="Add an optional description" aria-label="Description"></textarea></div></div>
       <label class="spshr"><input type="checkbox" name="pub"><span>Public<i>Shows on your profile and in search</i></span></label><label class="spshr"><input type="checkbox" name="collab"><span>Collaborative<i>People you share it with can add and remove songs</i></span></label>
-      <label class="spshr spshf"><span>Folder</span><select name="folder"><option value="root">None</option></select></label><p role="status"></p><div class="spshb">${it ? '<a data-s="app">More in Spotify (invite, pin)</a>' : ''}<button type="button" data-s="no">Cancel</button><button class="ok">${it ? 'Save' : 'Create'}</button></div></form>`;
+      <label class="spshr spshf"><span>Folder</span><select name="folder"><option value="root">None</option></select></label><p role="status"></p><div class="spshb">${it ? '<a data-s="app">More in Spotify (invite, pin)</a>' : ''}<button class="ok">${it ? 'Save' : 'Create'}</button></div></form>`;
     el.append(d); const f = d.firstChild, F = f.elements, note = t => f.querySelector('p').textContent = t, img = f.querySelector('img'), close = () => d.remove(); let was = { pub: false, collab: false, folder: 'root', name: '', desc: '' }, cover = '';
     const setPic = async file => { if (!file) return; try { cover = await squareJpeg(file); img.src = cover; img.classList.add('ld'); note(''); } catch (e) { note(e.message === 'small' ? 'That picture is too small. Use one at least 300 pixels wide and tall.' : 'That file isn\'t a picture I can open. Use a JPG or PNG.'); } };
     f.querySelector('[type=file]').onchange = e => setPic(e.target.files[0]); const art = f.querySelector('.spshart'); art.ondragover = e => { e.preventDefault(); e.stopPropagation(); }; art.ondrop = e => { e.preventDefault(); e.stopPropagation(); setPic(e.dataTransfer.files[0]); };

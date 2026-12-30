@@ -385,7 +385,7 @@ const cheatRows = (h, rows) => `<div class="ch">${h}</div>` + rows.map(([k, d]) 
 function toggleCheat(on = !cheatEl.classList.contains('on')) {
   cheatEl.classList.toggle('on', on);
   if (!on) { bubble.style.minHeight = ''; bubble.style.setProperty('--grow', (sizeInput.g || 0) + 'px'); cc.act('grow', sizeInput.g || 0); }   // back to the chat's own size
-  if (on) { cheatEl.innerHTML = '<div class="cx" title="close (? or esc)">✕</div>' + cheatRows('KEYS', CHEAT) + cheatRows('. COMMANDS · NO AI', CHEAT_PLUS) + cheatRows('/ COMMANDS', CHEAT_SLASH); cheatEl.scrollTop = 0;
+  if (on) { cheatEl.innerHTML = '<div class="cx">' + EXIT('', 'Close (? or Esc)') + '//SHORTCUTS</div>' + cheatRows('KEYS', CHEAT) + cheatRows('. COMMANDS · NO AI', CHEAT_PLUS) + cheatRows('/ COMMANDS', CHEAT_SLASH); cheatEl.scrollTop = 0;
     // opens tall (up to ~240 px more than the chat) so most commands show at once; the rest scrolls
     if (!document.body.classList.contains('app')) {
       const need = cheatEl.scrollHeight + 14, base = sizeInput.g || 0, room = 380 + base;
@@ -393,7 +393,7 @@ function toggleCheat(on = !cheatEl.classList.contains('on')) {
       bubble.style.setProperty('--grow', g + 'px'); bubble.style.minHeight = Math.min(need, 380 + g) + 'px'; if (g !== base) cc.act('grow', g);
     } }
 }
-cheatEl.addEventListener('mousedown', e => { e.preventDefault(); if (e.target.closest('.cx')) toggleCheat(false); });   // focus stays in the box, so Esc closes only the sheet
+cheatEl.addEventListener('mousedown', e => { e.preventDefault(); if (e.target.closest('.xit')) toggleCheat(false); });   // focus stays in the box, so Esc closes only the sheet
 
 // ---------------- the input box's keys ----------------
 function submit(now) {

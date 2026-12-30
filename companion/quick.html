@@ -20,7 +20,7 @@
   #ops span { flex: 1; } #ops kbd { font: inherit; font-size: 10px; color: #5f8299; }
   #ops div.edit i { color: #FF4FD8; }
 </style></head>
-<body><div id="q"><div id="ctx"></div><input id="ask" placeholder="ask anything about this…  (Enter)"><div id="ops"></div></div>
+<body><script src="exit.js"></script><div id="q"><div id="ctx"></div><input id="ask" placeholder="ask anything about this…  (Enter)"><div id="ops"></div></div>
 <script>
 // what each kind of grab offers; e: the answer can be pasted back over the selection
 const OPS = {
@@ -39,7 +39,7 @@ const pick = id => cc.pick(id, $('ask').value.trim());
 cc.on('quick', c => {
   kind = c.kind; $('ask').value = '';
   const where = c.proc ? `<b>${esc(c.proc)}</b>${c.name ? ' · ' + esc(c.name) : ''}` : '';
-  $('ctx').innerHTML = (c.kind === 'text' ? `selected text ${where ? '· ' + where : ''}<q>✓ “${esc(short(c.text))}”</q>` : c.kind === 'region' ? `area of the screen ${where ? '· ' + where : ''}` : `pointing at ${where || 'the screen'}`);
+  $('ctx').innerHTML = EXIT() + (c.kind === 'text' ? `selected text ${where ? '· ' + where : ''}<q>✓ “${esc(short(c.text))}”</q>` : c.kind === 'region' ? `area of the screen ${where ? '· ' + where : ''}` : `pointing at ${where || 'the screen'}`);
   $('ops').innerHTML = OPS[kind].filter(o => !(o[0] === 'search' && kind === 'point' && !c.name)).map((o, i) =>
     `<div data-id="${o[0]}" class="${o[3] ? 'edit' : ''}"><i>${o[1]}</i><span>${o[2]}</span><kbd>${i + 1}</kbd></div>`).join('');
   mark(0); glitch(false, 180);
@@ -61,7 +61,7 @@ function glitch(out, ms) {
   };
   step(); gT = setInterval(step, 30);
 }
-$('ctx').addEventListener('click', e => { const q = e.target.closest('q'); if (q && !q.classList.contains('open')) { q.classList.add('open'); q.textContent = '✓ “' + full + '”'; cc.size(document.body.scrollHeight); } });
+$('ctx').addEventListener('click', e => { if (e.target.closest('.xit')) return cc.pick(''); const q = e.target.closest('q'); if (q && !q.classList.contains('open')) { q.classList.add('open'); q.textContent = '✓ “' + full + '”'; cc.size(document.body.scrollHeight); } });
 $('ops').addEventListener('click', e => { const r = e.target.closest('[data-id]'); if (r) pick(r.dataset.id); });
 $('ops').addEventListener('mousemove', e => { const r = e.target.closest('[data-id]'); if (r) mark(rows().indexOf(r)); });
 addEventListener('keydown', e => {

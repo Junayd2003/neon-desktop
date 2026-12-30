@@ -1,7 +1,7 @@
 // The screen: the monitor's own brightness (the setting its buttons change), Night Shift's warm tint and the vignette (everything behind the chat darkened). Stays running while one is in use, so a slider gets its answer at once.
 // In, one a line: "b?" reads the brightness, "b 40" sets it (while the monitor is busy only the newest counts); "warm 50 1000" = tint 0-100, reached over so many ms. Closing stdin takes the tint off and ends it
 // "dim <window> <1 = always on top>" darkens everything under that window, fading in; "undim" fades it out
-// "rim <window>" darkens only the edges of the screen, over every app but under that window; "unrim" takes it away
+// "rim <window>" darkens only the edges of the screen, over every app but under that window if it is always on top; "unrim" takes it away
 // Out: "b 40", or "b none" if no screen can be controlled
 using System; using System.Collections.Generic; using System.Diagnostics; using System.IO; using System.Management; using System.Runtime.InteropServices; using System.Threading; using System.Windows.Forms;
 static class ScreenHelper {
@@ -94,10 +94,16 @@ static class ScreenHelper {
     protected override void Dispose(bool d) { base.Dispose(d); SelectObject(dc, old); DeleteObject(bmp); DeleteDC(dc); }
   }
   static readonly List<Rim> rims = new List<Rim>(); static double rimNow, rimGoal; static System.Windows.Forms.Timer rimT; static readonly Stopwatch rimF = new Stopwatch();
-  static void Edges(IntPtr under) {
+  [DllImport("user32")] static extern int GetWindowLong(IntPtr h, int i); [DllImport("user32")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint p);
+  delegate void Hook(IntPtr k, uint ev, IntPtr h, int obj, int child, uint thread, uint time); [DllImport("user32")] static extern IntPtr SetWinEventHook(uint a, uint b, IntPtr m, Hook f, uint p, uint t, uint fl); static Hook front; static IntPtr him;
+  static bool Top(IntPtr h) { return (GetWindowLong(h, -20) & 8) != 0; }
+  static void Raise() { foreach (var r in rims) { SetWindowPos(r.Handle, new IntPtr(-1), 0, 0, 0, 0, 0x53); if (Top(him)) SetWindowPos(r.Handle, him, 0, 0, 0, 0, 0x53); } }   // behind a window that isn't always on top they would end up under the app in use
+  static void Front(IntPtr k, uint ev, IntPtr h, int obj, int child, uint thread, uint time) {   // an always-on-top app came forward, maybe over the edges: he and they go back above it
+    uint a, b; if (rimGoal != 1 || !Top(h)) return; GetWindowThreadProcessId(h, out a); GetWindowThreadProcessId(him, out b); if (a == b) return; if (Top(him)) SetWindowPos(him, new IntPtr(-1), 0, 0, 0, 0, 0x13); Raise(); }
+  static void Edges(IntPtr under) { him = under;
     var areas = Screen.AllScreens; bool same = rims.Count == areas.Length; for (int i = 0; same && i < areas.Length; i++) same = rims[i].R == Area(areas[i]);
     if (!same) { foreach (var r in rims) r.Dispose(); rims.Clear(); foreach (var a in areas) { var r = new Rim(Area(a)); SetWindowDisplayAffinity(r.Handle, 0x11); r.Show(rimNow); rims.Add(r); } }
-    foreach (var r in rims) { SetWindowPos(r.Handle, new IntPtr(-1), 0, 0, 0, 0, 0x13); SetWindowPos(r.Handle, under, 0, 0, 0, 0, 0x53); } RimTo(1);
+    Raise(); RimTo(1);
   }
   static void RimTo(double g) { rimGoal = g; if (rimNow == g) return; rimF.Restart(); rimT.Start(); }
   static void RimStep(object o, EventArgs e) { double d = rimF.Elapsed.TotalSeconds; rimF.Restart(); rimNow = rimGoal > rimNow ? Math.Min(rimGoal, rimNow + d / .6) : Math.Max(rimGoal, rimNow - d / .3); double u = rimNow * rimNow * (3 - 2 * rimNow);
@@ -111,7 +117,7 @@ static class ScreenHelper {
       else if (s == "undim") ui.BeginInvoke((Action)(() => Fade(0))); } } catch (Exception) { }
   }
   [STAThread] static void Main() {
-    SetProcessDPIAware(); ui = new Control(); var made = ui.Handle; fade = new System.Windows.Forms.Timer { Interval = 10 }; fade.Tick += Step; rimT = new System.Windows.Forms.Timer { Interval = 15 }; rimT.Tick += RimStep;
+    SetProcessDPIAware(); ui = new Control(); var made = ui.Handle; fade = new System.Windows.Forms.Timer { Interval = 10 }; fade.Tick += Step; rimT = new System.Windows.Forms.Timer { Interval = 15 }; rimT.Tick += RimStep; front = Front; SetWinEventHook(3, 3, IntPtr.Zero, front, 0, 0, 0);   // 3: another window is in front
     Console.SetOut(new StreamWriter(Console.OpenStandardOutput())); new Thread(Brightness) { IsBackground = true }.Start(); var w = new Thread(Warmth); w.Start();
     new Thread(() => { Listen(); try { ui.BeginInvoke((Action)Application.ExitThread); } catch (Exception) { Environment.Exit(0); } }) { IsBackground = true }.Start(); Application.Run();
     lock (at) { end = true; Monitor.Pulse(at); } w.Join(2000); Environment.Exit(0);

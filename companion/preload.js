@@ -13,7 +13,7 @@ contextBridge.exposeInMainWorld('cc', {
   shift: top => ipcRenderer.send('shift', top),          // avatar off: where the chat's top edge is in its window
   lock: () => ipcRenderer.send('lock'),
   app: a => ipcRenderer.send('app', a),                  // 'on' | 'off' | 'min'
-  resize: on => ipcRenderer.send('resize', on),
+  resize: (on, tl) => ipcRenderer.send('resize', on, tl),
   focusBack: closed => ipcRenderer.send('focus-back', closed),   // chat closed: the keyboard goes back to the last app
   unpin: () => ipcRenderer.send('unpin'),
   warm: () => ipcRenderer.send('warm'),

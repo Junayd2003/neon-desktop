@@ -80,8 +80,10 @@ In time with Spotify, from [lrclib.net](https://lrclib.net), free. Two ways to h
 
 | Road | Free |
 |:---:|:---:|
-| <img src="docs/media/lyrics-road.jpg" width="420" alt="Lyrics typed onto the grid"> | <img src="docs/media/lyrics-free.jpg" width="420" alt="Glowing yellow lyrics in the corner of the wallpaper"> |
-| Typed onto the grid, moving toward you | Just the words. Drag them anywhere, pick a colour, make them glow |
+| <img src="docs/media/lyrics-road.jpg" width="420" alt="Lyrics along the grid"> | <img src="docs/media/lyrics-free.jpg" width="420" alt="Glowing yellow lyrics in the corner of the wallpaper"> |
+| Along the grid toward you, the line being sung in focus | Just the words, the line being sung in focus. Drag them anywhere |
+
+Pick any colour on the wheel, or let Auto match whatever is on the wallpaper. Add a glow if you like.
 
 ## Float in space
 One switch and he stops standing around. He drifts over the whole wallpaper instead: swimming, tumbling, lying back with his hands
