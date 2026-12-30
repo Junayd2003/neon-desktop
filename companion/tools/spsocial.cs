@@ -1,6 +1,6 @@
 // Reads followers, profiles and friends' listening activity off the Spotify app's own pages: the Web API has no door to them, but the pages can be read the way a screen reader does.
 // In: spotify:user:<id>[:followers], spotify:artist:<id> and / or "activity". A profile or artist page is followed by a line "#more", then the full lists behind its "Show all" links. Out (stdout, UTF-8): per argument a line "#<argument>", then "<type>\t<name>\t<address>" for each thing on it (sp-social.js makes sense of them),
-// or "closed" (app not running). It presses nothing but the Listening activity button, and leaves the app on the page it was on
+// or "closed" (app not running). "smart-shuffle" switches Smart Shuffle on instead ("on" or "none"). Otherwise it presses nothing but the Listening activity button, and leaves the app on the page it was on
 // The window must be open but not seen: main.js runs this while tools/spghost.exe keeps it invisible
 // shortcut: finds things by their English names, add other languages if the Spotify app is ever switched
 using System; using System.Collections.Generic; using System.Diagnostics; using System.Text; using System.Text.RegularExpressions; using System.Threading; using System.Windows.Automation;
@@ -64,6 +64,20 @@ static class SpSocial {
       Thread.Sleep(400); got = look() ?? got; }
     var o = new List<string>(); foreach (var x in all) o.Add(x.Key + "\t" + x.Value); Print(a, o);
   }
+  // Smart Shuffle, which only the app can switch on: its shuffle button goes off > shuffle > smart > off. It's the one next to repeat (a playlist's page has its own). "on", or "none" if what's playing has no Smart Shuffle
+  static AutomationElement Shuffler() {
+    var kinds = new OrCondition(new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button), new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.CheckBox)); AutomationElement rep = null;
+    foreach (AutomationElement e in root.FindAll(TreeScope.Descendants, kinds)) if (Regex.IsMatch(e.Current.Name, "^(Enable|Disable) repeat", RegexOptions.IgnoreCase)) { rep = e; break; }
+    for (int i = 0; rep != null && i < 4; i++) { rep = TreeWalker.ControlViewWalker.GetParent(rep); if (rep == null) break; foreach (AutomationElement e in rep.FindAll(TreeScope.Descendants, kinds)) if (Regex.IsMatch(e.Current.Name, "^(Enable|Disable) (Smart )?Shuffle")) return e; }
+    return null;
+  }
+  static string Smart() {
+    Func<string, AutomationElement> says = re => { var e = Shuffler(); return e != null && Regex.IsMatch(e.Current.Name, re) ? e : null; };
+    if (Until(4000, Shuffler) == null) return "none";
+    var b = says("^Enable Shuffle"); if (b != null) { Press(b); Until(4000, () => says("^(Enable Smart|Disable)")); }
+    b = says("^Enable Smart Shuffle"); if (b == null) return says("^Disable Smart Shuffle") != null ? "on" : "none";
+    Press(b); return Until(6000, () => says("^Disable")) != null ? "on" : "none";
+  }
   static void Print(string a, List<string> l) { Console.Out.Write("#" + a + "\n"); foreach (var x in l) Console.Out.Write(x + "\n"); Console.Out.Flush(); }
   static void Run(string[] args) {
     IntPtr h = IntPtr.Zero; foreach (var p in Process.GetProcessesByName("Spotify")) if (p.MainWindowHandle != IntPtr.Zero) h = p.MainWindowHandle;
@@ -71,7 +85,7 @@ static class SpSocial {
     root = AutomationElement.FromHandle(h); Until(4000, Main_);
     try {
       foreach (var a in args) {
-        if (a.StartsWith("spotify:playlist:")) Heard(a);
+        if (a == "smart-shuffle") { Console.Out.Write(Smart() + "\n"); Console.Out.Flush(); } else if (a.StartsWith("spotify:playlist:")) Heard(a);
         else if (a == "activity") {
           Func<AutomationElement> panel = () => Find(root, ControlType.Group, "Listening activity"); bool open = panel() != null, queue = Find(root, ControlType.TabItem, "Queue") != null;
           if (!open) { Press(Find(root, ControlType.Button, "Listening activity")); Until(4000, panel); }

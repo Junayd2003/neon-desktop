@@ -376,7 +376,7 @@ const CHEAT = [['enter', 'send · queue if busy'], ['shift+enter', 'new line'], 
   ['↑ ↓', 'history · queued'], ['ctrl+r', 'search prompts'], ['/', 'commands & skills'], ['@', 'mention a file'], ['!', 'bash mode'], ['shift+tab', 'cycle modes'],
   ['ctrl+o', 'verbose output'], ['ctrl+shift+t', 'todo list'], ['ctrl+l', 'clear screen'], ['ctrl+s', 'stash draft'], ['ctrl+g', 'big editor'], ['alt+p', 'switch model'],
   ['alt+t', 'thinking on/off'], ['ctrl+c', 'clear · twice hides'], ['ctrl+t / w', 'new / close tab'], ['→ / tab', 'take the suggestion']];
-const CHEAT_PLUS = [['.stop', 'stop this tab'], ['.nc', 'new chat tab'], ['.clear', 'empty this chat'], ['.skip / .next', 'next song'], ['.back / .prev', 'previous song'], ['.replay', 'restart this song'], ['.pause', 'pause music'], ['.play / .resume', 'resume music'], ['.disk / .ram / .cpu', 'PC stats'], ['.battery / .ip / .uptime', 'more PC stats'], ['.open <app or link>', 'open it'], ['.lock', 'lock the PC'], ['.focus / .focus 50 / .focus off', 'mute notifications, block games'],
+const CHEAT_PLUS = [['.stop', 'stop this tab'], ['.nc', 'new chat tab'], ['.clear', 'empty this chat'], ['.skip / .next', 'next song'], ['.back / .prev', 'previous song'], ['.replay', 'restart this song'], ['.pause', 'pause music'], ['.play / .resume', 'resume music'], ['.disk / .ram / .cpu', 'PC stats'], ['.battery / .ip / .uptime', 'more PC stats'], ['.open <app or link>', 'open it'], ['.lock', 'lock the PC'], ['.focus / .focus 50 / .focus off', 'mute notifications, block the apps on your list'], ['.bright 40', 'screen brightness 5-100'],
   ['.play "song"', 'play a song'], ['.queue "song"', 'queue a song'], ['.vol 40', 'set volume 0-100']];
 const CHEAT_SLASH = [['/help', 'this list'], ['/new', 'new conversation'], ['/stop', "stop this tab's reply"], ['/tab', 'tabs'], ['/clear', 'clear screen'],
   ['/model opus · opus 5.5 …', 'switch model'], ['/mode …', 'default · acceptEdits · plan'], ['/think on|off', 'thinking'], ['/rewind', 'rewind'], ['/stash', 'stash draft'],
@@ -630,7 +630,7 @@ addEventListener('keydown', e => {
   if (window.EQ?.isOpen()) { stop(); return EQ.close(); }
   if (menuEl.classList.contains('show')) { stop(); navMark(null);
     if (ddOpen) { ddOpen = ''; return renderMenu(lastMenu); }
-    if (mview === 'models') return menuSwap('');
+    if (mview === 'models' || mview === 'focus') return menuSwap('');
     return closeMenu(); }
   const pop = document.querySelector('.sppop'); if (pop && pop.style.display === 'block') { stop(); pop.hide(); return; }
   if (cheatEl.classList.contains('on')) { stop(); return toggleCheat(false); }

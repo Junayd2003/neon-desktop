@@ -675,7 +675,7 @@ app.whenReady().then(() => {
   startBridge();
   findBins().then(() => { loadLocalModels(); refreshAuth().then(a => { if (a.gemini?.in) loadGeminiModels(); }); send('apps', { apps: appsState(), dl: dlState(), providers: provList() }); });
   setTimeout(checkUpdates, 60e3); setInterval(checkUpdates, 6 * 3600e3);   // keeps the Update button honest
-  win.webContents.on('did-finish-load', () => { send('settings', st); send('game', { on: gameMode() }); if (st.app) setApp(true); });
+  win.webContents.on('did-finish-load', () => { chatOpen = false; focusDim(); send('settings', st); send('game', { on: gameMode() }); if (st.app) setApp(true); });
 
 
   ipcMain.on('mouse', (_, over) => st.app || win.setIgnoreMouseEvents(!over, { forward: true }));
@@ -710,8 +710,8 @@ app.whenReady().then(() => {
     prewarm();
   });
   // the page has played his teleport-out at the dragged spot: forget it and let the wallpaper teleport him in at home
-  win.on('focus', () => { warmBack(); }); win.on('blur', coolBack);
-  ipcMain.on('focus-back', (_, closed) => { if (closed) focusBack(); else if (handing) { back?.kill(); back = null; handing = false; } });   // the chat closed / opened again
+  win.on('focus', () => { warmBack(); focusDim(); }); win.on('blur', () => { coolBack(); focusDim(); });
+  ipcMain.on('focus-back', (_, closed) => { chatOpen = !closed; focusDim(); if (closed) focusBack(); else if (handing) { back?.kill(); back = null; handing = false; } });   // the chat closed / opened again
   ipcMain.on('unpin', () => { if (st.lock) return; pin = null; comp.copy = false; send('pin', pinInfo()); push({ teleport: 1 }); });
   // drag him while the chat is open (window follows the cursor, kept inside the work area); lock = stay there, on top, across restarts
   ipcMain.on('drag', (_, on) => {
@@ -759,7 +759,7 @@ app.whenReady().then(() => {
     chat: () => { win.focus(); send('open'); }, look: lookAtScreen, provider: () => setProvider(a.v), login: () => login(APPS[a.v] ? a.v : a.p || st.provider), logout: () => logout(a.p || st.provider),
     install: () => installApp(a.v), pull: () => pullModel(a.v), updone: () => updateAll(a.v),
     model: () => st.provider === 'claude' ? setSetting('model', a.v) : (st.pmodel[st.provider] = a.v, setSetting('pmodel', st.pmodel)), style: () => setSetting('style', a.v),
-    update: () => updateAll(), bigwin: () => setBigWin(a.v === 'web'), focus: () => focusSet(st.focus ? null : 0), cover: () => { st.cover = !st.cover; save(); push(); send('settings', st); },   // album cover on the wallpaper
+    update: () => updateAll(), bigwin: () => setBigWin(a.v === 'web'), cover: () => { st.cover = !st.cover; save(); push(); send('settings', st); },   // album cover on the wallpaper
     lyrics: () => { st.lyrics = !st.lyrics; ly.uri = ly.lines = null; save(); push({ lyrics: null }); lyTick(); send('settings', st); },
     alert: () => {                                         // the '!' pop-up: Esc dismisses it, so hold Esc globally for its 5 s only
       if (artWin) return;                                  // Esc belongs to the artwork while that's open; the pop-up goes by itself
@@ -1025,7 +1025,7 @@ function setApp(on, reopen, now) {                        // reopen: dock back i
     if (setApp.go) return;
     setApp.go = true; send('appgo'); return setTimeout(() => { setApp.go = false; setApp(true, reopen, true); }, 540);
   }
-  st.app = !!on; save(); gameCheck(); clearInterval(dragT); dragT = null;
+  st.app = !!on; save(); gameCheck(); clearInterval(dragT); dragT = null; chatOpen = !!reopen; setTimeout(focusDim, 300);
   if (on) {
     const wa = screen.getPrimaryDisplay().workArea, b = st.appBounds || { width: 520, height: 720, x: wa.x + Math.round((wa.width - 520) / 2), y: wa.y + Math.round((wa.height - 720) / 2) };
     win.setAlwaysOnTop(false); win.setSkipTaskbar(false); win.setIgnoreMouseEvents(false); win.setBounds(b); win.show(); win.focus();
@@ -1265,7 +1265,7 @@ async function nowPlaying() {
     const r = await spApi('GET', '/me/player?additional_types=track,episode');   // not /currently-playing: this one also has shuffle_state
     const at = (t0 + Date.now()) / 2, d = r.status === 200 ? await r.json() : null, it = d && d.item;
     lastNp = it ? { title: it.name, artist: it.artists?.map(a => a.name).join(', ') || it.show?.name || '', art: (it.album || it).images?.at(-1)?.url, big: (it.album || it).images?.[0]?.url,
-      playing: d.is_playing, pos: d.progress_ms, dur: it.duration_ms, shuffle: !!d.shuffle_state, repeat: d.repeat_state, uri: it.uri, vol: d.device?.volume_percent,
+      playing: d.is_playing, pos: d.progress_ms, dur: it.duration_ms, shuffle: !!d.shuffle_state, smart: !!(d.shuffle_state && d.smart_shuffle), repeat: d.repeat_state, uri: it.uri, vol: d.device?.volume_percent,
       ctx: ctxUri(d.context), album: it.album?.name, albumId: it.album?.id, artistId: it.artists?.[0]?.id, artistName: it.artists?.[0]?.name, arts: it.artists?.filter(a => a.id).map(a => ({ id: a.id, name: a.name })),
       local: d.device?.type === 'Computer' && d.device.name?.toLowerCase() === os.hostname().toLowerCase() } : null;
     if (lastNp?.playing && lastNp.ctx) stamp(lastNp.ctx);
@@ -1520,44 +1520,72 @@ async function spCall({ m = 'GET', p, body } = {}, ofMix) {
 // Success also sends 'npfx' so the page flashes the matching strip button / shows the queued song flying into the strip
 // A song name goes through Spotify's own search (closest match = its top result), then the real API call
 // ---- . system commands: straight answers from this PC, no AI (the model used to run these same one-liners)
-// ---- focus mode (.focus, ☰, tray): tools/focus.cs turns on Do Not Disturb and closes games as they start. st.focus = { until: ms, or 0 = until switched off; was: Do Not Disturb before }; kept, so a restart picks it up again
-let focusProc = null, focusT = null, focusSaid = 0, focusN = 0;
-const focusSay = (cp, n) => { const t = st.style === 'cyberpunk' ? cp : n; if (st.app) send('note', '🎯 ' + t); else { win.showInactive(); send('cameo', t); } };
+// ---- focus mode (.focus, the header's mode drop-down, tray): tools/focusmode.cs turns on Do Not Disturb, closes the apps on the block list (focus.js) and darkens what's behind the chat. st.focus = { until: ms, or 0 = until switched off; was: Do Not Disturb before }; kept, so a restart picks it up again
+let focusProc = null, focusT = null, focusSaid = 0, focusN = 0, chatOpen = false;
+const focusSay = (cp, n) => { const t = st.style === 'cyberpunk' ? cp : n; if (st.app) send('note', '🌙 ' + t); else { win.showInactive(); send('cameo', t); } };
 const focusLeft = () => { const m = Math.ceil((st.focus.until - Date.now()) / 6e4); return st.focus.until ? `${m} minute${m === 1 ? '' : 's'} left` : 'until you turn it off'; };
+// the apps on this PC, for the block list (tools/focus-apps.ps1, ~4 s): the last list is kept, a fresh one is read each time the list is opened. st.focusApps = { app id: on }, only what you changed; st.focusGames = false: games allowed
+const FOCUS = require('./focus.js'), FAPPS = path.join(app.getPath('userData'), 'focus-apps.json'); let fapps = null, fscan = null;
+const focusApps = () => { if (!fapps) try { fapps = JSON.parse(fs.readFileSync(FAPPS, 'utf8')); } catch { fapps = []; } return fapps; };
+const focusScan = () => fscan ||= new Promise(r => execFile('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'tools', 'focus-apps.ps1')], { windowsHide: true, timeout: 60e3, maxBuffer: 1 << 23 }, (e, o) => {
+  try { const l = JSON.parse(String(o).replace(/^\ufeff/, '')).filter(a => a && a.id && a.name && a.dir); if (l.length) { fapps = l; fs.writeFile(FAPPS, JSON.stringify(l), () => {}); focusRules(); } } catch {} fscan = null; r(); }));
+const focusView = () => ({ games: st.focusGames !== false, apps: FOCUS.view(focusApps(), st.focusApps, st.focusGames !== false) });
+const focusRules = () => focusProc?.stdin.write(FOCUS.wire(FOCUS.rules(focusApps(), st.focusApps, st.focusGames !== false)));
+async function focusPick(a) {                    // the block list: {} = as it is, { scan } = look again, { id, on } one app, { games } all games at once
+  if (a?.scan) await focusScan();
+  if (typeof a?.games === 'boolean') { st.focusGames = a.games; for (const x of focusApps()) if (FOCUS.isGame(x)) delete st.focusApps?.[x.id]; }
+  else if (typeof a?.on === 'boolean' && focusApps().some(x => x.id === a.id)) st.focusApps = { ...st.focusApps, [a.id]: a.on };
+  else return focusView();
+  save(); focusRules(); return focusView();
+}
+// everything behind the chat goes dark while it's open. The big window, or a chat that's locked open: only while you're in it
+function focusDim() { if (!focusProc || !win || win.isDestroyed()) return; const on = st.focus && win.isVisible() && !win.isMinimized() && (st.app || st.lock ? win.isFocused() : chatOpen);
+  focusProc.stdin.write(on ? `dim ${win.getNativeWindowHandle().readBigUInt64LE(0)} ${+!st.app}\n` : 'undim\n'); }
 async function focusRun() {
-  const exe = await built('focus'); if (!exe || !st.focus || focusProc) return !!focusProc;
+  const exe = await built('focusmode'); if (!exe || !st.focus || focusProc) return !!focusProc;
   const p = focusProc = spawn(exe, st.focus.was ? [st.focus.was] : [], { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] }); p.stdin.on('error', () => {}); p.on('error', () => {});
-  let buf = ''; const open = []; p.stdout.on('data', d => { buf += d; const l = buf.split('\n'); buf = l.pop();
+  focusRules(); if (!focusApps().length) focusScan(); focusDim();
+  let buf = ''; p.stdout.on('data', d => { buf += d; const l = buf.split('\n'); buf = l.pop();   // switching on says nothing: "open" and "shut" stay quiet, only an app you try to open is answered
     for (const x of l) { const [, k, v] = /^(\w+) ?(.*)$/.exec(x) || []; if (k === 'was' && st.focus && !st.focus.was) { st.focus.was = v; save(); }
-      if (k === 'nodnd') focusSay('Couldn\'t mute Windows, choom. Games are still locked.', 'Couldn\'t turn on Do Not Disturb. Games are still blocked.');
-      if (k === 'open' && open.push(v) === 1) setTimeout(() => focusSay(`${open.join(', ')} is already runnin'. Your call.`, `Already open, so I left it alone: ${open.join(', ')}.`), 1500);
       if (k === 'blocked' || k === 'stuck') { if (k === 'blocked') focusN++; if (Date.now() - focusSaid > 8000) { focusSaid = Date.now(); k === 'stuck' ? focusSay(`Couldn't kill ${v}.`, `Windows wouldn't let me close ${v}.`) : focusSay(`Not now, samurai. ${v} can wait.`, `Focus mode is on, so I closed ${v}.`); } } } });
   p.on('exit', () => { if (focusProc === p) focusProc = null; if (st.focus && !quitting && !focusProc) setTimeout(focusRun, 5000); });
   clearTimeout(focusT); if (st.focus.until) focusT = setTimeout(() => focusSet(null, true), Math.max(0, st.focus.until - Date.now()));
   return true;
 }
+// the header's mode drop-down: one at a time
+async function setMode(m) {
+  if (m === 'focus') return focusSet(0); if (st.focus) await focusSet(null);
+  if (m === 'game' ? !st.app : gameMode()) { st.game = m === 'game' ? 'on' : 'off'; save(); gameCheck(); } return true;
+}
+// the monitor's own brightness (tools/bright.cs); null = this screen can't be controlled. Dragging the slider sends many: only the latest one counts. Never under 5%, so the screen can't go black
+const bright = async v => { const exe = await built('bright'); return exe ? new Promise(r => execFile(exe, v == null ? [] : [String(v)], { windowsHide: true, timeout: 10e3 }, (e, o) => r(/^\d+$/.test(o) ? +o : null))) : null; };
+let brightWant = null, brightRun = null;
+const brightSet = v => { brightWant = Math.max(5, Math.min(100, Math.round(v))); return brightRun ||= (async () => { let r = null; while (brightWant != null) { const w = brightWant; brightWant = null; r = await bright(w); } return r; })().finally(() => { brightRun = null; }); };
 async function focusSet(min, over) {              // minutes, 0 = until switched off, null = off
   clearTimeout(focusT); if (min === null) { const p = focusProc; focusProc = null; st.focus = null; save(); send('settings', st);
     if (p) await new Promise(r => { p.on('exit', r); setTimeout(r, 3000); p.stdin.end(); });   // Do Not Disturb is back before anything can switch it on again
     if (over) focusSay('Time. Go breathe, choom.', 'Focus time is over. Take a break.'); return true; }
+  if (st.game === 'on') { st.game = 'off'; gameCheck(); }   // one mode at a time
   if (!st.focus) focusN = 0; st.focus = { was: st.focus?.was, until: min ? Date.now() + min * 6e4 : 0 }; save(); send('settings', st);
   if (focusProc) { if (min) focusT = setTimeout(() => focusSet(null, true), min * 6e4); return true; }
   if (await focusRun()) return true; st.focus = null; save(); send('settings', st); return false;
 }
-const SYS_CMDS = ['FOCUS', 'GAME', 'DISK', 'RAM', 'CPU', 'BATTERY', 'IP', 'UPTIME', 'LOCK', 'OPEN'];
+const SYS_CMDS = ['FOCUS', 'BRIGHT', 'BRIGHTNESS', 'GAME', 'DISK', 'RAM', 'CPU', 'BATTERY', 'IP', 'UPTIME', 'LOCK', 'OPEN'];
 const psOut = cmd => new Promise(r => execFile('powershell', ['-NoProfile', '-Command', cmd], { windowsHide: true, timeout: 15e3 }, (e, o) => r(String(o || '').trim())));
 async function sysCmd({ c, arg }) {
   const L = (cp, n) => st.style === 'cyberpunk' ? cp : n, gb = b => (b / 2 ** 30).toFixed(1) + ' GB';
   try {
     if (c === 'DISK') { const s = await fs.promises.statfs('C:\\'); const t = `C: ${gb(s.bavail * s.bsize)} free of ${gb(s.blocks * s.bsize)}`; return '💾 ' + L(t + (s.bavail / s.blocks > .2 ? '. Plenty of room for loot.' : '. Getting tight, choom.'), t + '.'); }
     if (c === 'GAME') { if (st.app) return '🎮 Game mode is off in the big window. Dock the chat first.'; let a = arg.toLowerCase(); if (a === 'toggle') a = gameMode() ? 'off' : 'on';   // the 🎮 button
-      if (['on', 'off', 'auto'].includes(a)) { st.game = a; save(); gameCheck(); }
+      if (['on', 'off', 'auto'].includes(a)) { if (a === 'on' && st.focus) await focusSet(null); st.game = a; save(); gameCheck(); }
       return `🎮 Game mode ${gameMode() ? 'ON' : 'off'} (${st.game === 'auto' ? 'auto: full-screen app ' + (busy.full ? 'yes' : 'no') : 'stays ' + (st.game || 'off')}). .game on / off / auto`; }
     if (c === 'FOCUS') { const a = arg.toLowerCase(), m = parseInt(a, 10);
       if (a === 'off') { const n = focusN, on = st.focus; await focusSet(null); return on ? `🎯 Focus mode off.${n ? ` Games closed: ${n}.` : ''}` : '🎯 Focus mode is already off.'; }
       if (a && a !== 'on' && !(m >= 1 && m <= 720)) return '🎯 Try .focus, .focus 50 (minutes, up to 720) or .focus off';
       if ((a || !st.focus) && !await focusSet(m || 0)) return '🎯 Focus mode couldn\'t start.';
-      return '🎯 ' + L(`Focus mode on: ${focusLeft()}. Notifications muted, games locked.`, `Focus mode is on: ${focusLeft()}. Notifications are muted and games are blocked. .focus off ends it.`); }
+      return '🎯 ' + L(`Focus mode on: ${focusLeft()}. Notifications muted, distractions locked.`, `Focus mode is on: ${focusLeft()}. Notifications are muted and the apps on your list are blocked. .focus off ends it.`); }
+    if (c === 'BRIGHT' || c === 'BRIGHTNESS') { const n = parseInt(arg, 10); if (arg && !(n >= 0 && n <= 100)) return '🔆 Try .bright 40 (5 to 100)';
+      const r = arg ? await brightSet(n) : await bright(); return '🔆 ' + (r == null ? 'This screen doesn\'t let Windows change its brightness.' : `Brightness ${r}%.`); }
     if (c === 'RAM') { const t = `RAM: ${gb(os.freemem())} free of ${gb(os.totalmem())}`; return '🧠 ' + t + '.'; }
     if (c === 'CPU') { const p = await psOut('(Get-CimInstance Win32_Processor | Measure-Object LoadPercentage -Average).Average'); return `⚙ CPU at ${p || '?'}% · ${os.cpus()[0]?.model.trim()}`; }
     if (c === 'BATTERY') { const b = await psOut('$b = Get-CimInstance Win32_Battery | Select-Object -First 1; if ($b) { "$($b.EstimatedChargeRemaining)|$($b.BatteryStatus)" }');
@@ -1602,7 +1630,15 @@ async function musicCmd({ c, arg }) {
   } catch (e) { return why({ status: 0, error: e.message }); }
   return '';
 }
+// Smart Shuffle: only the Spotify app can switch it on, so its own button is pressed, unseen. Switching off is the Web API's plain shuffle-off
+async function spSmart() {
+  if (gameMode() && busy.full) return { status: 0, text: 'Not over a full-screen game' };
+  if (!JSON.parse(await spCli('status', '--format', 'json')).running) return { status: 0, text: 'Smart Shuffle needs the Spotify app open on this PC' };
+  const o = await ghosted(async () => { const exe = await built('spsocial', uiaRefs); return exe ? new Promise(r => execFile(exe, ['smart-shuffle'], { windowsHide: true, timeout: 30e3 }, (e, o) => r(String(o || '').trim()))) : ''; });
+  setTimeout(nowPlaying, 400); setTimeout(nowPlaying, 1500); return o === 'on' ? { status: 204 } : { status: 0, text: 'Spotify has no Smart Shuffle for this one' };
+}
 async function spControl(a) {
+  if (a === 'smart') return spSmart().catch(() => ({ status: 0, text: 'Couldn\'t switch Smart Shuffle on' }));
   const ep = { prev: ['POST', '/me/player/previous'], next: ['POST', '/me/player/next'], play: ['PUT', '/me/player/play'], pause: ['PUT', '/me/player/pause'],
     shuffle: ['PUT', '/me/player/shuffle?state=' + !lastNp?.shuffle], ...Object.fromEntries(['off', 'context', 'track'].map(m => ['repeat-' + m, ['PUT', '/me/player/repeat?state=' + m]])) }[a];
   if (!ep) return;
@@ -1769,6 +1805,9 @@ ipcMain.handle('call', async (e, name, a) => {
   if (name === 'art-back') { artBack(); return true; }
   if (name === 'art-close') { const here = artWin?.isFocused(); artWin?.close(); if (here) { win.focus(); win.webContents.focus(); } return true; }   // closed by switching app: the keyboard stays there
   if (name === 'np-act') return spControl(a);
+  if (name === 'mode') return setMode(a);
+  if (name === 'focus-apps') return focusPick(a);
+  if (name === 'bright') return typeof a === 'number' ? brightSet(a) : bright();
   if (name === 'sp-eq') return setEq(a);
   if (name === 'sp-eq-now') return eqNow();
   if (name === 'sp-sleep') return spSleep(a);

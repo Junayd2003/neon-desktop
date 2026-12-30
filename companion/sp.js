@@ -54,7 +54,7 @@
   const L = (cp, n) => CP() ? cp : n;   // every line in two versions (style rule)
   const api = (m, p, body, el) => { const r = cc.call('sp', { m, p, body }).then(r => r || { status: 0 }, () => ({ status: 0 })); return m === 'GET' ? r : ack(r, el); };   // every change lights up the button behind it (index.html)
   let msgT = 0; const say = t => { msg.textContent = t || ''; msg.classList.toggle('on', !!t); clearTimeout(msgT); if (t) msgT = setTimeout(() => say(''), 3500); };
-  const why = r => r.status === 404 ? L('No Spotify running. Open the app, choom.', 'Spotify isn\'t open on any device. Open the app and try again.')
+  const why = r => r.text ? r.text : r.status === 404 ? L('No Spotify running. Open the app, choom.', 'Spotify isn\'t open on any device. Open the app and try again.')
     : r.status === 401 || r.status === 403 ? L('Spotify bounced the login. Re-link it.', 'Spotify refused that. The login may need re-linking (Home has the button).')
     : r.status === 429 ? L('Spotify says chill. Try in a sec.', 'Spotify is rate-limiting. Try again in a moment.') : !r.status ? L('No line to Spotify.', 'Couldn\'t reach Spotify. Check the connection.') : 'Spotify error ' + r.status;
   const fmt = ms => { const s = Math.max(0, Math.floor((ms || 0) / 1000)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
@@ -896,7 +896,7 @@
     say(ok ? (on ? 'Added to Liked Songs.' : 'Removed from Liked Songs.') : needs(r) || why(r)); }
   const needs = r => r.status === 403 && !linked && 'That needs one more permission: press Link on Home.';
   $('.splove').addEventListener('click', () => np?.uri && setLove(np.uri, !loveKnown.get(np.uri)));
-  npFail = r => open() ? say(why(r)) : volSay('Spotify refused that', 2500);
+  npFail = r => open() ? say(why(r)) : volSay(r.text || 'Spotify refused that', 2500);
   seekBar($('.npseek'), r => say(why(r || {})));   // shared with the strip (index.html)
   const vol = $('.spvol input'); let volT = 0, volAt = 0, volWas = 50;
   const volDraw = () => { vol.style.setProperty('--v', vol.value + '%'); const b = $('.spmute'), m = +vol.value === 0; if (b._m !== m) { b._m = m; b.innerHTML = m ? I.mute : I.vol; b.title = m ? 'Unmute' : 'Mute'; } };
@@ -935,7 +935,7 @@
   // ---- everything that shows what's playing: rows, covers, play buttons, the shuffle and repeat marks
   function markNow() {
     el.classList.toggle('playing', !!np?.playing);
-    el.querySelectorAll('.spsh').forEach(b => b.classList.toggle('on', !!np?.shuffle));
+    el.querySelectorAll('.spsh').forEach(b => shufLook(b, np));
     view.querySelectorAll('.sptr.now').forEach(r => { if (r.dataset.uri !== np?.uri) { r.classList.remove('now'); r.querySelector('.speq')?.remove(); } });
     if (np) view.querySelectorAll(`.sptr[data-uri="${CSS.escape(np.uri)}"]`).forEach(r => { if (!r.classList.contains('now')) { r.classList.add('now'); r.firstElementChild.insertAdjacentHTML('beforeend', '<u class="speq"><s></s><s></s><s></s><s></s></u>'); } });
     const face = (b, on) => { if (!b || b._on === on) return; b._on = on; b.innerHTML = on ? I.pause : I.play; b.title = on ? 'Pause' : 'Play'; };
@@ -976,7 +976,7 @@
   let npKey = '', nowKey = '', endT = 0;
   const text = (n, t) => { if (n.textContent === t) return; n.textContent = t; if (!still.matches && open()) n.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 250 }); };
   npSubs.push(d => {
-    const k = d ? d.uri + '|' + d.shuffle : '', moved = npKey && k !== npKey; if (moved) queueSoon(); npKey = k;   // shuffle flipped or the song moved on
+    const k = d ? d.uri + '|' + d.shuffle + d.smart : '', moved = npKey && k !== npKey; if (moved) queueSoon(); npKey = k;   // shuffle flipped or the song moved on
     if (moved && d && qNext[0]?.uri === d.uri) { qNext.shift(); drawQueue(); }                                    // the queue steps up at once, Spotify's own list follows
     const title = d ? d.title : L('Nothing on the deck.', 'Nothing playing.'), by = d ? d.artist : '';
     text($('.spnow b'), title); text($('.spnow span'), by); text($('.spbignow b'), title); const bn = $('.spbignow span'), links = names({ sub: by, arts: d?.arts }); text(bn, by); if (bn._links !== links) bn.innerHTML = bn._links = links;
