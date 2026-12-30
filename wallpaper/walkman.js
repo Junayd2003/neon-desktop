@@ -70,6 +70,13 @@ const LEGS_STAND = [                                   // weight on the back leg
   "....oBLLBo.....oBLLBo.",
   "....oBBBBBo...oBBBBBBo",
   "....ouuuuuo...ouuuuuuo"];
+const LEGS_KNEEL = [                                   // one knee on the floor, putting something down
+  "....onNNnnnNNNno......",
+  "...onNNnooonNNNno.....",
+  "...onNNno..oonNNno....",
+  "..oBLnnnoo..oBLLBo....",
+  "..oBBBoonnnooBBBBBo...",
+  "..ouuuo.ooo.ouuuuuuo.."];
 // seated on the couch, 3/4 facing right: slouched torso, thighs forward, ankle on the other knee. 24 x 18
 const SEAT = [
   ".......oSSo.............",
@@ -170,6 +177,21 @@ function bedtime(o) {
   cover(Math.round(41 - 16 * p), out && (o.now / 1100 | 0) % 2);
   return [10, by - 4];
 }
+// weightless ("Float in space" in the companion's menu). o.act: drift (arms and legs trailing), swim (long strokes), tumble (curled up), rest (hands behind his head), wave, sleep. The page turns and moves him
+function leg(hip, knee, foot) { limb(hip, knee, 4, 'n'); limb(knee, foot, 3, 'n'); limb([hip[0] + 2, hip[1]], [knee[0] + 2, knee[1]], 1, 'N'); const [a, b] = foot; r('B', a - 1, b, 5, 3); r('L', a, b, 2, 1); r('b', a - 1, b + 2, 5, 1); }
+function weightless(o) {
+  const t = o.now / 1000, a = o.act || 'drift', bx = 11, by = 17, w = Math.sin(t * 1.3), v = Math.sin(t * 1.3 + 1.1), I = Math.round, sh = [bx + 5, by + 3], sf = [bx + 13, by + 3], shut = a === 'sleep' || a === 'rest' && t % 9 < 5, face = shut ? HEAD_SHUT : o.mouth ? HEAD_OPEN : HEAD;
+  const c = (t * .55) % 1, pull = a === 'swim' ? c < .35 ? c / .35 : 1 - (c - .35) / .65 : 0, kick = a === 'swim' ? Math.sin(c * 6.283) : 0;   // a stroke: a quick pull, a long glide back
+  if (a === 'tumble') { arm(sh, [bx + 8, by + 8], [bx + 14, by + 11], false); leg([bx + 6, by + 11], [bx + 12, by + 9], [bx + 11, by + 16]); grid(TORSO, bx, by); leg([bx + 9, by + 11], [bx + 16, by + 8], [bx + 15, by + 15]); grid(face, bx, by - 15); arm(sf, [bx + 18, by + 6], [bx + 17, by + 11]); return [bx + 9, by - 6]; }
+  if (a === 'swim') { arm(sh, [bx + 1 - I(pull * 3), by - 2 + I(pull * 7)], [bx + 2 - I(pull * 6), by - 9 + I(pull * 18)]); leg([bx + 5, by + 12], [bx + 4 - I(kick * 2), by + 15], [bx + 4 - I(kick * 3), by + 19]); leg([bx + 9, by + 12], [bx + 10 + I(kick * 2), by + 15], [bx + 11 + I(kick * 3), by + 19]); }
+  else if (a === 'rest' || a === 'sleep') { arm(sh, [bx - 1, by - 2], [bx + 2, by - 6]); leg([bx + 5, by + 12], [bx + 6, by + 15], [bx + 8, by + 19]); leg([bx + 9, by + 12], [bx + 13, by + 14 + I(w * .6)], [bx + 9, by + 17]); arm(sf, [bx + 20, by - 2], [bx + 17, by - 6]); }
+  else { arm(sh, [bx + I(w), by + 2 + I(v)], [bx - 4 + I(w), by - I(v * 2)]); leg([bx + 5, by + 12], [bx + 3 + I(v), by + 15], [bx - 1 + I(v * 2), by + 17]); leg([bx + 9, by + 12], [bx + 12, by + 14 + I(w)], [bx + 12 - I(w * 2), by + 19]); }
+  grid(TORSO, bx, by); grid(face, bx - 2, by - 17 + (o.n || 0));
+  if (a === 'swim') arm(sf, [bx + 18 + I(pull * 2), by - 2 + I(pull * 7)], [bx + 17 + I(pull * 5), by - 9 + I(pull * 18)]);
+  else if (a === 'wave') arm(sf, [bx + 18, by - 1], [bx + 17 + (o.now / 180 | 0) % 2 * 2, by - 9]);
+  else if (a === 'drift') arm(sf, [bx + 18, by + 3 - I(w)], [bx + 23, by + 1 + I(w * 2)]);
+  return [bx + 8, by - 9];
+}
 // one frame of a pose -> sprite canvas. Returns head centre (for notes) and, when lying, the ball hand.
 // o: {pose, n (nod 0/1), k (putting headphones on 0..1), now}
 function frame(o) {
@@ -185,12 +207,18 @@ function frame(o) {
     r('#505668', bx + 10, by + 6, 6, 2); r('#505668', bx + 9, by + 8, 2, 1); r('#505668', bx + 15, by + 8, 2, 1);
     r('#ff2e4d', bx + 14, by + 6); r('pipe', bx + 12, by + 6); r('#8a90a0', bx + 11, by + 7);   // buttons, d-pad
     head = [bx + 8, by - 9];
+  } else if (p === 'float') { head = weightless(o);
   } else if (p === 'bed') { head = bedtime(o);
   } else if (p === 'sleep') {                                            // asleep on his back, eyes shut, hand on his chest
     const by = FOOT - 9;
     headRot(0, by - 10, HEAD_SHUT); grid(LAY, 17, by);
     arm([21, by + 3], [24, by + 4], [27, by + 3]);
     head = [10, by - 4];
+  } else if (p === 'kneel') {                                            // o.t: 0 = hand on the floor .. 1 = about to stand
+    const bx = 11, by = FOOT - 17, up = Math.round((o.t || 0) * 4);
+    arm([bx + 5, by + 3], [bx + 4, by + 7], [bx + 6, by + 10]); grid(LEGS_KNEEL, bx, by + 12); grid(TORSO, bx, by); grid(HEAD_DOWN, bx, by - 16);
+    arm([bx + 13, by + 4], [bx + 19, by + 7 - up], [bx + 22, by + 13 - up * 2]);
+    head = [bx + 10, by - 7]; hand = null;
   } else if (p === 'lay') {
     const by = FOOT - 9, u = (o.now % 2600) / 2600;                       // throw / catch cycle
     headRot(0, by - 10 - n); grid(LAY, 17, by);
@@ -323,16 +351,17 @@ function songLine() { const t = songTitle.length > 26 ? songTitle.slice(0, 25) +
 const IN_WALL = !window.cc;                            // window.cc exists only in the companion's own page
 let comp = { mood: 'idle', mouth: false, t: -1e9 }, teleportReq = false, everLinked = false, handBack = false;   // handBack: the chat just stopped drawing him on top
 if (IN_WALL && !/still/.test(Q)) try { const es = new EventSource('http://127.0.0.1:8766/events');
-  es.onmessage = e => { const d = JSON.parse(e.data); window.coverOn = !!d.cover; window.lyMsg?.(d); if (d.teleport) teleportReq = true;
+  es.onmessage = e => { const d = JSON.parse(e.data); window.coverOn = !!d.cover; window.visId = d.vis || null; window.eqOn = d.eq !== false; window.lyMsg?.(d); if (d.teleport) teleportReq = true;
     if (d.quips) quipPool = d.quips.slice(); if (d.tips) tips = d.tips; if (d.style) chillStyle = d.style; if (d.quip && st !== 'off' && !comp.engaged) quip(d.quip, 6500);
     if (!everLinked) { everLinked = true; quip(greeting(), 6000); }
     if (comp.copy && !d.copy) handBack = true;
-    comp = { mood: d.mood || 'idle', mouth: !!d.mouth, engaged: !!d.engaged, copy: !!d.copy, t: performance.now() }; };
+    comp = { mood: d.mood || 'idle', mouth: !!d.mouth, engaged: !!d.engaged, copy: !!d.copy, hold: d.hold || false, stay: !!d.stay, float: !!d.float, away: d.away || '', t: performance.now() }; };
 } catch (e) {}
 if (IN_WALL && window.wallpaperRegisterMediaPropertiesListener) wallpaperRegisterMediaPropertiesListener(p => {   // WE media integration
   if (p) window.songAlbum = p.albumTitle || '';   // for the cover behind the EQ (index.html); empty for videos
   if (p && p.title && p.title !== songTitle) { songTitle = p.title; songArtist = p.artist || ''; songNew = true; window.lyAsk?.(); } });
 const linked = now => now - comp.t < 4000;
+const away = now => comp.away === 'off' || (!!comp.away && linked(now));   // switched off in the companion (stays so when it quits), or out with the hologram
 const MOOD_POSE = { listen: 'phone', think: 'lay', work: 'couch' };
 const wanted = () => linked(performance.now()) && MOOD_POSE[comp.mood] || null;
 const WID = Math.random().toString(36).slice(2);   // this page instance (WE can run a second one, e.g. its preview)
@@ -348,7 +377,8 @@ if (IN_WALL) setInterval(() => {
 const POSES = ['lean', 'phone', 'soda', 'couch', 'lay'];
 const leanSpot = (S, hz) => ({ pose: 'lean', X: W * .2 - 36 * S, feet: hz, S, flip: false });   // tilted elbow/shoulder meets the EQ
 function scene(S, hz, not) {
-  const pick = POSES.filter(p => p !== not), pose = wanted() || (FORCE && !not ? (FORCE === 'stand' ? 'phone' : FORCE) : pick[Math.random() * pick.length | 0]);
+  if (comp.float && linked(performance.now())) return { pose: 'float', X: W * (.1 + .7 * Math.random()), feet: H * (.25 + .5 * Math.random()), S, flip: Math.random() < .5 };
+  const pick = POSES.filter(p => p !== not && (p !== 'lean' || window.eqOn !== false)), pose = wanted() || (FORCE && !not ? (FORCE === 'stand' ? 'phone' : FORCE) : pick[Math.random() * pick.length | 0]);
   if (pose === 'lean') return leanSpot(S, hz);
   const left = Math.random() < .5, lo = left ? W * .02 : W * .8, hi = left ? W * .2 - SW * S : W * .97 - SW * S;
   return { pose, X: lo + Math.random() * Math.max(0, hi - lo), feet: hz + H * (.015 + .1 * Math.random()), S,
@@ -359,9 +389,23 @@ function scene(S, hz, not) {
 let box = null, clicked = false;
 addEventListener('mousedown', e => { if (box && e.clientX >= box[0] && e.clientX <= box[2] && e.clientY >= box[1] && e.clientY <= box[3]) clicked = true; });
 
+// ---- weightless: he glides toward one far-off spot after another, on any part of the screen, never fast and never bouncing. A click gives him a push
+const fl = { vx: 0, vy: 0, ang: 0, act: 'drift', until: 0, to: null }, TILT = { drift: 0, wave: 0, swim: 1.05, rest: -1.05, sleep: -1.25 };
+function space(now, dt, S, stay, push, op) {
+  const spot = () => [W * .03 + Math.random() * (W * .94 - SW * S), H * .1 + SH * S + Math.random() * (H * .82 - SH * S)];
+  if (push) { const a = Math.random() * 6.283; fl.vx = Math.cos(a) * 95 * S; fl.vy = Math.sin(a) * 70 * S; fl.act = 'tumble'; fl.until = now + 5500; fl.to = spot(); }
+  if (now > fl.until || !fl.to) { const r = Math.random(); fl.act = r < .42 ? 'drift' : r < .64 ? 'swim' : r < .8 ? 'tumble' : 'rest'; fl.until = now + (fl.act === 'swim' || fl.act === 'tumble' ? 6000 : 11000) + Math.random() * 5000; fl.to = spot(); }
+  const act = op || fl.act, dx = fl.to[0] - cur.X, dy = fl.to[1] - cur.feet, d = Math.hypot(dx, dy) || 1, sp = stay ? 0 : (act === 'swim' ? 34 : act === 'rest' || act === 'sleep' ? 7 : 13) * S * Math.min(1, d / (50 * S)), k = 1 - Math.exp(-dt * (stay ? 5 : .7));
+  fl.vx += (dx / d * sp - fl.vx) * k; fl.vy += (dy / d * sp - fl.vy) * k; cur.X = Math.max(0, Math.min(W - SW * S, cur.X + fl.vx * dt)); cur.feet = Math.max(SH * S, Math.min(H * .95, cur.feet + fl.vy * dt)); if (d < 12 * S && !stay) fl.to = spot();
+  if (act !== 'tumble' && Math.abs(fl.vx) > 6 * S) cur.flip = fl.vx < 0;
+  if (act === 'tumble') fl.ang += dt * .95; else { const up = Math.max(-.5, Math.min(.5, fl.vy / (40 * S))), want = act === 'swim' ? TILT.swim + up : TILT[act] + Math.sin(now / 1900) * .24; fl.ang = Math.atan2(Math.sin(fl.ang), Math.cos(fl.ang)); let e = want - fl.ang; if (e > Math.PI) e -= 6.2832; if (e < -Math.PI) e += 6.2832; fl.ang += e * (1 - Math.exp(-dt * 1.3)); }
+  return act;
+}
+
 // ---- state ----
 let st = 'off', cur = null, musicT = 0, quietT = 0, stT = 0, last = 0, bAvg = 0, lastBeat = 0, env = 0;
 let bqAvg = 0, bqLast = 0;
+const held = now => !!comp.hold && linked(now);   // main.js stage(): he doesn't move by himself; 'click' = only when you click him
 let seenGlitch = 0, gEnd = 0, lastW = 0, lastH = 0, fKey = '', fLast = null;
 // character life: a wave when you open the chat, asleep after a long quiet spell (companion running)
 const SLEEP_AFTER = 6 * 60e3;
@@ -370,7 +414,7 @@ function step(now, hz, draw) {
   const dt = Math.min(.1, (now - (last || now)) / 1000); last = now;
   const S0 = Math.max(2, Math.round(H / 450)), live = now - lastAudio < 1500;
   let mx = 0; for (let i = 0; i < 64; i++) mx = Math.max(mx, lvl[i]);
-  const musicOn = DEMO || (live && gate > .6 && mx > .08), active = musicOn || (linked(now) && (comp.engaged || comp.copy));   // no music: he leaves, unless you're chatting with him or he's pinned on top
+  const musicOn = DEMO || (live && gate > .6 && mx > .08), active = !away(now) && (musicOn || (linked(now) && (comp.engaged || comp.copy || comp.stay || comp.float)));   // no music: he leaves, unless you're chatting with him, he's pinned on top, or you sent him here from the hologram
   musicT = active ? musicT + dt : Math.max(0, musicT - dt * 2);      // short gaps between songs don't reset it
   // the companion's app window nods along: real beats only (bass is ~.03-.06 on real audio, so judge it against its own average) (runs before any early return, whatever he's doing here)
   const bq = (lvl[0] + lvl[1] + lvl[2] + lvl[3]) / 4; bqAvg += (bq - bqAvg) * .05;
@@ -381,13 +425,16 @@ function step(now, hz, draw) {
     else { cur.X *= W / lastW; cur.feet = hz + (cur.feet - lastH * .62) * H / lastH; cur.S = S0; }
   }
   lastW = W; lastH = H;
+  if (st !== 'off' && away(now) && (comp.copy || handBack)) { st = 'off'; musicT = 0; notes = []; quipText = ''; box = null; handBack = false; return; }   // he left from the chat, on top of the apps: nothing to see here
   if (st === 'off') {                                               // glitch in
     box = null;
-    if (musicT < (linked(now) && comp.engaged ? .3 : linked(now) ? 2.5 : NEED)) return;   // chat open: right away; music: give it a couple of seconds
-    cur = (FORCE && FORCE !== 'lean') || wanted() ? scene(S0, hz) : leanSpot(S0, hz);
+    if (away(now) || musicT < (linked(now) && comp.engaged ? .3 : linked(now) ? 2.5 : NEED)) return;   // chat open: right away; music: give it a couple of seconds
+    if (!(cur && linked(now) && comp.copy && !(cur.pose === 'lean' && window.eqOn === false))) cur = (FORCE && FORCE !== 'lean') || wanted() || window.eqOn === false ? scene(S0, hz) : leanSpot(S0, hz);
+    if (comp.float && linked(now) && !comp.copy) cur = scene(S0, hz);   // the chat is open where he last stood: he comes back there, or it would jump after him
     st = cur.pose === 'lean' ? 'phones' : 'jam'; stT = 0; gEnd = now + 350;
   }
-  if (st !== 'blink' && quietT > QUIET) { st = 'blink'; gEnd = now + 350; }   // glitch out
+  const fall = window.eqOn === false && cur.pose === 'lean' && st !== 'blink'; if (fall) teleportReq = true;   // nothing left to lean on
+  if (st !== 'blink' && (quietT > QUIET || away(now))) { quipText = ''; st = 'blink'; gEnd = now + 350; }   // glitch out
   stT += dt;
   const fresh = typeof glitchUntil !== 'undefined' && glitchUntil !== seenGlitch && now < glitchUntil;
   if (fresh) seenGlitch = glitchUntil;
@@ -404,14 +451,16 @@ function step(now, hz, draw) {
     if (linked(now)) fetch('http://127.0.0.1:8766/song', { method: 'POST', body: JSON.stringify({ title: songTitle, artist: songArtist }) }).catch(() => {});
     else if (Math.random() < .4) quip(songLine(), 5000);
   }
-  const want = wanted(), still = (linked(now) && (comp.engaged || comp.copy)) || !!op;   // frozen while the chat is open or he's dragged/locked on top, and during life poses
+  const free = !!comp.float && linked(now); if (st !== 'blink' && free !== (cur.pose === 'float')) { cur = free ? { ...cur, pose: 'float' } : scene(S0, hz); if (free) { fl.vx = 0; fl.vy = -22 * S0; fl.ang = 0; fl.act = 'drift'; fl.until = now + 6000; fl.to = [cur.X, H * .45]; } st = 'jam'; stT = 0; gEnd = now + 300; }   // switched on: he lifts off from where he stands
+  const want = held(now) || free ? null : wanted(), poke = held(now) && comp.hold === 'click' && (clicked || teleportReq), still = (held(now) && !fall && !poke) || (linked(now) && (comp.engaged || comp.copy)) || !!op;   // frozen while the chat is open or he's dragged/locked on top, and during life poses
   if (still && want && cur.pose !== want && st !== 'blink') { cur = { ...cur, pose: want }; st = 'jam'; stT = 0; gEnd = now + 300; }
-  else if (!still && (fresh || clicked || teleportReq || (want && cur.pose !== want)) && st !== 'blink') {                       // teleport on every full-screen glitch, or a click
+  else if (!free && !still && ((fresh && !held(now)) || clicked || teleportReq || (want && cur.pose !== want)) && st !== 'blink') {                       // teleport on every full-screen glitch, or a click
     cur = scene(S0, hz, cur.pose); st = 'jam'; stT = 0; gEnd = (fresh ? glitchUntil : now) + 300;
     if (!want && now - lastQuip > 50e3 && Math.random() < .55) quip(chillLine(), 6000);   // now and then a line as he lands
   }
+  const act = free && st !== 'blink' ? space(now, dt, cur.S, still && op !== 'sleep' || held(now), (clicked || teleportReq) && !still, op) : 'drift';
   clicked = false; teleportReq = false;
-  if (handBack) { gEnd = Math.max(gEnd, now + 300); handBack = false; }   // the chat handed him back: he glitches in where he stands (it no longer glitches out first)
+  if (handBack) { if (!held(now)) gEnd = Math.max(gEnd, now + 300); handBack = false; }   // the chat handed him back: he glitches in where he stands (it no longer glitches out first)
   // beat: low bins jump above their running average; a steady pulse keeps him nodding on bass-light music
   const bass = (lvl[0] + lvl[1] + lvl[2] + lvl[3]) / 4; bAvg += (bass - bAvg) * .05;
   let hit = false;
@@ -421,12 +470,13 @@ function step(now, hz, draw) {
   const k = st === 'phones' ? Math.min(1, stT / 1.2) : 1;
   if (st === 'phones' && stT > 1.4) { st = 'jam'; stT = 0; }
   // rebuild the sprite only when something visible changed (he is on screen all the time while linked)
-  const pose = op || cur.pose; shownPose = pose;
-  const fo = { pose, n: st === 'jam' && env > .5 && !op ? 1 : 0, k, now, mouth: linked(now) && comp.mouth };
-  const tick = pose === 'couch' ? now / 150 | 0 : pose === 'lay' ? now / 40 | 0 : pose === 'soda' ? +(now % 4000 < 900) : pose === 'wave' ? now / 180 | 0 : 0;
+  const pose = cur.pose === 'float' ? 'float' : op || cur.pose; shownPose = pose;
+  const fo = { pose, act, n: st === 'jam' && env > .5 && !op ? 1 : 0, k, now, mouth: linked(now) && comp.mouth };
+  const tick = pose === 'couch' ? now / 150 | 0 : pose === 'lay' ? now / 40 | 0 : pose === 'float' ? act + (now / 70 | 0) : pose === 'soda' ? +(now % 4000 < 900) : pose === 'wave' ? now / 180 | 0 : 0;
   const key = [fo.pose, fo.n, Math.round(k * 10), fo.mouth, tick].join();
   const fresh2 = key !== fKey; if (fresh2) { fKey = key; fLast = frame(fo); }
-  const f = fLast, S = cur.S;
+  let f = fLast; const S = cur.S;
+  if (pose === 'float') { const [a, b] = f.head, c = Math.cos(fl.ang), s = Math.sin(fl.ang); f = { head: [24 + (a - 24) * c - (b - 20) * s, 20 + (a - 24) * s + (b - 20) * c], hand: null }; }   // where his head is once he's turned
   const X = Math.round(cur.X), Y = Math.round(cur.feet - (FOOT + 1) * S);
   const mir = v => cur.flip ? SW - v : v;
   if (op === 'sleep' && now - lastPart > 1400) { lastPart = now; note(X + mir(f.head[0] + 4) * S, Y + (f.head[1] - 8) * S, S, now, Z_G, '#9fdcff'); }
@@ -439,17 +489,18 @@ function step(now, hz, draw) {
   box = [X, Y, X + SW * S, Y + SH * S];
   if (linked(now) && comp.copy) return;        // the companion is drawing him on top of the apps: don't show two of him
   const L = st === 'jam' && pose === 'lean' ? Math.min(9, Math.round(stT * 18)) : 0;   // body tilts into the EQ (art px at the head)
-  const g = /glitch/.test(Q) || st === 'blink' || now < gEnd || (typeof glitchUntil !== 'undefined' && now < glitchUntil);
+  const g = /glitch/.test(Q) || st === 'blink' || now < gEnd || (typeof glitchUntil !== 'undefined' && now < glitchUntil && !held(now));
   x.save(); x.imageSmoothingEnabled = false;
-  if (!g) { const wide = pose === 'lay' || pose === 'couch' || pose === 'sleep';
+  if (!g && pose !== 'float') { const wide = pose === 'lay' || pose === 'couch' || pose === 'sleep';
     footShadow(x, X + mir(wide ? 22 : 21) * S, Y + (FOOT + 1) * S, S, wide ? 17 : 11, wide ? 2 : 3); }
   if (fresh2) for (const [ck, col] of [[tx, '#00F0FF'], [rx, '#FF2E4D']]) {
     ck.clearRect(0, 0, SW, SH); ck.globalCompositeOperation = 'source-over'; ck.drawImage(sc, 0, 0);
     ck.globalCompositeOperation = 'source-in'; ck.fillStyle = col; ck.fillRect(0, 0, SW, SH);
   }
   if (cur.flip) { x.translate(X * 2 + SW * S, 0); x.scale(-1, 1); }
+  if (pose === 'float') { x.translate(X + 24 * S, Y + 20 * S); x.rotate(fl.ang); x.translate(-X - 24 * S, -Y - 20 * S); }
   const tear = g ? Array.from({ length: SH }, () => Math.random() < .25 ? Math.round(Math.random() * 8 - 4) : 0) : null;
-  const blit = (img, bx) => { for (let y = 0; y < SH; y++) x.drawImage(img, 0, y, SW, 1,
+  const blit = (img, bx) => { if (pose === 'float' && !tear) return x.drawImage(img, bx, Y, SW * S, SH * S); for (let y = 0; y < SH; y++) x.drawImage(img, 0, y, SW, 1,
     bx + (Math.round(L * (FOOT - y) / FOOT) + (tear ? tear[y] : 0)) * S, Y + y * S, SW * S, S); };   // row shear = lean, + tears
   if (g) { x.globalAlpha = .75; blit(rc, X - 3 * S); blit(tc, X + 3 * S); if (Math.random() < .7) { x.globalAlpha = 1; blit(sc, X); } }
   else { x.globalAlpha = .4; blit(tc, X - S); x.globalAlpha = 1; blit(sc, X); }

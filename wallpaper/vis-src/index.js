@@ -1,0 +1,85 @@
+// Music visualisers for the wallpaper, the companion's panel, its full-screen view and the hologram. Built into ../vis.js (npm run build)
+import * as THREE from 'three';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import butterchurn from 'butterchurn';
+import { ears, N } from './core.js';
+import { SCENES, uniforms } from './three-scenes.js';
+import { FLAT } from './flat-scenes.js';
+import { hologram } from './hologram.js';
+import { MILK } from 'neon:picks';                 // put in by build.mjs
+import { LIST, HOLOS, CALM } from './list.js';
+
+const canvas = (w = 2, h = 2) => Object.assign(document.createElement('canvas'), { width: w, height: h });
+const line = (data, w, h = 1) => { const t = new THREE.DataTexture(data, w, h, THREE.RedFormat); t.minFilter = t.magFilter = THREE.LinearFilter; t.wrapT = THREE.RepeatWrapping; t.needsUpdate = true; return t; };
+
+// what stands in for the cover while there is none: a neon record
+function record() { const c = canvas(512, 512), x = c.getContext('2d'), ring = (r, s, w = 1) => { x.beginPath(); x.arc(256, 256, r, 0, 7); x.strokeStyle = s; x.lineWidth = w; x.stroke(); }; x.fillStyle = '#071838'; x.fillRect(0, 0, 512, 512); x.beginPath(); x.arc(256, 256, 226, 0, 7); x.fillStyle = '#020713'; x.fill(); for (let r = 96; r < 222; r += 6) ring(r, 'rgba(0,240,255,' + (.12 + .1 * Math.sin(r)) + ')'); ring(226, '#00f0ff', 4); x.beginPath(); x.arc(256, 256, 78, 0, 7); x.fillStyle = '#ff2e6a'; x.fill(); x.beginPath(); x.arc(256, 256, 11, 0, 7); x.fillStyle = '#020713'; x.fill(); return c; }
+
+// MilkDrop: Butterchurn (MIT, github.com/jberg/butterchurn) runs the presets
+function milk() {
+  const c = canvas(1280, 720), v = (butterchurn.default || butterchurn).createVisualizer(null, c, { width: 1280, height: 720, pixelRatio: 1, textureRatio: 1 }); let now = null;
+  return { c, size(w, h) { c.width = w; c.height = h; v.setRendererSize(w, h); }, show(id) { if (now !== id) v.loadPreset(structuredCloneish(MILK[id]), now ? 1.2 : 0); now = id; },
+    step(dt, A) { v.render({ elapsedTime: dt * (CALM[now]?.[2] ?? 1), audioLevels: { timeByteArray: A.wave, timeByteArrayL: A.wave, timeByteArrayR: A.wave } }); }, end() { c.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext(); } };
+}
+const structuredCloneish = p => ({ ...p, baseVals: { ...p.baseVals }, shapes: p.shapes.map(s => ({ ...s })), waves: p.waves.map(s => ({ ...s })) });   // Butterchurn writes into the preset it's given
+
+// three.js: the 3D scenes
+function three({ clear = false } = {}) {
+  const r = new THREE.WebGLRenderer({ antialias: !clear ? false : true, alpha: clear, powerPreference: 'high-performance' }), U = uniforms(), cam = new THREE.PerspectiveCamera(52, 16 / 9, .1, 400), scene = new THREE.Scene();
+  const spec = new Uint8Array(N * 4), specT = line(spec, N * 4), hist = new Uint8Array(N * 128), histT = line(hist, N, 128), waveB = new Uint8Array(1024), waveT = line(waveB, 1024); U.uSpec.value = specT; U.uHist.value = histT; U.uWave.value = waveT; U.uLin = { value: clear ? 0 : 1 };   // 1: the picture still goes from linear light to the screen's colours (OutputPass)
+  r.setPixelRatio(1);
+  const comp = new EffectComposer(r), bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), .75, .55, .22); comp.addPass(new RenderPass(scene, cam)); comp.addPass(bloom); comp.addPass(new OutputPass());
+  let now = null, S = null, W = 2, H = 2, row = 0, rowT = 0; const at = { yaw: 0, pitch: 0, vy: 0, vp: 0 };   // where you've turned the scene to, and how fast it still turns
+  const drop = () => { if (S) { scene.remove(S.group); S.group.traverse(o => { o.geometry?.dispose(); o.material?.dispose?.(); }); S = null; } };
+  const E = { c: r.domElement, U, cam, r,
+    size(w, h) { W = w; H = h; const k = S?.scale || 1; w = Math.round(w * k); h = Math.round(h * k); r.setSize(w, h, false); comp.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); U.uPR.value = h / 720; U.uAspect.value = w / h; },
+    show(id) {
+      if (now === id) return; now = id; drop(); E.size(W, H);
+      const shape = /^holo-(.+)/.exec(id)?.[1]; S = shape ? hologram(U, shape) : (FLAT[id] || SCENES[id])(U); if (shape) U.uOpen.value = 0; at.yaw = at.pitch = at.vy = at.vp = 0; cam.fov = 52; scene.background = S.bg ? new THREE.Color(S.bg) : clear ? null : new THREE.Color(0); scene.add(S.group); cam.updateProjectionMatrix(); cam.position.set(0, 2, 14); cam.rotation.set(0, 0, 0); bloom.strength = S.bloom ?? .75; E.size(W, H);
+    },
+    art(im) { U.uArt.value?.dispose(); const t = U.uArt.value = new THREE.Texture(im || record()); t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4; t.needsUpdate = true; },
+    turn(dx, dy) { at.vy = -dx * .3; at.vp = dy * .3; at.yaw -= dx * .006; at.pitch += dy * .006; },
+    step(dt, A) {
+      for (let i = 0; i < N * 4; i++) { const p = i / 4, k = p | 0, f = p - k; spec[i] = 255 * (A.spec[k] * (1 - f) + (A.spec[k + 1] ?? A.spec[k]) * f); } specT.needsUpdate = true;
+      U.uTime.value += dt; U.uBass.value = A.bass; U.uMid.value = A.mid; U.uTreble.value = A.treble; U.uBeat.value = A.pulse; U.uDrop.value = A.drop; U.uFlow.value = A.flow; U.uSwell.value = A.swell; waveB.set(A.wave); waveT.needsUpdate = true; if (U.uOpen && !clear) U.uOpen.value = Math.min(1, U.uOpen.value + dt / 1.1);
+      rowT += dt; let n = Math.min(8, Math.floor(rowT / .024)); rowT -= n * .024; for (; n > 0; n--) { row = (row + 1) % 128; for (let i = 0; i < N; i++) hist[row * N + i] = 255 * A.spec[i]; histT.needsUpdate = true; } U.uRow.value = (row + .5) / 128;
+      if (!S) return; if (S.cam) S.cam(cam, U.uTime.value, A); else if (S.orbit) { const [d, h, v] = S.orbit, k = Math.exp(-dt * 2.2); at.yaw += dt * (v * (1 + A.level) + at.vy); at.pitch += dt * at.vp; at.vy *= k; at.vp *= k;
+        const rest = Math.asin(h / Math.hypot(d, h)) + Math.sin(U.uTime.value * .13) * .04, p = Math.max(-1.45, Math.min(1.45, rest + at.pitch)), R = Math.hypot(d, h); at.pitch = p - rest; cam.position.set(Math.sin(at.yaw) * Math.cos(p) * R, Math.sin(p) * R, Math.cos(at.yaw) * Math.cos(p) * R); cam.lookAt(0, 0, 0); }
+      cam.updateMatrixWorld(); U.uInvProj.value.copy(cam.projectionMatrixInverse); U.uCamWorld.value.copy(cam.matrixWorld); S.update?.(dt, A, U, cam); if (clear) r.render(scene, cam); else comp.render(dt);
+    },
+    end() { drop(); U.uArt.value?.dispose(); comp.dispose(); r.dispose(); r.forceContextLoss(); } };
+  return E;
+}
+
+const ALL = new Set([...LIST.map(x => x.id), ...HOLOS.map(x => 'holo-' + x.id)]);
+// one visualiser at a time, drawn wherever asked; a change fades from the last picture into the new one
+export function create({ w = 1280, h = 720 } = {}) {
+  const A = ears(), eng = {}; let id = null, W = w, H = h, still = null, fade = 1, bad = null, pic = null;
+  const kind = i => MILK[i] ? 'milk' : 'three', get = k => { if (!eng[k]) { eng[k] = (k === 'milk' ? milk : three)(); eng[k].size(W, H); eng[k].art?.(pic); eng[k].c.addEventListener('webglcontextlost', () => { delete eng[k]; }, { once: true }); } return eng[k]; };
+  const V = { A, get id() { return id; }, get error() { return bad; }, get fading() { return fade < 1; },
+    size(a, b) { a = Math.max(2, Math.round(a)); b = Math.max(2, Math.round(b)); if (a === W && b === H) return; W = a; H = b; for (const k in eng) eng[k].size(W, H); },
+    set(i) { i ??= null; if (i === id || i && !ALL.has(i)) return; const c = id && eng[kind(id)]?.c; if (c && !bad && fade > .5) { still = canvas(W, H); try { V.draw(still.getContext('2d'), 0, 0, W, H); } catch { still = null; } } id = i; bad = null; fade = still ? 0 : 1; },
+    art(im) { im ||= null; if (im === pic) return; pic = im; eng.three?.art(pic); },   // the playing cover: a picture or canvas, null = none
+    turn(dx, dy) { if (LIST.find(x => x.id === id)?.spin) eng.three?.turn(dx, dy); },   // pixels the mouse moved while it held the scene
+    step(dt, spec, wave) { A.hear(spec, wave, dt); fade = Math.min(1, fade + dt / .8); if (fade === 1) still = null; if (!id || bad) return; const k = kind(id); try { const e = get(k); e.show(id); e.step(dt, A); } catch (e) { bad = String(e?.message || e); console.log('[vis]', id, bad); } },
+    draw(x, l, t, a, b) { const c = id && eng[kind(id)]?.c; if (c && !bad) { const s = CALM[id]; if (s) x.filter = `brightness(${s[0]}) saturate(${s[1]})`; x.drawImage(c, l, t, a, b); if (s) x.filter = 'none'; } if (still) { const g = x.globalAlpha; x.globalAlpha = g * (1 - fade * fade * (3 - 2 * fade)); x.drawImage(still, l, t, a, b); x.globalAlpha = g; } },
+    end() { for (const k in eng) { eng[k].end(); delete eng[k]; } still = null; id = null; } };
+  return V;
+}
+// keeps V's cover up to date in the companion's pages while a scene that shows it is on. ask: gives the cover's address
+const ARTY = new Set([...LIST.filter(x => x.art).map(x => x.id), ...HOLOS.filter(x => x.art).map(x => 'holo-' + x.id)]);
+export function covers(V, ask) { let url, id = null, at = 0; const T = setInterval(async () => { if (!ARTY.has(V.id)) { id = V.id; return; } if (V.id === id && Date.now() - at < 4000) return; id = V.id; at = Date.now(); const u = await Promise.resolve(ask()).catch(() => url) || null; if (u === url) return; url = u; if (!u) return V.art(null); const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => u === url && V.art(im); im.onerror = () => { if (u === url) url = undefined; }; im.src = u; }, 300); return () => clearInterval(T); }
+// the hologram: see-through, one of HOLOS
+export function holo(c, w, h) { const A = ears(), e = three({ clear: true }); let id = null; e.size(w, h); e.art(null); return { A, get id() { return id; }, art: e.art, show: k => e.show(id = 'holo-' + (HOLOS.some(x => x.id === k) ? k : 'globe')), U: e.U, step(dt, spec, wave) { A.hear(spec, wave, dt); e.step(dt, A); }, draw(x, l, t, a, b) { x.drawImage(e.c, l, t, a, b); }, end: () => e.end() }; }
+
+// this PC's own sound (companion only). Chromium gives it only together with a screen: the picture is dropped at once and never used
+export async function listen() {
+  const s = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }); s.getVideoTracks().forEach(x => x.stop()); const off = () => s.getTracks().forEach(x => x.stop()); if (!s.getAudioTracks().length) { off(); throw Error('no sound track'); }
+  const ctx = new AudioContext(), an = ctx.createAnalyser(); an.fftSize = 4096; an.smoothingTimeConstant = .5; ctx.createMediaStreamSource(new MediaStream(s.getAudioTracks())).connect(an);
+  const buf = new Uint8Array(an.frequencyBinCount), wave = new Uint8Array(1024), all = new Uint8Array(an.fftSize), spec = new Float32Array(N), hz = ctx.sampleRate / an.fftSize, edge = i => 32 * 2 ** (i * 9 / N) / hz;
+  return { spec, wave, read() { an.getByteFrequencyData(buf); an.getByteTimeDomainData(all); wave.set(all.subarray(0, 1024)); let top = 0; for (let i = 0; i < N; i++) { const a = Math.floor(edge(i)), b = Math.max(a + 1, Math.floor(edge(i + 1))); let v = 0; for (let k = a; k < b && k < buf.length; k++) v = Math.max(v, buf[k]); spec[i] = (v / 255) ** 1.8; top = Math.max(top, spec[i]); } return top; }, stop() { off(); ctx.close(); } };
+}
+export { LIST as list, HOLOS as holos };

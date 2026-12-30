@@ -3,7 +3,7 @@
 // gets the user's current skills, plugins, MCPs, settings and memory, and forwards its events to a small bubble overlay.
 // Permissions work like the terminal: what settings allow just runs, anything else is asked in the bubble
 // (approve-mcp.js is the --permission-prompt-tool). One conversation per tab via --resume; "stop" / Ctrl+Enter kill the running request.
-const { app, BrowserWindow, ipcMain, globalShortcut, screen, Menu, Tray, nativeImage, desktopCapturer, dialog, safeStorage, session: ses, WebContentsView, shell, clipboard, Notification } = require('electron');
+const { app, BrowserWindow, ipcMain, globalShortcut, screen, Menu, Tray, nativeImage, desktopCapturer, dialog, powerSaveBlocker, session: ses, WebContentsView, shell, clipboard, Notification } = require('electron');
 app.commandLine.appendSwitch('enable-smooth-scrolling');   // animated wheel scrolling everywhere, claude.ai panel included
 if (!app.requestSingleInstanceLock()) app.exit(0);
 // a stray error in a callback must not pop Electron's "A JavaScript error occurred" dialog: log it and keep running
@@ -575,6 +575,7 @@ async function updateApp() {
       const a = path.join(from, e.name), b = path.join(to, e.name); if (e.isDirectory()) { fs.mkdirSync(b, { recursive: true }); tree(a, b, path.join(bk, e.name)); } else put(a, b, path.join(bk, e.name)); } };
     tree(src, __dirname, bak);
     const wk = path.join(top, 'wallpaper', 'walkman.js'); if (fs.existsSync(wk)) put(wk, path.join(__dirname, 'walkman.js'), path.join(bak, 'walkman.js'));   // he lives next to index.html too
+    const vs = path.join(top, 'wallpaper', 'vis.js'); if (fs.existsSync(vs)) put(vs, path.join(__dirname, 'vis.js'), path.join(bak, 'vis.js'));
     if (fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8') !== pkgOld) await sh('npm.cmd', ['install'], 600e3, __dirname);
     fs.writeFileSync(VER_FILE, JSON.stringify({ sha, at: new Date().toISOString() }));
     return '✓ Neon Companion (updated to ' + sha.slice(0, 7) + '; replaced files backed up in .update-backup)';
@@ -682,15 +683,15 @@ app.whenReady().then(() => {
   win.loadFile('index.html');
   win.webContents.on('render-process-gone', (_, d) => { fs.appendFile(path.join(app.getPath('userData'), 'main-error.log'), `${new Date().toISOString()} renderer gone ${d.reason}\n`, () => {}); if (d.reason !== 'clean-exit') win.webContents.reload(); });
   win.webContents.on('console-message', (e, lvl, msg) => { const m = typeof e?.message === 'string' ? e.message : msg; if (/^\[(tab|page error)\]/.test(m || '')) fs.appendFile(path.join(app.getPath('userData'), 'page.log'), new Date().toISOString() + ' ' + m + '\n', () => {}); });   // diagnostics
-  ses.defaultSession.setPermissionRequestHandler((_wc, perm, cb) => cb((VOICE && perm === 'media') || (perm === 'display-capture' && _wc === win?.webContents)));   // microphone for push-to-talk; the visualiser's sound
-  ses.defaultSession.setDisplayMediaRequestHandler((q, cb) => { if (q.frame !== win?.webContents.mainFrame) return cb({}); desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 0, height: 0 } }).then(l => cb(l[0] ? { video: l[0], audio: 'loopback' } : {}), () => cb({})); });   // play.js: the PC's own sound, picture dropped there
+  ses.defaultSession.setPermissionRequestHandler((_wc, perm, cb) => cb((VOICE && perm === 'media') || (perm === 'display-capture' && hears(_wc))));   // microphone for push-to-talk; the visualiser's sound
+  ses.defaultSession.setDisplayMediaRequestHandler((q, cb) => { if (![win, fullWin, holoWin].some(w => w && !w.isDestroyed() && w.webContents.mainFrame === q.frame)) return cb({}); desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 0, height: 0 } }).then(l => cb(l[0] ? { video: l[0], audio: 'loopback' } : {}), () => cb({})); });   // vis.js: the PC's own sound, picture dropped there
   startBridge();
   findBins().then(() => { loadLocalModels(); refreshAuth().then(a => { if (a.gemini?.in) loadGeminiModels(); }); send('apps', { apps: appsState(), dl: dlState(), providers: provList() }); });
   setTimeout(checkUpdates, 60e3); setInterval(checkUpdates, 6 * 3600e3);   // keeps the Update button honest
   win.webContents.on('did-finish-load', () => { send('settings', st); focusDim(); send('game', { on: gameMode() }); if (st.app) setApp(true); });
 
 
-  ipcMain.on('mouse', (_, over) => st.app || win.setIgnoreMouseEvents(!over, { forward: true }));
+  ipcMain.on('mouse', (e, over) => e.sender === holoWin?.webContents ? holoWin.setIgnoreMouseEvents(!over || !!holoWin.leaving) : st.app || win.setIgnoreMouseEvents(!over, { forward: true }));
   ipcMain.on('app', (_, a) => a === 'min' ? win.minimize() : a === 'max' ? setMax(!st.appMax) : a === 'claude' ? (spOn ? (spOn = false, send('spview', false), setBigWin(true)) : setBigWin(!st.claudeWeb))   // ◐ from Spotify = claude.ai
     : a === 'claudeai' ? openClaudeAi() : a === 'spotify' ? toggleSp() : a === 'spoff' ? toggleSp(false)
     : a === 'menuclosed' ? (showClaude(st.app), send('claude-shot', null)) : setApp(a === 'on', a === 'dock'));
@@ -718,19 +719,28 @@ app.whenReady().then(() => {
   ipcMain.on('cancel', (_, tab) => tab === 'all'   // the "stop" safeword: every tab's run and every pending permission prompt
     ? new Set([...runs.keys(), ...[...pending.values()].map(r => r.tab)]).forEach(t => cancel(t)) : cancel(tab ?? tabNow));
   ipcMain.on('approve-answer', (_, a) => answer(a.id, a.how));
-  ipcMain.on('state', (_, s) => { comp = s; push(); });
+  ipcMain.on('state', (_, s) => { comp = s; push(); holoHim(); });
   ipcMain.on('warm', () => {                                 // chat opened: have the model ready before you've finished typing
     prewarm();
   });
   // the page has played his teleport-out at the dragged spot: forget it and let the wallpaper teleport him in at home
-  win.webContents.on('did-start-loading', () => { chatOpen = false; });   // the page says so itself once the chat is open again
-  win.on('focus', () => { warmBack(); focusDim(); }); win.on('blur', coolBack); for (const e of ['minimize', 'restore', 'show', 'hide']) win.on(e, () => focusDim());
-  ipcMain.on('focus-back', (_, closed) => { chatOpen = !closed; focusDim(); if (closed) focusBack(); else if (handing) { back?.kill(); back = null; handing = false; } });   // the chat closed / opened again
+  win.webContents.on('did-start-loading', () => { chatOpen = false; visMenu = false; if (!pcWin) health.stop(); });   // the page says so itself once the chat is open again
+  win.on('focus', () => { warmBack(); focusDim(); }); win.on('blur', () => { coolBack(); if (st.app) focusDim(); }); for (const e of ['minimize', 'restore', 'show', 'hide']) win.on(e, () => focusDim());
+  ipcMain.on('focus-back', (_, closed) => { chatOpen = !closed; focusDim(); if (closed) { if (!fullWin) focusBack(); else if (fullWin.isVisible() && win.isFocused()) fullWin.focus(); } else if (handing) { back?.kill(); back = null; handing = false; } });   // the chat closed / opened again
   ipcMain.on('unpin', () => { if (st.lock) return; pin = null; comp.copy = false; send('pin', pinInfo()); push({ teleport: 1 }); });
   // drag him while the chat is open (window follows the cursor, kept inside the work area); lock = stay there, on top, across restarts
-  ipcMain.on('drag', (_, on) => {
+  const keepSpot = () => { const pos = win.getPosition(); lastPos = pos; st.home = { pos, box: lastBox || st.home?.box || [OW - 130, OH - 104, OW - 34, OH - 24] }; if (st.lock) st.pin = pin = { pos, box: st.home.box }; save(); };
+  ipcMain.on('drag', (e, on, box) => {
+    if (e.sender === holoWin?.webContents) { holoGrab = on && !holoWin.leaving ? [holoWin.getPosition(), screen.getCursorScreenPoint()] : null; return; }
     if (st.app) return;
     clearInterval(dragT); dragT = null;
+    if (st.noAvatar) {                                      // only the chat: its window goes exactly where the cursor goes, on any screen, until the chat itself meets the edge
+      if (!on) return keepSpot();
+      const [wx, wy] = win.getPosition(), c0 = screen.getCursorScreenPoint(), r = Array.isArray(box) && box.length === 4 && box.every(Number.isFinite) ? box : [0, 0, OW, OH]; let last = '';
+      dragT = setInterval(() => { const c = screen.getCursorScreenPoint(); if (last === (last = c.x + ',' + c.y)) return; const a = screen.getDisplayNearestPoint(c).workArea;
+        win.setBounds({ x: Math.round(Math.max(a.x - r[0], Math.min(a.x + a.width - r[2], wx + c.x - c0.x))), y: Math.round(Math.max(a.y - r[1], Math.min(a.y + a.height - r[3], wy + c.y - c0.y))), width: OW, height: OH }); }, Math.max(4, Math.floor(1000 / (screen.getPrimaryDisplay().displayFrequency || 60))));
+      return;
+    }
     if (!on) { if (pin) { pin.pos = win.getPosition(); if (st.lock) { st.pin = pin; save(); } } return send('pin', pinInfo()); }
     if (!lastBox) return;
     pin = pin || { pos: win.getPosition(), box: lastBox };
@@ -748,6 +758,7 @@ app.whenReady().then(() => {
       win.setBounds({ x, y, width: OW, height: OH }); if (moved) send('wp-box', { box: pin.box });   // page relayout only at the screen edge
     }, Math.max(4, Math.floor(1000 / (screen.getPrimaryDisplay().displayFrequency || 60))));
   });
+  ipcMain.on('shift', (_, top) => { if (st.app || !st.noAvatar || dragT || !(top >= 0 && top < 2000)) return; const [x, y] = win.getPosition(), a = screen.getDisplayNearestPoint({ x: x + OW / 2 | 0, y: Math.round(y + top) }).workArea; if (y + top >= a.y) return; win.setBounds({ x, y: Math.ceil(a.y + 4 - top), width: OW, height: OH }); keepSpot(); });   // the chat grew past the top of the screen
   ipcMain.on('lock', () => {
     st.lock = !st.lock;
     if (st.lock && !pin && lastBox) pin = { pos: win.getPosition(), box: lastBox };
@@ -757,7 +768,7 @@ app.whenReady().then(() => {
   win.webContents.on('did-finish-load', () => { send('pin', pinInfo()); if (pin || lastBox) send('wp-box', { box: pin ? pin.box : lastBox }); });
   ipcMain.on('teleport', () => push({ teleport: 1 }));
   // right-click on him: the styled menu drawn in the overlay page (the tray keeps the native menu)
-  ipcMain.on('menu', async () => { await Promise.all([freezeClaude(), loadLocalModels()]); win.focus(); win.webContents.focus(); send('menu', { bright: brightNow, models: MODELS, modelNews: newsText(), providers: provList(), plist, styles: Object.keys(STYLES), st, auth, game: gameMode() ? { claude: 'haiku', chatgpt: gmModel('chatgpt'), gemini: gmModel('gemini') } : null, updates, apps: appsState(), dl: dlState() }); refreshAuth(); });
+  ipcMain.on('menu', async () => { await Promise.all([freezeClaude(), loadLocalModels()]); win.focus(); win.webContents.focus(); send('menu', { bright: brightNow, night: nightView(), models: MODELS, modelNews: newsText(), providers: provList(), plist, styles: Object.keys(STYLES), st: { ...st }, auth, game: gameMode() ? { claude: 'haiku', chatgpt: gmModel('chatgpt'), gemini: gmModel('gemini') } : null, updates, apps: appsState(), dl: dlState() }); refreshAuth(); });
   // chat tabs: each tab keeps its own Claude session, other providers' sessions and API history
   ipcMain.on('tab', (_, { act, id }) => {               // a running reply keeps going in its own tab (see als)
     // each tab keeps its own conversation AND its own model + talking style (picked when the tab opens)
@@ -773,8 +784,7 @@ app.whenReady().then(() => {
     chat: () => { win.focus(); send('open'); }, look: lookAtScreen, provider: () => setProvider(a.v), login: () => login(APPS[a.v] ? a.v : a.p || st.provider), logout: () => logout(a.p || st.provider),
     install: () => installApp(a.v), pull: () => pullModel(a.v), updone: () => updateAll(a.v),
     model: () => st.provider === 'claude' ? setSetting('model', a.v) : (st.pmodel[st.provider] = a.v, setSetting('pmodel', st.pmodel)), style: () => setSetting('style', a.v),
-    update: () => updateAll(), bigwin: () => setBigWin(a.v === 'web'), cover: () => { st.cover = !st.cover; save(); push(); send('settings', st); },   // album cover on the wallpaper
-    lyrics: () => { st.lyrics = !st.lyrics; ly.uri = ly.lines = null; save(); push({ lyrics: null }); lyTick(); send('settings', st); },
+    update: () => updateAll(), bigwin: () => setBigWin(a.v === 'web'), avatar: avatarFlip, float: () => { st.float = !st.float; save(); push(); send('settings', st); },   // weightless on the wallpaper (walkman.js)
     alert: () => {                                         // the '!' pop-up: Esc dismisses it, so hold Esc globally for its 5 s only
       if (artWin) return;                                  // Esc belongs to the artwork while that's open; the pop-up goes by itself
       clearTimeout(alertEscT); globalShortcut.unregister('Escape');
@@ -836,7 +846,7 @@ function startHook() {
       { windowsHide: true, timeout: 120e3 }, () => startHook()); }
   if (!mt(exe)) return;
   hook = spawn(exe, [], { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] }); let buf = '';
-  hook.stdout.on('data', d => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { const l = buf.slice(0, i).trim(); buf = buf.slice(i + 1); /^(FG|KEY|FULL|GAME|DESK) /.test(l) ? onForeground(l) : onHook(l.split('\t')); } });
+  hook.stdout.on('data', d => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { const l = buf.slice(0, i).trim(); buf = buf.slice(i + 1); /^(FG|KEY|FULL|GAME|DESK|HIM)\b/.test(l) ? onForeground(l) : onHook(l.split('\t')); } });
   hookGame(); hook.on('error', () => {}); hook.on('exit', () => { hook = null; if (!quitting) setTimeout(startHook, 3000); });
 }
 const hookGame = () => hook?.stdin.write(`game ${+gameMode()}\n`);   // game mode: Alt + cursor is off, the game gets its clicks
@@ -1001,6 +1011,8 @@ const menu = () => Menu.buildFromTemplate([
   { label: 'Chat', click: () => { win.focus(); send('open'); } },
   { label: 'Pop out / dock the chat', click: () => setApp(!st.app) },
   { label: 'Look at my screen', click: lookAtScreen },
+  { label: 'Avatar', type: 'checkbox', checked: !st.noAvatar, click: avatarFlip },
+  { label: 'Hologram', type: 'checkbox', checked: !!holoWin, click: () => holoSet(!holoWin) },
   { label: 'Focus mode', submenu: [['Off', null], ['25 minutes', 25], ['50 minutes', 50], ['2 hours', 120], ['Until I turn it off', 0]].map(([label, m]) => ({ label, type: 'radio', checked: m === null ? !st.focus : m === 0 && !!st.focus && !st.focus.until, click: () => focusSet(m) })) },
   { type: 'separator' },
   { label: 'Model', submenu: Object.entries(MODELS).map(([k, label]) => ({ label, type: 'radio', checked: st.model === k, click: () => setSetting('model', k) })) },
@@ -1138,6 +1150,13 @@ function homeFor(box, W) {
   const y = Math.round(Math.max(b.y, Math.min(b.y + b.height - OH, b.y + bx[3] + 30 - OH)));   // 30 px under his feet so his shadow isn't clipped
   return { x, y, box: [bx[0] + b.x - x, bx[1] + b.y - y, bx[2] + b.x - x, bx[3] + b.y - y] };
 }
+// right-click him on the wallpaper = the chat. althook.exe catches it, with room around him, whichever app is active
+const HIM_PAD = 30;
+function tellHim(d) {
+  const b = screen.getPrimaryDisplay().bounds, k = b.width / (d.W || b.width), on = d.box && !st.app && !st.noAvatar && !pin && !comp.copy;
+  const p = (i, s) => screen.dipToScreenPoint({ x: Math.round(b.x + d.box[i] * k + s * HIM_PAD), y: Math.round(b.y + d.box[i + 1] * k + s * HIM_PAD) });
+  hook?.stdin.write(on ? `him ${[p(0, -1), p(2, 1)].map(q => q.x + ' ' + q.y).join(' ')}\n` : 'him\n');
+}
 let coverBox = null;   // where the wallpaper shows the album cover, or null
 function follow(d) {
   const b0 = screen.getPrimaryDisplay().bounds, now = Date.now();
@@ -1147,6 +1166,8 @@ function follow(d) {
   wallSeen = now; coverBox = d.art ? d.art.map(v => v * b0.width / d.W) : null;
   const home = d.box && homeFor(d.box, d.W);
   if (home && !pin) { lastPos = [home.x, home.y]; lastBox = home.box; }   // remember his home window spot always, big window or not
+  tellHim(d);
+  if (st.noAvatar) return;                                // nobody to follow: the chat stays where you put it
   if (st.app) return send('wp-pose', { pose: d.pose, flip: d.flip });   // app mode: the window is yours to move, he lives inside it
   if (pin) return send('wp-box', { box: pin.box, pose: d.pose, flip: d.flip });   // dragged / locked: stay put, keep his live pose
   if (!home) return send('wp-box', { box: null });
@@ -1155,7 +1176,90 @@ function follow(d) {
   send('wp-box', { box: lastBox, pose: d.pose, flip: d.flip });
 }
 const clients = new Set(); let comp = { mood: 'idle', mouth: false };
-const push = extra => { const m = 'data: ' + JSON.stringify({ ...comp, cover: !!st.cover, lyOn: !!st.lyrics, ly: lyAt(), ...extra }) + '\n\n'; for (const c of clients) c.write(m); };
+// the one place that says where he is and whether he may move. away: not on the wallpaper. stay: he's there even without music. hold: no teleports by himself ('click': only when you click him)
+// The chat always has him while it is open (comp.copy); st.vis.solo: the hologram runs without him
+const withHolo = () => !!holoWin && !st.vis.solo && !st.noAvatar;
+const stage = () => ({ away: st.noAvatar ? 'off' : withHolo() ? 'holo' : '', stay: !!holoWin && !withHolo(), hold: visMenu || !!fullWin || withHolo() ? true : holoWin ? 'click' : false });
+const push = extra => { const m = 'data: ' + JSON.stringify({ ...comp, cover: !!st.cover, vis: visWall(), eq: st.vis.eq && !/^(cover|relief)$/.test(visWall()), ...stage(), lyOn: !!st.lyrics, lyStyle: st.lyrics, lyBox: st.vis.lyBox, lyCol: st.vis.lyCol, lyGlow: st.vis.lyGlow, float: !!st.float, ly: lyAt(), ...extra }) + '\n\n'; for (const c of clients) c.write(m); };
+// ---- the music visualiser (vis.js, built from wallpaper/vis-src). st.vis = { id: the last one picked (null: none yet), on: it is on the wallpaper, lyBox: where the lyrics window is, eq: the wallpaper's EQ bars,
+// shape: the hologram's, solo: he waits on the wallpaper instead of standing by it, cover: the album cover was on until the visualiser took the wallpaper }. Full screen: vis.html. Hologram: holo.html
+const visWall = () => st.vis.on ? st.vis.id : null, visCover = was => { const is = !!visWall(); if (is && !was && st.cover) { st.cover = false; st.vis.cover = true; } else if (was && !is && st.vis.cover) { st.cover = true; st.vis.cover = false; } else return; send('settings', st); };   // a visualiser starts without the cover; it can be switched on again over it
+{ const v = st.vis || {}, gone = /^(cells|graffiti|witchcraft|spiral|heaven|cubetrace|city|galaxy|supernova|ridge|tunnel|ferro|burst|aurora|liquid|rain|rings)$/.test(v.id); st.vis = { id: null, eq: true, shape: 'globe', cover: false, solo: false, ...v, ...(gone && { id: null }) }; st.vis.on = !!st.vis.id && v.on !== false && v.wall !== false; delete st.vis.wall; if (st.lyrics === true || /^(word|karaoke)$/.test(st.lyrics)) st.lyrics = 'road'; if (v.on === undefined && visWall() && st.cover) { st.cover = false; st.vis.cover = true; } }
+let fullWin = null, holoWin = null, visMenu = false, awake = 0;   // any of the three open, or a visualiser on the wallpaper: he doesn't teleport (walkman.js)
+const hears = wc => [win, fullWin, holoWin].some(w => w && !w.isDestroyed() && w.webContents === wc);   // pages that may measure the PC's sound
+let hudSet = [null, 0];   // Rainmeter writes its file a moment after it was asked
+const visNow = () => ({ ...st.vis, cover: !!st.cover, lyrics: st.lyrics || '', hud: Date.now() - hudSet[1] < 4000 ? hudSet[0] : hudOn(), holo: !!holoWin && (!holoWin.leaving || !!holoWin.again), avatar: !st.noAvatar });
+const visTell = () => { const s = visNow(); for (const w of [win, fullWin, holoWin]) if (w && !w.isDestroyed()) w.webContents.send('vis', s); };
+function visSet(a) {
+  const was = !!visWall(), name = v => typeof v === 'string' && /^[a-z]{2,20}$/.test(v); if (name(a?.id)) st.vis.id = a.id; if (a?.full) a.on = true; if (name(a?.shape)) st.vis.shape = a.shape;
+  if (typeof a?.on === 'boolean') { st.vis.on = a.on; if (a.on) st.vis.id ||= 'blackhole'; } if (typeof a?.eq === 'boolean') st.vis.eq = a.eq; if (Array.isArray(a?.lyBox) && a.lyBox.length === 2 && a.lyBox.every(v => v >= 0 && v <= 1)) st.vis.lyBox = a.lyBox; if (/^#[0-9a-f]{6}$/i.test(a?.lyCol)) st.vis.lyCol = a.lyCol; if (typeof a?.lyGlow === 'boolean') st.vis.lyGlow = a.lyGlow;
+  if (typeof a?.solo === 'boolean') { st.vis.solo = a.solo; if (holoWin) { send('holo', withHolo()); holoHim(); } }
+  visCover(was); if (typeof a?.cover === 'boolean') { st.cover = a.cover; st.vis.cover = false; } if (typeof a?.hud === 'boolean' && hudOn() !== null && visNow().hud !== a.hud) hudFlip(a.hud);
+  if (['', 'road', 'box'].includes(a?.lyrics)) { const had = !!st.lyrics; st.lyrics = a.lyrics; if (had !== !!st.lyrics) { ly.uri = ly.lines = null; push({ lyrics: null }); lyTick(); } }
+  save(); push(); if (a?.full) visFull(); if (typeof a?.holo === 'boolean') holoSet(a.holo); visTell(); return visNow();
+}
+async function visFull() {
+  if (fullWin) return fullWin.focus();
+  const w = fullWin = new BrowserWindow({ ...screen.getDisplayMatching(win.getBounds()).bounds, title: 'Visualiser', frame: false, transparent: true, resizable: false, movable: false, hasShadow: false, show: false, webPreferences: { preload: path.join(__dirname, 'preload.js') } });
+  push(); w.on('closed', () => { fullWin = null; push(); if (awake) powerSaveBlocker.stop(awake); awake = 0; });
+  // over the taskbar while you use it or him, but Alt+Tab still works. He (or the chat) always stays in front of it; the big window covers it like any app. Calling him from another app doesn't bring it along
+  // Leaving steps back at once: a moment later it would land on top of the app you switched to
+  let ours = false; const back = () => { if (w.isDestroyed()) return; if (w.isAlwaysOnTop()) w.setAlwaysOnTop(false); setTimeout(() => { ours &&= !!BrowserWindow.getFocusedWindow(); }, 200); };
+  const front = () => { if (w.isDestroyed() || win.isDestroyed()) return; const me = w.isFocused(); if (me || ours && win.isFocused() && !st.app) { ours = true; w.setAlwaysOnTop(true, 'screen-saver'); } if (!st.app || !me) win.moveTop(); };
+  for (const x of [w, win]) x.on('focus', front).on('blur', back); w.on('closed', () => { if (!win.isDestroyed()) win.off('focus', front).off('blur', back); });
+  try { await w.loadFile('vis.html'); } catch { return w.isDestroyed() || w.destroy(); } if (w.isDestroyed()) return;
+  send('chat-away'); w.show(); w.focus(); awake = powerSaveBlocker.start('prevent-display-sleep'); w.webContents.send('vis', visNow());
+  w.webContents.executeJavaScript('start()', true).catch(() => {});   // true = counts as your click, which Chromium wants before it hands over the PC's sound
+  setTimeout(() => { if (!w.isDestroyed() && !w.isFocused()) hook?.stdin.write(`front ${w.getNativeWindowHandle().readUInt32LE(0)}\n`); }, 300);
+}
+// he leaves the wallpaper (or the big window), comes up in the middle of the screen, puts the projector down; closing plays it backwards
+const holoHim = () => { if (holoWin && !holoWin.isDestroyed()) holoWin.webContents.send('him', withHolo() && !comp.copy); };   // comp.copy: the chat has him
+// PC health in a window of its own (pc.html): any size, any screen, its own taskbar button. He goes back to the wallpaper and can be called for something else meanwhile
+let pcWin = null;
+const pcNow = () => pcWin && { top: pcWin.isAlwaysOnTop(), max: pcWin.isMaximized() };
+function pcAct(a) {
+  if (a === 'open') { if (pcWin) { if (pcWin.isMinimized()) pcWin.restore(); pcWin.show(); pcWin.focus(); } else pcPop(); return pcNow(); }
+  if (!pcWin || a === 'state') return pcNow(); if (a === 'close') { pcWin.close(); return null; } if (a === 'min') pcWin.minimize(); if (a === 'max') pcWin.isMaximized() ? pcWin.unmaximize() : pcWin.maximize();
+  if (a === 'top') { const on = !pcWin.isAlwaysOnTop(); pcWin.setAlwaysOnTop(on); st.pcWin = { ...st.pcWin, top: on }; save(); } return pcNow();
+}
+async function pcPop() {
+  const a = screen.getDisplayMatching(win.getBounds()).workArea, o = st.pcWin?.box, on = o && screen.getAllDisplays().some(({ workArea: d }) => o.x + 80 < d.x + d.width && o.x + o.width - 80 > d.x && o.y >= d.y - 8 && o.y + 40 < d.y + d.height), W = Math.min(940, a.width), H = Math.min(660, a.height), icon = path.join(__dirname, 'icon.ico');
+  const w = pcWin = new BrowserWindow({ ...(on ? o : { width: W, height: H, x: Math.round(a.x + (a.width - W) / 2), y: Math.round(a.y + (a.height - H) / 2) }), minWidth: 460, minHeight: 380, frame: false, show: false, title: 'PC health', backgroundColor: '#06122e', ...(fs.existsSync(icon) && { icon }), webPreferences: { preload: path.join(__dirname, 'preload.js') } });
+  w.setAlwaysOnTop(!!st.pcWin?.top); let t = 0; const note = () => { clearTimeout(t); t = setTimeout(() => { if (w.isDestroyed()) return; st.pcWin = { ...st.pcWin, box: w.getNormalBounds() }; save(); }, 500); }, tell = () => w.isDestroyed() || w.webContents.send('pc-win', pcNow());
+  w.on('move', note); w.on('resize', note); w.on('maximize', tell); w.on('unmaximize', tell); w.on('closed', () => { clearTimeout(t); pcWin = null; health.stop(); send('pc-out', false); });
+  send('pc-out', true); send('chat-away');
+  try { await w.loadFile('pc.html'); } catch { return w.isDestroyed() || w.destroy(); } if (w.isDestroyed()) return; w.show(); w.focus();
+}
+let holoGrab = null;
+function holoMouse(w) {   // where the mouse is, asked for directly: Windows can drop the hook Electron forwards it with, and then nothing on the hologram could be clicked
+  let was = ''; const T = setInterval(() => { if (w.isDestroyed()) return clearInterval(T); const c = screen.getCursorScreenPoint(), b = w.getBounds();
+    if (holoGrab) { const a = screen.getDisplayNearestPoint(c).workArea, [[x, y], c0] = holoGrab;   // its foot, with the buttons, stays on the screen
+      w.setBounds({ x: Math.round(Math.max(a.x - 100, Math.min(a.x + a.width - b.width + 80, x + c.x - c0.x))), y: Math.round(Math.max(a.y - 200, Math.min(a.y + a.height - b.height, y + c.y - c0.y))), width: b.width, height: b.height }); return; }
+    const k = c.x - b.x + ',' + (c.y - b.y); if (k !== was) { was = k; w.webContents.send('at', c.x - b.x, c.y - b.y); } }, 16); w.on('closed', () => { clearInterval(T); holoGrab = null; });
+}
+async function holoSet(on, menu) {                // menu: put away with its own ×, so its menu comes back
+  if (!on) { const w = holoWin; if (!w) return; w.again = false; if (w.leaving) return; w.leaving = true; w.menu = !!menu; holoGrab = null; w.setIgnoreMouseEvents(true); visTell(); w.webContents.send('holo-out'); setTimeout(() => w.isDestroyed() || w.destroy(), 3500); return; }   // stuck page: gone anyway
+  if (holoWin) { if (holoWin.leaving) holoWin.again = true; return; }   // still packing up: a new one as soon as it's gone
+  const S = Math.max(2, Math.min(4, lastBox ? Math.round((lastBox[2] - lastBox[0]) / 48) : 2)), W = 400, H = 330 + 46 * S, a = screen.getPrimaryDisplay().workArea;
+  const w = holoWin = new BrowserWindow({ x: Math.round(a.x + (a.width - W) / 2), y: Math.round(a.y + (a.height - H) / 2), width: W, height: H, frame: false, transparent: true, resizable: false, skipTaskbar: true, focusable: false, hasShadow: false, show: false, webPreferences: { preload: path.join(__dirname, 'preload.js'), backgroundThrottling: false } });
+  w.setAlwaysOnTop(true, 'screen-saver'); w.setIgnoreMouseEvents(true);
+  w.on('closed', () => { holoWin = null; push(); send('holo', false); if (w.again) holoSet(true); visTell(); if (w.menu && !w.again && !gameMode()) { win.focus(); send('vis-menu'); } });   // put away: back to where you picked it
+  push(); send('chat-away'); send('holo', withHolo()); visTell();
+  try { await w.loadFile('holo.html', { query: { s: String(S), k: st.vis.shape } }); } catch { return w.isDestroyed() || w.destroy(); } if (w.isDestroyed()) return;
+  w.showInactive(); holoMouse(w); w.webContents.send('vis', visNow()); w.webContents.executeJavaScript(`start(${withHolo()})`, true).catch(() => {});
+}
+// off: he teleports out of the chat and the chat's window is all that moves from then on. On: he teleports in right under the chat, wherever it is; the wallpaper is told first that the chat has him, so he never shows up there as well
+function avatarFlip() {
+  st.noAvatar = !st.noAvatar;
+  if (!st.noAvatar && (st.app || chatOpen)) { comp = { ...comp, copy: true };
+    if (!st.app) { const [x0, y0] = win.getPosition(), a = screen.getDisplayMatching(win.getBounds()).workArea, x = Math.max(a.x, Math.min(a.x + a.width - OW, x0)), y = Math.max(a.y, Math.min(a.y + a.height - OH, y0)), dx = x - x0, dy = y - y0, [w, h] = lastBox ? [lastBox[2] - lastBox[0], lastBox[3] - lastBox[1]] : [96, 80];
+      pin = { pos: [x, y], box: [OW - 34 - w - dx, OH - 24 - h - dy, OW - 34 - dx, OH - 24 - dy] }; if (st.lock) st.pin = pin; win.setBounds({ x, y, width: OW, height: OH }); send('seat', { box: pin.box, dx, dy }); send('pin', pinInfo()); } }
+  save(); push(); send('settings', st); if (holoWin) send('holo', withHolo()); holoHim(); visTell();
+}
+// the clock and CPU / memory / GPU panel on the desktop is a Rainmeter skin (rainmeter/NeonHUD.ini). null: not on this PC
+const RAIN = path.join(process.env.ProgramFiles || 'C:\\Program Files', 'Rainmeter', 'Rainmeter.exe');
+const hudOn = () => { try { const b = fs.readFileSync(path.join(process.env.APPDATA, 'Rainmeter', 'Rainmeter.ini')), s = /\[NeonHUD\]([^[]*)/i.exec(b[0] === 0xff ? b.toString('utf16le') : b.toString())?.[1]; return s && fs.existsSync(RAIN) ? /^Active=[1-9]/m.test(s) : null; } catch { return null; } };
+const hudFlip = on => { hudSet = [on, Date.now()]; execFile(RAIN, on ? ['!ActivateConfig', 'NeonHUD', 'NeonHUD.ini'] : ['!DeactivateConfig', 'NeonHUD'], { windowsHide: true }, () => {}); };
 // ---- lyrics on the wallpaper (off by default): words from lyrics.js, the clock from Spotify. Every look at the player (nowPlaying) sets the clock again
 const ly = { uri: null, lines: null, pos: 0, at: 0, playing: false }; let lyT = 0;
 const lyAt = () => st.lyrics && ly.lines && ly.playing ? Math.round(ly.pos + Date.now() - ly.at) : null;   // ms into the song, or null = show nothing
@@ -1176,14 +1280,14 @@ function startBridge() {
     // Host check stops DNS rebinding. shortcut: a sandboxed iframe also sends Origin "null"; add a token if that matters.
     const o = req.headers.origin, local = /^(127\.0\.0\.1|localhost):8766$/.test(req.headers.host || '');
     const wall = o === undefined || o === 'null' || /^file:/.test(o) || o === 'https://frame.localhost', tool = o === undefined;
-    if (!local || !wall || (!tool && !['/events', '/box', '/song', '/beat', '/track'].includes(req.url))) {
+    if (!local || !wall || (!tool && !['/events', '/box', '/song', '/beat', '/track', '/vis'].includes(req.url))) {
       console.log('[bridge] refused', req.method, req.url, o, req.headers.host); res.writeHead(403); return res.end();
     }
     if (o) res.setHeader('Access-Control-Allow-Origin', o);
     if (req.url === '/events') {
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' });
       clients.add(res); req.on('close', () => clients.delete(res));
-      if (introLines) { introLines.forEach((l, i) => setTimeout(() => push({ quip: l }), 6500 + i * 5000)); introLines = null; }
+      if (introLines && !st.noAvatar) { introLines.forEach((l, i) => setTimeout(() => push({ quip: l }), 6500 + i * 5000)); introLines = null; }
       lyTick(); return push({ quips: quipPool, tips: chillTips, style: st.style, lyrics: ly.lines });
     }
     if (req.url === '/song' && req.method === 'POST') {           // new song on the wallpaper: maybe a line about it
@@ -1206,6 +1310,10 @@ function startBridge() {
     if (req.url === '/claude-shot' && req.method === 'POST') {    // dev: a picture of just the claude.ai panel (my screenshot hides the whole window). Local, Node-only
       req.resume(); const v = webShown() || claudeView; if (!v) return res.end('');   // the panel on show (Spotify or claude.ai)
       return v.webContents.capturePage().then(img => res.end(img.isEmpty() ? '' : img.toPNG().toString('base64'))).catch(() => res.end(''));
+    }
+    if (req.url === '/vis' && req.method === 'POST') {            // ◂ ▸ on the wallpaper: another scene, only while one is running there. Or the lyrics window was dragged somewhere
+      let body = ''; req.on('data', d => { if (body.length < 200) body += d; });
+      return req.on('end', () => { res.end(); try { const { id, ly: at } = JSON.parse(body); if (at) visSet({ lyBox: at }); else if (visWall()) visSet({ id }); } catch {} });
     }
     if (req.url === '/track' && req.method === 'POST') { req.resume(); res.end(); clearTimeout(lyT); lyT = setTimeout(lyTick, 500); return; }   // song changed, paused or resumed: Spotify's servers need a moment to know
     if (req.url === '/beat' && req.method === 'POST') { req.resume(); res.end(); if (st.app) send('beat'); return; }   // music beat from the wallpaper   // music beat from the wallpaper
@@ -1232,10 +1340,11 @@ const cameoSeen = new Set();   // apps he has already greeted since the companio
 function onForeground(l) {
   const [tag, pid, cls, hwnd] = l.split(' ');
   if (tag === 'DESK') return deskClick(+pid, +cls, +hwnd);
+  if (tag === 'HIM') { if (st.app || st.noAvatar) return; win.show(); win.focus(); win.webContents.focus(); send('open'); if (!win.isFocused()) hook?.stdin.write(`front ${win.getNativeWindowHandle().readUInt32LE(0)}\n`); return; }
   if (tag === 'KEY') return VOICE && send('ptt', pid === '1');   // push-to-talk: hold Right Alt (AltGr) anywhere
   if (tag === 'FULL') { if (+pid !== process.pid) { busy.full = cls === '1'; if (busy.full) busy.fullPid = pid; gameCheck(); } return; }   // our own full-screen overlay doesn't count
   // a known app/game just came up: he pops up over it, waves, says his line. Never focus: the app keeps the keyboard
-  if (tag === 'GAME') { const c = CAMEO[pid]; if (c && !st.app && !cameoSeen.has(pid)) { cameoSeen.add(pid); win.showInactive(); send('cameo', c[st.style === 'cyberpunk' ? 0 : 1]); } return; }   // only the app's first launch this session
+  if (tag === 'GAME') { const c = CAMEO[pid]; if (c && !st.app && !st.noAvatar && !holoWin && !cameoSeen.has(pid)) { cameoSeen.add(pid); win.showInactive(); send('cameo', c[st.style === 'cyberpunk' ? 0 : 1]); } return; }   // only the app's first launch this session
   if (!cls || +pid === process.pid || /^Shell_(Secondary)?TrayWnd$/.test(cls)) return;   // our own window / taskbar: keep the mode
   const desk = /^(Progman|WorkerW)$/.test(cls); send('mode', desk ? 'desk' : 'app');
   if (!/^(ForegroundStaging|XamlExplorerHostIslandWindow|MultitaskingViewFrame|Windows\.UI\.Core\.CoreWindow)$/.test(cls)) { clearTimeout(deskT); const set = () => { lastApp = +hwnd || 0; lastPid = pid; }; desk ? deskT = setTimeout(() => win.isFocused() || set(), 1500) : set(); }   // a real app, not Alt+Tab, Start or search. The desktop counts only if you stay on it: clicking him on the wallpaper passes through it
@@ -1348,16 +1457,7 @@ async function spOembed(uri) {
   const r = await fetch(`https://open.spotify.com/oembed?url=https://open.spotify.com/${m[1]}/${m[2]}`, { signal: AbortSignal.timeout(8000) }), j = r.ok ? await r.json() : null;
   return j && { name: j.title, art: j.thumbnail_url };
 }
-// ---- Mix (mix.js): a 30 s clip of a song for the tempo / key reading, found on Deezer by its recording code (ISRC); no account, nothing about you is sent
-async function mixClip(isrc) {
-  if (!/^[A-Z0-9]{12}$/i.test(isrc)) return null;
-  const j = await (await fetch('https://api.deezer.com/track/isrc:' + isrc, { signal: AbortSignal.timeout(10e3) })).json();
-  if (j.error) { if (j.error.code === 4) throw new Error('busy'); return null; }   // 4 = too many requests: worth another go
-  if (!j.preview || !/\.dzcdn\.net$/.test(new URL(j.preview).hostname)) return null;
-  const r = await fetch(j.preview, { signal: AbortSignal.timeout(15e3) }); return r.ok ? new Uint8Array(await r.arrayBuffer()) : null;
-}
-// Transitions move Spotify's own level in the Windows mixer (tools/spfade.exe, built once like althook): smooth, and no Web API lag. It only runs while a mix plays
-let mix = null, fader = null;
+// The sleep timer turns Spotify down in the Windows mixer (tools/spfade.exe): smooth, and no Web API lag
 async function built(name, refs = []) {        // tools/<name>.cs -> .exe, again only when the source is newer
   const exe = path.join(__dirname, 'tools', name + '.exe'), src = path.join(__dirname, 'tools', name + '.cs'), mt = f => { try { return fs.statSync(f).mtimeMs; } catch { return 0; } };
   if (mt(src) > mt(exe)) await new Promise(r => execFile(path.join(process.env.WINDIR || 'C:\\Windows', 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe'), ['-nologo', '-target:winexe', ...refs, '-out:' + exe, src], { windowsHide: true, timeout: 60e3 }, r));
@@ -1368,13 +1468,14 @@ async function startFader() {
   const f = spawn(exe, [], { windowsHide: true, stdio: ['pipe', 'ignore', 'ignore'] }); f.on('error', () => {}); f.stdin.on('error', () => {}); return f;
 }
 // Anything that needs the Spotify app itself runs in here: tools/spghost.exe keeps its window invisible and off the taskbar, starts it first if it's closed
-// (it then stays in the tray), and puts it back as it was. One job at a time. No helper = no job: it must never pop up instead
+// (it then stays in the tray), and puts it back as it was. One job at a time. No helper = no job: it must never pop up instead.
+// idle = only if the app is running and out of sight: a look nobody asked for never starts it or takes it away while you're in it
 let ghostRun = Promise.resolve();
-const ghosted = job => { const r = ghostRun.then(async () => {
+const ghosted = (job, idle) => { const r = ghostRun.then(async () => {
   const exe = await built('spghost'); if (!exe) return 'closed';
-  const g = spawn(exe, [], { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] }), gone = new Promise(z => { g.on('exit', z); g.on('error', z); }); g.stdin.on('error', () => {});
+  const g = spawn(exe, idle ? ['Spotify', 'idle'] : [], { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] }), gone = new Promise(z => { g.on('exit', z); g.on('error', z); }); g.stdin.on('error', () => {});
   try {
-    const up = await new Promise(z => { const t = setTimeout(z, 25e3); gone.then(() => { clearTimeout(t); z(); }); g.stdout.on('data', d => { if (/closed/.test(d)) shell.openExternal('spotify:').catch(() => {}); if (/ready/.test(d)) { clearTimeout(t); z(true); } }); });
+    const up = await new Promise(z => { const t = setTimeout(z, 25e3); gone.then(() => { clearTimeout(t); z(); }); g.stdout.on('data', d => { if (/closed/.test(d) && !idle) shell.openExternal('spotify:').catch(() => {}); if (/ready/.test(d)) { clearTimeout(t); z(true); } }); });
     return up ? await job() : 'closed';
   } finally { g.stdin.end(); await gone; }
 }); ghostRun = r.catch(() => {}); return r; };
@@ -1390,29 +1491,27 @@ function eqNow() {
     const g = ['low_shelf', 'low_peak', 'low_mid_peak', 'high_mid_peak', 'high_peak', 'high_shelf'].map(k => { const m = t.match(new RegExp(`^audio\\.equalizer\\.${k}_gain_v2=(\\d+)`, 'm')); return m ? Math.round((m[1] / 2 ** 31 * 24 - 12) * 10) / 10 : NaN; });
     return g.every(Number.isFinite) ? { on: /^audio\.equalizer_v2=true/m.test(t), g } : null; } catch { return null; }
 }
-function stopMix() { const m = mix; mix = null; m?.stop(); }
-async function playMix({ uris, tr, pos }) {
-  stopMix(); if (!Array.isArray(uris) || !uris.length) return { status: 400 };
-  await spApi('PUT', '/me/player/shuffle?state=false').catch(() => {});   // the order is the point of a mix
-  const r = await spCall({ m: 'PUT', p: '/me/player/play', body: { uris, position_ms: +pos || 0 } }, true); if (!(r.status < 300)) return r;
-  const f = await startFader(); if (!f) return { ...r, nofade: true };
-  fader = f; const wait = ms => new Promise(z => setTimeout(z, ms));
-  const mine = mix = require('./mix').startMix({ poll: nowPlaying, wait, next: () => spApi('POST', '/me/player/next').catch(() => {}), fade: (v, ms) => f.stdin.write(`${Math.round(v * 1000)} ${Math.round(ms)}\n`),
-    end: () => { setTimeout(() => f.stdin.end(), 400); if (mix === mine) mix = null; if (fader === f) { fader = null; send('sp-mix', false); } } }, uris, tr || {});   // closing its stdin puts the volume back
-  send('sp-mix', true); return r;
-}
 // Spotify's real Mix lives on the playlist and is played by the Spotify app; tools/spmix.ps1 presses its switch there
 function realMix({ uri, on } = {}) {
   if (!/^spotify:playlist:\w{22}$/.test(uri)) return 'none';
   return ghosted(() => new Promise(res => execFile('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'tools', 'spmix.ps1')], { windowsHide: true, timeout: 40e3, env: { ...process.env, SPMIX_URI: uri, SPMIX_ON: on ? '1' : '0' } },
     (e, o = '') => res(o.trim().split(/\s+/).pop() || 'stuck')))).catch(() => 'stuck');
 }
-// Where Spotify's Mix leaves song a for song b, in ms (tools/sptrans.exe reads it in the app): a number, or 'off' | 'none' | 'closed' | 'game' | 'stuck'
-async function mixPoint({ uri, a, b } = {}) {
-  if (!/^spotify:playlist:\w{22}$/.test(uri) || !a || !b) return 'none'; if (gameMode() && busy.full) return 'game';
-  const o = await ghosted(async () => { const exe = await built('sptrans', uiaRefs); return exe ? new Promise(res => execFile(exe, [uri, String(a), String(b)], { windowsHide: true, timeout: 30e3 }, (e, o = '') => res(o.trim()))) : 'stuck'; });
-  return /^\d+$/.test(o) ? +o : o || 'stuck';
+// The rest of Mix, through tools/sptrans.exe (its first lines say what goes in and out)
+const spMixTool = (args, idle) => ghosted(async () => { const exe = await built('sptrans', uiaRefs); return exe ? new Promise(res => execFile(exe, args, { windowsHide: true, timeout: 45e3, encoding: 'utf8' }, (e, o = '') => res(o.trim() || 'stuck'))) : 'stuck'; }, idle);
+const PL = /^spotify:playlist:\w{22}$/, spLines = o => o.split('\n').map(l => l.split('\t'));
+async function mixState({ uri, name } = {}) {    // is it on, and which transition follows each song: { on, rows: [[song, style]] } | { none } | null = couldn't look now
+  if (!PL.test(uri) || !name || gameMode() || busy.full) return null; const o = await spMixTool([uri, String(name)], true); if (o === 'none') return { none: true };
+  return /^(on|off)\b/.test(o) ? { on: o.startsWith('on'), rows: spLines(o).slice(1) } : null;
 }
+async function mixEdit({ uri, a, b, set, menus } = {}) {   // one transition's settings, after changing one if set = [setting, choice]: { at, now, choices }, or a word that says what went wrong
+  if (!PL.test(uri) || !a || !b) return 'none'; if (gameMode() && busy.full) return 'game';
+  const o = await spMixTool([uri, String(a), String(b), ...(set ? ['set', String(set[0]), String(set[1])] : menus ? ['menus'] : [])]); if (!o.startsWith('at\t')) return o;
+  const r = { at: null, now: {}, choices: {} }; for (const [k, v, ...all] of spLines(o)) if (k === 'at') r.at = v ? +v : null; else { r.now[k] = v; if (all.length) r.choices[k] = all; } return r;
+}
+const spTempo = async uris => {                 // Spotify's own tempo and key, through its command-line tool: { uri: { bpm, key } }, key as on the Camelot wheel. null = the app isn't open
+  if (!Array.isArray(uris)) return null; const S = require('./sp-social'), out = {};
+  for (const e of await spLook(uris.filter(u => /^spotify:track:\w{22}$/.test(u)), 'bpm,camelot_key')) { const bpm = Math.round(S.val(e, 'bpm')), key = S.val(e, 'camelot_key'); if (bpm > 0 && /^\d+[AB]$/.test(key)) out[e.uri] = { bpm, key }; } return out; };
 // Queue moves the Web API doesn't have, through the command-line tool that comes with the Spotify app (needs the app open on this PC)
 const spCli = (...a) => new Promise((ok, no) => execFile(path.join(process.env.LOCALAPPDATA, 'Microsoft', 'WindowsApps', 'spotify_cli.exe'), a, { windowsHide: true, timeout: 30e3, maxBuffer: 1 << 23 }, (e, o) => e ? no(e) : ok(o)));
 // Followers + what friends are playing (id = you), or one person's profile (one = true): tools/spsocial.exe reads the app's own pages, unseen. { error } if it can't
@@ -1501,20 +1600,19 @@ function spSleep(a) {
   look();
 }
 async function napNow(slow) {
-  nap = null; send('sp-nap', null); const wait = ms => new Promise(z => setTimeout(z, ms)); if (mix) { stopMix(); await wait(slow ? 800 : 0); }
+  nap = null; send('sp-nap', null); const wait = ms => new Promise(z => setTimeout(z, ms));
   const f = slow && (await nowPlaying())?.local ? await startFader().catch(() => null) : null; if (f) { f.stdin.write('0 8000\n'); await wait(8000); }
   await spApi('PUT', '/me/player/pause').catch(() => {}); setTimeout(() => { f?.stdin.end(); nowPlaying(); }, 1000);   // closing its stdin puts the volume back
 }
 // sp.js -> Web API (api.spotify.com/v1 paths only). Play with no active device: wake the Spotify app and hand playback to it
 // Spotify counts some requests by the day (artists' album lists: refused for 18 h on 2026-12-29). Once refused for long, that kind of request isn't sent again until its time is up
 const spShut = new Map(), spKind = (m, p) => m + p.split('?')[0].replace(/\/[A-Za-z0-9]{22}(?=\/|$)/g, '/*');
-async function spCall({ m = 'GET', p, body } = {}, ofMix) {
+async function spCall({ m = 'GET', p, body } = {}) {
   if (!/^\/[\w\/?=&%.,:+'()!*~-]*$/.test(String(p))) return { status: 400 };   // what encodeURIComponent leaves as-is (Don't, (Remix), !)
   const kind = spKind(m, p), shut = spShut.get(kind); if (shut > Date.now()) return { status: 429, until: shut };
   const go = async q => { const r = await fetch('https://api.spotify.com/v1' + q, { method: m, headers: { Authorization: 'Bearer ' + await spToken(), 'Content-Type': 'application/json' }, body: body && JSON.stringify(body), signal: AbortSignal.timeout(20e3) });
     const t = await r.text(); let j = null; try { j = JSON.parse(t); } catch {}
     const wait = r.status === 429 ? +r.headers.get('retry-after') || 0 : 0; if (wait > 60) spShut.set(kind, Date.now() + wait * 1000); return { status: r.status, json: j, ...(wait && { until: Date.now() + wait * 1000 }) }; };
-  if (!ofMix && body && p.startsWith('/me/player/play')) stopMix();   // you put something else on
   let r = await go(p);
   if (r.status === 404 && m === 'PUT' && p.startsWith('/me/player/play')) {
     const find = async () => { const d = await spApi('GET', '/me/player/devices').then(x => x.json()).catch(() => null); return d?.devices?.find(v => v.type === 'Computer') || d?.devices?.[0]; };
@@ -1536,7 +1634,7 @@ async function spCall({ m = 'GET', p, body } = {}, ofMix) {
 // ---- . system commands: straight answers from this PC, no AI (the model used to run these same one-liners)
 // ---- focus mode (.focus, the header's mode drop-down, tray): tools/focusmode.cs turns on Do Not Disturb, and closes the apps on the block list (focus.js). st.focus = { until: ms, or 0 = until switched off; was: Do Not Disturb before }; kept, so a restart picks it up again
 let focusProc = null, focusT = null, focusSaid = 0, focusN = 0, chatOpen = false;
-const focusSay = (cp, n) => { const t = st.style === 'cyberpunk' ? cp : n; if (st.app) send('note', '🌙 ' + t); else { win.showInactive(); send('cameo', t); } };
+const focusSay = (cp, n) => { const t = st.style === 'cyberpunk' && !st.noAvatar ? cp : n; if (st.app) send('note', '🌙 ' + t); else { win.showInactive(); send('cameo', t); } };
 const focusLeft = () => { const m = Math.ceil((st.focus.until - Date.now()) / 6e4); return st.focus.until ? `${m} minute${m === 1 ? '' : 's'} left` : 'until you turn it off'; };
 // the apps on this PC, for the block list (tools/focus-apps.ps1, ~4 s): the last list is kept, a fresh one is read each time the list is opened. st.focusApps = { app id: on }, only what you changed; st.focusGames = false: games allowed
 const FOCUS = require('./focus.js'), FAPPS = path.join(app.getPath('userData'), 'focus-apps.json'); let fapps = null, fscan = null;
@@ -1552,9 +1650,11 @@ async function focusPick(a) {                    // the block list: {} = as it i
   else return focusView();
   save(); focusRules(); return focusView();
 }
-// the vignette (tools/screen.cs): everything behind the chat goes dark while it's open. One switch (st.vignette): focus mode turns it on, and puts it back as it was (st.focus.vig) when it ends. An app you click while the big window is open comes up in front of the darkness
-let dimOn = false;
-function focusDim() { if (!win || win.isDestroyed()) return; const on = !!st.vignette && win.isVisible() && !win.isMinimized() && (st.app || chatOpen);
+// the vignette (tools/screen.cs): everything behind the chat goes dark while it's open. One switch (st.vignette): focus mode turns it on, and puts it back as it was (st.focus.vig) when it ends. An app you click while the big window is open comes up in front of the darkness.
+// In focus mode the edges of the screen stay dark over every other app too, whenever the chat isn't what you are using
+let dimOn = false, rimOn = false;
+function focusDim() { if (!win || win.isDestroyed()) return; const on = !!st.vignette && win.isVisible() && !win.isMinimized() && (st.app ? !st.focus || win.isFocused() : chatOpen), rim = !!st.vignette && !!st.focus && !on;
+  if (rim) scrSay(`rim ${win.getNativeWindowHandle().readBigUInt64LE(0)}`); else if (rimOn && scr) scrSay('unrim'); rimOn = rim;
   if (on) scrSay(`dim ${win.getNativeWindowHandle().readBigUInt64LE(0)} ${+!st.app}`); else if (dimOn && scr) scrSay('undim'); dimOn = on; }
 async function focusRun() {
   const exe = await built('focusmode'); if (!exe || !st.focus || focusProc) return !!focusProc;
@@ -1578,7 +1678,7 @@ let scr = null, scrGo = null, scrT = null, brightNow, brightAsk = [], warmNow = 
 const scrKeep = () => warmNow > 0 || !!st.focus || !!st.vignette;
 const scrOn = () => scr ? Promise.resolve(scr) : scrGo ||= (async () => {
   const exe = await built('screen'); if (!exe || quitting) return null; const p = scr = spawn(exe, [], { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] }); let buf = '';
-  const gone = () => { if (scr !== p) return; scr = null; dimOn = false; warmNow = 0; brightAsk.splice(0).forEach(r => r(null)); if (!quitting) setTimeout(() => { nightTick(1500); focusDim(); }, 3000); };
+  const gone = () => { if (scr !== p) return; scr = null; dimOn = rimOn = false; warmNow = 0; brightAsk.splice(0).forEach(r => r(null)); if (!quitting) setTimeout(() => { nightTick(1500); focusDim(); }, 3000); };
   p.stdin.on('error', () => {}); p.on('error', gone); p.on('exit', gone);
   p.stdout.on('data', d => { buf += d; const l = buf.split('\n'); buf = l.pop(); for (const x of l) { const g = /^b (\d+|none)/.exec(x); if (g) { brightNow = g[1] === 'none' ? null : +g[1]; brightAsk.splice(0).forEach(r => r(brightNow)); } } });
   return p; })().finally(() => { scrGo = null; });
@@ -1588,19 +1688,20 @@ const bright = () => brightWait('b?');
 const brightSet = (v, wait) => { v = Math.max(5, Math.min(100, Math.round(v))); if (wait) return brightWait('b ' + v); scrSay('b ' + v); return v; };   // never under 5%, so the screen can't go black
 // Night Shift and the bedtime reminder: st.night = { tint, remind, from, to (minutes since midnight), warm 5-100, said = the last night he reminded you }
 function nightTick(ms = 8000) {
-  const d = new Date(), n = st.night, w = warmTry ?? (n.tint && NIGHT.isNight(n, d) ? n.warm : 0); if (w !== warmNow) { warmNow = w; scrSay(`warm ${w} ${ms}`); }
+  const d = new Date(), n = st.night, w = warmTry ?? (NIGHT.lit(n, d) ? n.warm : 0); if (w !== warmNow) { warmNow = w; scrSay(`warm ${w} ${ms}`); }
   const night = n.remind && NIGHT.due(n, d); if (night) { n.said = night; save(); bedtime(); }
 }
 function bedtime() {                             // he comes up over whatever is open, says it to a lullaby and goes to bed
-  const c = NIGHT.clock(st.night.from), t = st.style === 'cyberpunk' ? `${c}. Jack out, samurai. Time to sleep.` : `${c}. It's time to sleep.`;
+  const c = NIGHT.clock(st.night.from), t = st.style === 'cyberpunk' && !st.noAvatar ? `${c}. Jack out, samurai. Time to sleep.` : `${c}. It's time to sleep.`;
   if (!st.app) win.showInactive(); else if (!win.isFocused() && Notification.isSupported()) new Notification({ title: 'Bedtime', body: t, silent: true }).show();   // the big window may be behind something
   send('bedtime', t);
 }
-function nightSet(a) {                           // { tint, remind, from, to, warm }; { try: 70 } = show this warmth while its slider moves
+const nightView = () => { const d = new Date(), o = st.night.now; return { on: NIGHT.lit(st.night, d), until: o && o.until > d ? o.until : 0 }; };   // for the MODE menu's switch
+function nightSet(a) {                           // { now: true } = on right away, whatever the times; { tint, remind, from, to, warm }; { try: 70 } = show this warmth while its slider moves
   if (Number.isInteger(a?.try)) { warmTry = Math.max(5, Math.min(100, a.try)); clearTimeout(warmT); warmT = setTimeout(() => { warmTry = null; nightTick(600); }, 1500); nightTick(0); return st.night; }
   if (a?.show) { bedtime(); return st.night; }
-  const was = st.night; st.night = NIGHT.clean(a, was); if (st.night.from !== was.from || st.night.remind && !was.remind) st.night.said = NIGHT.due(st.night, new Date()) || st.night.said;   // moving bedtime to right now isn't a reminder
-  save(); send('settings', st); if (warmTry == null) nightTick(600); return st.night;
+  const was = st.night; st.night = NIGHT.clean(a, was); if (typeof a?.now === 'boolean') st.night.now = NIGHT.flip(st.night, new Date(), a.now); else if (st.night.from !== was.from || st.night.to !== was.to || st.night.tint !== was.tint) st.night.now = null; if (st.night.from !== was.from || st.night.remind && !was.remind) st.night.said = NIGHT.due(st.night, new Date()) || st.night.said;   // moving bedtime to right now isn't a reminder
+  save(); send('settings', st); if (warmTry == null) nightTick(600); return nightView();
 }
 const vigBack = () => { if (st.focus && 'vig' in st.focus) st.vignette = st.focus.vig; st.focus = null; };
 async function focusSet(min, over) {              // minutes, 0 = until switched off, null = off
@@ -1720,6 +1821,7 @@ function recentContext() {                                  // your last chats w
 }
 let quipPool = [], introLines = null, chillTips = [];
 async function refreshQuips() {
+  if (st.noAvatar) return;
   const txt = await write(`Write 10 short lines (max 55 characters each) that xxtremegoku, a small cyberpunk pixel-art companion living on the user's desktop wallpaper might say out of the blue.
 Right now it is ${nowText()}. Be accurate about the time of day and whether it's the weekend.
 Keep it easy-going: only about half the lines should be jokes, the rest plain friendly remarks. When funny, be dry and understated, never corny (no puns, no forced enthusiasm, no 'beep boop'). Lean on the user's interests: music production (FL Studio, 808s, mixing, sidechain), Bleach (bankai, Aizen, Kenpachi, Urahara), Devil May Cry (Dante, Vergil, style ranks, 'jackpot') and Cyberpunk / Night City. Mix: 3 funny lines that fit this time and day; 2 gentle, indirect, playful mentions of something you worked on together recently (never pushy, never a command); 5 jokes or fun remarks. Never describe your own features or abilities.
@@ -1746,7 +1848,7 @@ async function classify(artist) {                         // a new artist: the l
 }
 let lastSong = 0;
 async function songQuip(s) {                               // at most one comment every 2 min, on ~65% of song changes
-  if (!s.title || Date.now() - lastSong < 120e3 || Math.random() < .35) return;
+  if (st.noAvatar || !s.title || Date.now() - lastSong < 120e3 || Math.random() < .35) return;
   lastSong = Date.now();
   const artist = String(s.artist || '').split(/,|&| feat\.?| x /i)[0].trim(), g = GENRES[artist];
   if (artist && !g) classify(artist);
@@ -1814,20 +1916,15 @@ async function listFiles() {                               // home folder, 4 lev
   if (!fileCache) { fileCache = walk(HOME, 4, () => true, SKIP).then(a => a.map(p => p.slice(HOME.length + 1))); setTimeout(() => fileCache = null, 2 * 60e3); }
   return fileCache;
 }
-// what's due, shown in the empty search box (calendar.js). st.cal = the private link, encrypted for this Windows account
-const today = require('./calendar')({ st, save, open: u => shell.openExternal(u), lock: s => { if (!safeStorage.isEncryptionAvailable()) throw Error('no encryption'); return safeStorage.encryptString(s).toString('base64'); }, unlock: s => safeStorage.decryptString(Buffer.from(s, 'base64')) });
-const health = require('./health')({ sh });
-const addNote = require('./notes')({ vaults: () => finder.vaults() });
-// the search box (find.js; finder.js does the looking)
-const finder = require('./finder')({ walk, home: HOME, listFiles: () => walk(HOME, 6, () => true, n => SKIP(n) || /^(anaconda3|miniconda3|pkgs|curseforge)$/i.test(n), 80000).then(a => a.map(p => p.slice(HOME.length + 1))), open: p => shell.openPath(p), show: p => shell.showItemInFolder(p), url: async u => { if (u.startsWith('shell:')) execFile('explorer.exe', [u], () => {}); else await shell.openExternal(u); },
-  storeApps: async () => { const t = await psOut("[Console]::OutputEncoding = [Text.Encoding]::UTF8; Get-StartApps | Where-Object AppID -like '*!*' | ForEach-Object { $_.Name + [char]9 + $_.AppID }"); return t.split(/\r?\n/).map(l => l.split('\t')).filter(x => x.length === 2).map(([n, id]) => ({ n, id })); },
-  blocked: n => !!st.focus && FOCUS.view(focusApps(), st.focusApps, st.focusGames !== false).some(x => x.on && x.name.toLowerCase() === n.toLowerCase()) });
+const health = require('./health')({ built, shell, send: (c, d) => pcWin && !pcWin.isDestroyed() ? pcWin.webContents.send(c, d) : send(c, d) });
 ipcMain.handle('call', async (e, name, a) => {
-  if (name === 'today') return today(a);
-  if (name === 'health') return health(a);
-  if (name === 'note') return addNote({ text: a });
-  if (name === 'find') return finder.search(String(a || '').slice(0, 200));
-  if (name === 'find-open') { if (!a?.web) return finder.open(String(a?.id)); await shell.openExternal('https://www.google.com/search?q=' + encodeURIComponent(String(a.web).slice(0, 500))); return ''; }
+  if (name === 'health') return pcWin && e.sender !== pcWin.webContents && /^(start|stop|rate)$/.test(a?.op) ? '' : health.call(a);   // while it has a window, only that one runs it
+  if (name === 'pc-win') return pcAct(a);
+  if (name === 'vis') return visSet(a);
+  if (name === 'vis-art') return nowPlaying().then(n => n?.big || null, () => null);   // the playing cover, for the scenes made around it
+  if (name === 'vis-menu') { visMenu = a === true; push(); return; }
+  if (name === 'vis-close') { const w = [fullWin, holoWin].find(w => w && !w.isDestroyed() && w.webContents === e.sender); w?.destroy(); return true; }
+  if (name === 'holo-off') return holoSet(false, true);
   if (name === 'paste-back') return pasteBack(a);
   if (name === 'pick-files') return (await dialog.showOpenDialog(win, { properties: ['openFile', 'multiSelections'] })).filePaths;
   if (name === 'voice') return startVoice();
@@ -1840,11 +1937,10 @@ ipcMain.handle('call', async (e, name, a) => {
   if (name === 'sp-mixes') return spMixes();
   if (name === 'sp-watch') return a === 'get' ? spWatch().get() : a === 'seen' ? spWatch().markSeen() : spWatch().check(a === 'now');
   if (name === 'sp-oembed') return spOembed(String(a)).catch(() => null);
-  if (name === 'mix-clip') return mixClip(String(a)).catch(() => 'retry');
-  if (name === 'mix-play') return playMix(a || {}).catch(e => ({ status: 0, error: String(e.message) }));
-  if (name === 'mix-set') return mix?.set(a || {});
   if (name === 'sp-mix-real') return realMix(a);
-  if (name === 'sp-mix-point') return mixPoint(a).catch(() => 'stuck');
+  if (name === 'sp-mix-state') return mixState(a).catch(() => null);
+  if (name === 'sp-mix-edit') return mixEdit(a).catch(() => 'stuck');
+  if (name === 'sp-tempo') return spTempo(a).catch(() => null);
   if (name === 'sp-social') return spSocial(a).catch(() => ({ error: 'none' }));
   if (name === 'sp-artist') return spArtist(a).catch(() => null);
   if (name === 'sp-songs') return spSongs(a).catch(() => null);
@@ -1907,7 +2003,7 @@ Write one short, playful message the user might send next: a fun twist on this e
   if (name === 'fork') { forks.set(a.tab, a.at && a.sid ? { sid: a.sid, at: a.at } : null); return true; }
 });
 let quitting = false;
-app.on('will-quit', () => { quitting = true; globalShortcut.unregisterAll(); cancel(); hook?.kill(); fader?.stdin.end(); focusProc?.stdin.end(); scr?.stdin.end(); coolBack();
+app.on('will-quit', () => { quitting = true; globalShortcut.unregisterAll(); cancel(); hook?.kill(); health.stop(); focusProc?.stdin.end(); scr?.stdin.end(); coolBack();
   stopWarm();
   // sync: on Restart the new copy must find port 8765 free
   for (const p of [voiceProc, ollamaProc]) if (p) try { require('child_process').execFileSync('taskkill', ['/pid', String(p.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }); } catch {} });

@@ -6,8 +6,11 @@ canvas{position:fixed;inset:0;width:100%;height:100%}
 /* CRT scanlines + vignette, drawn once by CSS so they cost nothing per frame */
 body::after{content:"";position:fixed;inset:0;pointer-events:none;
  background:repeating-linear-gradient(0deg,rgba(0,0,0,.18) 0 1px,transparent 1px 3px),
- radial-gradient(ellipse at 50% 45%,transparent 55%,rgba(0,0,0,.6) 100%)}
-</style></head><body><canvas id="c"></canvas>
+ radial-gradient(ellipse at 50% 45%,transparent 55%,rgba(0,0,0,.6) 100%);transition:opacity .9s}
+#v{background:#000}body:not(.vis) #v{display:none}
+#vbar{position:fixed;left:50%;bottom:76px;transform:translateX(-50%);display:flex;align-items:center;gap:10px;padding:6px 10px;font:13px 'Segoe UI',sans-serif;color:#dff6fb;background:rgba(6,18,46,.8);border:1px solid rgba(0,240,255,.35);opacity:0;transition:opacity .3s;pointer-events:none;user-select:none}
+body.vis #vbar.on{opacity:1;pointer-events:auto}#vbar b{min-width:130px;text-align:center;font-weight:normal}#vbar i{padding:4px 10px;font-style:normal;color:#00F0FF;cursor:pointer}#vbar i:hover{color:#020713;background:#00F0FF}body.vis::after{opacity:0}
+</style></head><body><canvas id="v"></canvas><canvas id="c"></canvas><div id="vbar"><i data-d="-1">◂</i><b></b><i data-d="1">▸</i></div>
 <script src="walkman.js"></script>
 <script>
 const c=document.getElementById('c'),x=c.getContext('2d');
@@ -53,7 +56,8 @@ if(window.wallpaperRegisterAudioListener)wallpaperRegisterAudioListener(a=>{
  // and the clip (.995) and bass-kick (.55) thresholds mean the same thing for Spotify, YouTube, games
  let pk=0;for(let i=0;i<64;i++)pk=Math.max(pk,(a[i]+a[i+64])*.5);
  env+=(pk-env)*(pk>env?.05:.006);const gain=Math.min(20,eqTarget(env)/Math.max(env,.003));   // env falls over ~5 s
- const m=[];for(let i=0;i<64;i++){const v=(a[i]+a[i+64])*.5*gain*gate;m.push(v,v);}audio=m;lastAudio=performance.now();});
+ const m=[];for(let i=0;i<64;i++){const v=(a[i]+a[i+64])*.5*gain*gate;m.push(v,v);}audio=m;lastAudio=performance.now();
+ for(let i=0;i<64;i++)visSpec[i]=gate*Math.max(0,1+Math.log10(Math.max(1e-6,(a[i]+a[i+64])*.5/Math.max(env,.003)))*.4)**1.8;});   // for the visualiser: decibels (50 below the loudest = 0), the way its full screen hears the PC
 // the playing album's cover, see-through behind the EQ. Off until you switch it on in the companion's menu (coverOn, songAlbum: walkman.js).
 // Windows' own media info brings the picture, so nothing is fetched; a new cover fades in once the old one has faded out
 let art=null,artNew=null,artA=0,artSrc='';
@@ -63,7 +67,28 @@ if(window.wallpaperRegisterMediaThumbnailListener)wallpaperRegisterMediaThumbnai
   const m=k.ref=document.createElement('canvas'),n=m.width=k.width,h=m.height=Math.round(n*.6),c=m.getContext('2d'),f=c.createLinearGradient(0,0,0,h);   // its reflection: upside down, fading to nothing
   c.scale(1,-1);c.drawImage(k,0,-n);c.setTransform(1,0,0,1,0,0);f.addColorStop(0,'#000');f.addColorStop(.5,'rgba(0,0,0,.3)');f.addColorStop(1,'rgba(0,0,0,0)');
   c.globalCompositeOperation='destination-in';c.fillStyle=f;c.fillRect(0,0,n,h);artNew=k;};im.src=u;});
-function drawArt(hz){const on=window.coverOn&&mediaPlaying&&window.songAlbum&&artNew;
+// the visualiser picked in the companion: the same picture as its full screen, on a layer of its own behind this one, redrawn as often as the wallpaper may.
+// Sky, grid, dust and scanlines fade out for it; the EQ, cover, lyrics and he stay (vis.js, loaded on first use)
+let vis=null,visA=0,visT=0,visJs=0,eqA=1;const visSpec=new Float32Array(64),vc=document.getElementById('v'),vx=vc.getContext('2d');
+// press and drag on it to turn the scenes that turn (black hole, nebula, sphere)
+// and move the mouse to the bottom middle for the scene's name and ◂ ▸, as in full screen (the desktop keeps the arrow keys)
+let hold=null,btnSeen=false,barT=0;const vbar=document.getElementById('vbar');
+function barShow(){const v=window.NeonVis&&NeonVis.list.find(v=>v.id===window.visId);if(!v)return;vbar.children[1].textContent=v.name;vbar.classList.add('on');clearTimeout(barT);barT=setTimeout(()=>vbar.classList.remove('on'),2500);}
+addEventListener('mousedown',e=>{if(e.button!==0)return;const b=lyRect;if(b&&e.clientX>b[0]&&e.clientX<b[2]&&e.clientY>b[1]&&e.clientY<b[3]){lyDrag=[e.clientX-b[0],e.clientY-b[1]];btnSeen=false;return;}if(!window.visId||!vis)return;const d=e.target.closest&&e.target.closest('#vbar i');
+ if(d){const L=NeonVis.list,i=L.findIndex(v=>v.id===window.visId);window.visId=L[(i+ +d.dataset.d+L.length)%L.length].id;barShow();fetch('http://127.0.0.1:8766/vis',{method:'POST',body:JSON.stringify({id:window.visId})}).catch(()=>{});return;}
+ hold=[e.clientX,e.clientY];});addEventListener('mouseup',()=>{hold=null;lyDrop();});
+// Wallpaper Engine may not say which button is down while the mouse moves: only believe "none" once it has said "left"
+addEventListener('mousemove',e=>{if(lyDrag){if(e.buttons&1)btnSeen=true;else if(btnSeen)return lyDrop();lyBox=[(e.clientX-lyDrag[0])/W,(e.clientY-lyDrag[1])/H];return;}if(e.clientY>H*.8&&Math.abs(e.clientX-W/2)<300)barShow();if(!hold)return;if(e.buttons&1)btnSeen=true;else if(btnSeen)return hold=null;vis&&vis.turn(e.clientX-hold[0],e.clientY-hold[1]);hold=[e.clientX,e.clientY];});
+// true when the next picture is due, at most one per gap ms. A frame that comes a little early still counts: skipping it would leave a double gap, which looks like a stutter
+function due(o,now,gap){const slack=gap*.15;if(now<o.at-slack)return false;o.at=Math.max(o.at,now-slack)+gap;return true;}
+const visDue={at:0};
+function drawVis(now){if(!due(visDue,now,15.5))return;const dt=Math.min(.1,(now-visT)/1000||.016);visT=now;const on=!!window.visId;
+ if(on&&!window.NeonVis){if(!visJs){visJs=1;const s=document.createElement('script');s.src='vis.js';s.onerror=()=>{setTimeout(()=>visJs=0,10000);};document.head.append(s);}return;}
+ visA=Math.max(0,Math.min(1,visA+(on?dt/.9:-dt/.6)));document.body.classList.toggle('vis',visA>0);if(!visA){if(vis){vis.end();vis=null;}return;}
+ const w=Math.min(1920,Math.round(W*(window.devicePixelRatio||1))),h=Math.round(w*H/W);if(vc.width!==w||vc.height!==h){vc.width=w;vc.height=h;}
+ if(!vis)vis=NeonVis.create({w,h});vis.size(w,h);vis.art(artNew);if(on)vis.set(window.visId);
+ vis.step(dt,now-lastAudio<1500?visSpec:null,null);vx.clearRect(0,0,w,h);vis.draw(vx,0,0,w,h);}
+function drawArt(hz){const on=window.coverOn&&mediaPlaying&&window.songAlbum&&artNew&&!(window.visId&&window.NeonVis&&NeonVis.list.find(v=>v.id===window.visId)?.art);   // a scene around the cover shows it already
  if(on&&art===artNew)artA=Math.min(1,artA+.04);else{artA=Math.max(0,artA-.06);if(!artA)art=on?artNew:null;}
  window.artBox=null;   // where the cover is, for Ctrl+click (walkman.js sends it to the companion)
  if(!art||!artA)return;const s=art.width,ax=Math.round((W-s)/2),ay=Math.round(hz)-s;if(on)window.artBox=[ax,ay,ax+s,ay+s];
@@ -79,17 +104,33 @@ function lyRows(l){const out=[],max=W*.8*LY_Q;lyM.font=lyFont();const wide=s=>ly
  for(const [at,s] of l){if(!s){const p=out[out.length-1];if(p&&!p.end)p.end=at;continue;}   // an empty line = a pause: the last words go dim
   const rows=[''];for(let w of s.split(' ')){let r=rows[rows.length-1];if(!r||!wide(r+' '+w))rows[rows.length-1]=r?r+' '+w:w;else rows.push(w);   // too long: more rows, never smaller letters
    while(wide(rows[rows.length-1])){r=rows.pop();let n=r.length-1;while(n>1&&wide(r.slice(0,n)))n--;rows.push(r.slice(0,n),r.slice(n));}}
-  out.push({at,rows,k:[],len:rows.join('').length});}
+  out.push({at,s,rows,k:[],len:rows.join('').length});}
  // the slowest speed at which every line has room and none starts more than half a second late
  for(lyV=.35;lyV<3;lyV+=.05){let late=0,p=-1e9;for(const o of out){o.t=Math.max(o.at,p+o.rows.length/lyV*1000);p=o.t;late=Math.max(late,o.t-o.at);}if(late<=500)break;}
  return out;}
-function lyMsg(d){lyOn=!!d.lyOn;if('lyrics'in d)ly=Array.isArray(d.lyrics)?lyRows(d.lyrics):null;
+function lyMsg(d){lyOn=!!d.lyOn;if(d.lyStyle)lyStyle=d.lyStyle;if(d.lyCol)lyCol=d.lyCol;lyGlow=!!d.lyGlow;if(d.lyBox&&!lyDrag&&performance.now()>lyHold)lyBox=d.lyBox;if('lyrics'in d)ly=Array.isArray(d.lyrics)?lyRows(d.lyrics):null;
  if(d.ly==null){lySeen=-1e9;return;}lySeen=performance.now();lyOff=d.ly-lyPos;if(Math.abs(lyOff)>900){lyPos=d.ly;lyOff=0;}}   // a seek jumps, a small error is made up bit by bit
+// the other way to show them, box: only the words, which you can drag anywhere, in your colour and with a glow if you like
+let lyCol='#00F0FF',lyGlow=false,lyStyle='road',lyBox=[.66,.1],lyRect=null,lyDrag=null,lyHold=0,lyRoll=0;
+function lyDrop(){if(!lyDrag)return;lyDrag=null;lyHold=performance.now()+3000;fetch('http://127.0.0.1:8766/vis',{method:'POST',body:JSON.stringify({ly:lyBox.map(v=>+v.toFixed(4))})}).catch(()=>{});}   // the companion remembers the place
+function lyLine(s,X,Y,size,max,col,glow){x.font='600 '+size+'px "Segoe UI",sans-serif';let w=x.measureText(s).width;if(w>max){size*=Math.max(.62,max/w);x.font='600 '+size+'px "Segoe UI",sans-serif';w=Math.min(max,x.measureText(s).width);}
+ x.lineWidth=size*.14;x.strokeStyle='rgba(2,7,19,.6)';x.strokeText(s,X,Y,max);x.fillStyle=col;if(glow){x.shadowColor=col;x.shadowBlur=size*.75;x.fillText(s,X,Y,max);x.shadowBlur=size*.3;}x.fillText(s,X,Y,max);x.shadowBlur=0;return w;}
+// the window is narrow: a long line becomes several, each at its own moment
+let lyCut=null,lyCutOf=null;
+function lyRowsFor(max,size){const key=ly;if(lyCutOf===key&&lyCut.max===max)return lyCut;x.font='600 '+size+'px "Segoe UI",sans-serif';const out=[];out.max=max;
+ ly.forEach((l,n)=>{const rows=[''],nx=ly[n+1],len=Math.min((nx?nx.at:l.at+5000)-l.at,(l.end||1e12)-l.at,l.s.length*95+700);for(const w of l.s.split(' ')){const r=rows[rows.length-1];if(!r||x.measureText(r+' '+w).width<=max)rows[rows.length-1]=r?r+' '+w:w;else rows.push(w);}
+  let c=0;rows.forEach((s,k)=>{out.push({at:l.at+len*c/l.s.length,s,end:k===rows.length-1?l.end:0});c+=s.length+1;});});lyCutOf=key;return lyCut=out;}
+function lyShow(dt){const bw=Math.round(Math.max(300,W*.27)),bh=Math.round(H*.3),gap=bh*.165,size=bh*.092,ly=lyRowsFor(bw-32,size),i=ly.findLastIndex(l=>l.at<=lyPos),over=i>=0&&ly[i].end&&lyPos>ly[i].end;lyRoll=Math.abs(i-lyRoll)>3?i:lyRoll+(i-lyRoll)*(1-Math.exp(-dt/130));
+ lyBox=[Math.max(0,Math.min(1-bw/W,lyBox[0])),Math.max(0,Math.min(1-bh/H,lyBox[1]))];const bx=Math.round(lyBox[0]*W),by=Math.round(lyBox[1]*H);lyRect=[bx,by,bx+bw,by+bh];
+ x.save();x.textBaseline='middle';x.lineJoin='round';x.textAlign='left';
+ for(let j=Math.max(0,Math.floor(lyRoll)-4);j<=Math.min(ly.length-1,Math.ceil(lyRoll)+4);j++){const d=Math.abs(j-lyRoll),near=Math.min(1,d),fade=Math.min(1-near*.5-Math.max(0,d-1)*.14,Math.max(0,2.9-d));if(fade<=0)continue;
+  x.globalAlpha=lyA*fade*(j===i&&over?.5:1);lyLine(ly[j].s,bx+16,by+bh*.42+(j-lyRoll)*gap,size*(1-near*.16),bw-32,lyCol,lyGlow);}
+ x.restore();}
 function lyTex(l,r){const k=l.k[r]=document.createElement('canvas'),q=k.getContext('2d');q.font=lyFont();k.w=q.measureText(l.rows[r]).width;k.width=Math.ceil(k.w)+24;k.height=Math.round(H*.1*LY_Q);
  q.font=lyFont();q.textBaseline='middle';q.fillStyle='#C9FAFF';q.shadowColor=CYAN;q.shadowBlur=8;q.fillText(l.rows[r],12,k.height/2);return k;}
 function drawLyrics(now,hz){const dt=Math.min(100,now-lyLast);lyLast=now;const on=lyOn&&mediaPlaying&&ly&&now-lySeen<4000;lyA=Math.max(0,Math.min(1,lyA+(on?.04:-.06)));
  if(on){const fix=Math.max(-.15*dt,Math.min(.15*dt,lyOff));lyOff-=fix;lyPos+=dt+fix;}
- if(!ly||!lyA)return;const e=18/(W*.09),fh=H-hz,sc=y=>e+(1-e)*(y-hz)/fh,s0=e+(1-e)*LY_TOP,g=(1-e)/fh*H*.1;   // sc = the grid's width at height y; g = how much a row grows on its way to the next
+ lyRect=null;if(!ly||!lyA)return;if(lyStyle!=='road')return lyShow(dt);const e=18/(W*.09),fh=H-hz,sc=y=>e+(1-e)*(y-hz)/fh,s0=e+(1-e)*LY_TOP,g=(1-e)/fh*H*.1;   // sc = the grid's width at height y; g = how much a row grows on its way to the next
  const Y=w=>hz+(s0*Math.exp(g*w)-e)/(1-e)*fh,W0=y=>Math.log(sc(y)/s0)/g;       // rows travelled <-> height on screen
  x.save();lyM.font=lyFont();
  for(let i=ly.length-1;i>=0;i--){const l=ly[i],age=lyPos-l.t;if(age<0)continue;const w=age/1000*lyV;if(Y(w)>H){for(let j=i;j>=0&&ly[j].k.length;j--)ly[j].k=[];break;}   // off the bottom: its picture can go
@@ -102,7 +143,8 @@ function drawLyrics(now,hz){const dt=Math.min(100,now-lyLast);lyLast=now;const o
  x.restore();}
 let t=0,glitchUntil=0,nextGlitch=performance.now()+4000;
 function frame(now){
- t=now/1000;
+ requestAnimationFrame(frame);drawVis(now);   // never capped: Wallpaper Engine runs this at the monitor's rate and every speed below is made for that. A cap here plays the whole wallpaper in slow motion
+ t=now/1000;const sky=1-visA*visA*(3-2*visA);x.clearRect(0,0,W,H);x.globalAlpha=sky;
  const g=x.createRadialGradient(W*.5,H*.38,0,W*.5,H*.5,Math.max(W,H)*.75);
  g.addColorStop(0,'#0B1E4A');g.addColorStop(.55,'#06122E');g.addColorStop(1,'#020713');
  x.fillStyle=g;x.fillRect(0,0,W,H);
@@ -113,14 +155,14 @@ function frame(now){
   x.strokeStyle=`rgba(30,79,216,${.08+.35*f})`;x.beginPath();x.moveTo(0,y);x.lineTo(W,y);x.stroke();}
  for(let i=-20;i<=20;i++){x.strokeStyle='rgba(30,79,216,.22)';x.beginPath();
   x.moveTo(W/2+i*18,hz);x.lineTo(W/2+i*W*.09,H);x.stroke();}
- drawArt(hz);drawLyrics(now,hz);
+ x.globalAlpha=1;drawArt(hz);drawLyrics(now,hz);x.globalAlpha=Math.max(sky,eqA);
  const hg=x.createLinearGradient(0,hz-2,0,hz+2);hg.addColorStop(0,'transparent');hg.addColorStop(.5,'rgba(0,240,255,.55)');hg.addColorStop(1,'transparent');
- x.fillStyle=hg;x.fillRect(0,hz-2,W,4);
+ x.fillStyle=hg;x.fillRect(0,hz-2,W,4);x.globalAlpha=1;
 
  // ascii bits: drift sideways; now and then freeze + glitch in red/blue/grey
  const bass=(lvl[0]+lvl[1]+lvl[2]+lvl[3])/4, kick=Math.max(0,bass-.55)*6;   // last frame's bass; .55 = threshold
  x.save();x.beginPath();x.rect(0,0,W,hz-3);x.clip();x.font='12px Consolas,monospace';
- for(const b of bits){
+ for(const b of bits){x.globalAlpha=b.sig?1:sky;
   if(now>b.next&&!b.freeze){b.freeze=now+250+Math.random()*450;b.next=now+6000+Math.random()*14000;}
   if(b.freeze&&now>b.freeze)b.freeze=0;
   if(b.freeze){
@@ -142,12 +184,14 @@ function frame(now){
 
  // EQ on the horizon: cyan bars, red peak caps, faint reflection in the grid
  const live=now-lastAudio<1500, N=64, bw=W*.6/N, x0=W*.2;
+ eqA+=((window.eqOn===false?0:1)-eqA)*.07;if(eqA<.004)eqA=0;   // switched off in the companion: the bars sink into the horizon
  for(let i=0;i<N;i++){
   // Lively sends 128 bins; average pairs. Browser preview: simulated bars
   const v=live?softTop(((audio[2*i]||0)+(audio[2*i+1]||0))*.6)
    :Math.max(0,.35+.3*Math.sin(t*2.1+i*.35)*Math.sin(t*.7+i*.11)+.15*Math.sin(t*5+i)) * (1-i/N*.5);
   lvl[i]=Math.max(v,lvl[i]*.9); peak[i]=Math.max(lvl[i],peak[i]-.006);
-  const h=lvl[i]*H*.22, bx=x0+i*bw;
+  if(!eqA)continue;x.globalAlpha=Math.min(1,eqA*1.5);
+  const h=lvl[i]*H*.22*eqA, bx=x0+i*bw;
   if(v>=.95&&now>clipCool[i]){clipT[i]=now+150+Math.random()*150;clipCool[i]=now+700;}   // bar hit max: glitch just this bar
   const clip=now<clipT[i];
   if(clip){x.fillStyle='rgba(255,46,77,.45)';x.fillRect(bx-2,hz-h,bw-2,h);x.fillStyle='rgba(58,107,255,.45)';x.fillRect(bx+2,hz-h,bw-2,h);}
@@ -155,15 +199,15 @@ function frame(now){
   if(clip)for(let k=0;k<2;k++){const sy=hz-h+Math.random()*h,sh=2+Math.random()*4;   // torn slices + a dark gap
    x.drawImage(c,bx,sy,bw-2,sh,bx+(Math.random()-.5)*8,sy,bw-2,sh);x.fillStyle='rgba(2,7,19,.6)';x.fillRect(bx,sy+sh,bw-2,1);}
   x.fillStyle='rgba(0,240,255,.12)';x.fillRect(bx,hz+2,bw-2,h*.5);
-  const cy=hz-peak[i]*H*.22-4;
+  const cy=hz-peak[i]*H*.22*eqA-4;
   if(clip){x.fillStyle=Math.random()<.6?'#EAFBFF':RED;x.fillRect(bx,cy-1,bw-2,3);x.fillStyle='rgba(255,46,77,.35)';x.fillRect(bx,cy-5,bw-2,1);}  // cap: thicker flash + echo line
   else{x.fillStyle=RED;x.fillRect(bx,cy,bw-2,2);}
- }
+ }x.globalAlpha=1;
 
  if(window.walkman)walkman(now,hz);   // pixel host who glitches in after ~5 s of music (walkman.js)
 
  // dust drifting up; ~15% of it shoots up on bass hits; a few red flecks
- for(const d of dust){if(d.react){d.b=d.b||0;d.b+=(kick-d.b)*(kick>d.b?.35:.05);}  // momentum: fast attack, ~0.5 s glide back
+ x.globalAlpha=sky;for(const d of dust){if(d.react){d.b=d.b||0;d.b+=(kick-d.b)*(kick>d.b?.35:.05);}  // momentum: fast attack, ~0.5 s glide back
   d.y-=d.v+(d.b||0);if(d.y<0){d.y=H;d.x=Math.random()*W;}
   x.fillStyle=d.r?'rgba(255,46,77,.8)':'rgba(0,240,255,.45)';x.fillRect(d.x|0,d.y|0,2,2);}
 
@@ -178,7 +222,6 @@ function frame(now){
    x.fillStyle=i%2?'rgba(255,46,77,.18)':'rgba(0,240,255,.18)';x.fillRect(0,y,W,1.5);}
   for(let i=0;i<500;i++){const v=Math.random()*200|0;x.fillStyle=`rgba(${v},${v},${v},.35)`;x.fillRect(Math.random()*W,Math.random()*H,2,1);}
  }
- requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
 </script></body></html>

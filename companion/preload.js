@@ -9,7 +9,8 @@ contextBridge.exposeInMainWorld('cc', {
   act: (act, v, p) => ipcRenderer.send('menu-act', { act, v, p }),   // p: the provider the ☰ menu is showing
   state: st => ipcRenderer.send('state', st),
   teleport: () => ipcRenderer.send('teleport'),
-  drag: on => ipcRenderer.send('drag', on),
+  drag: (on, box) => ipcRenderer.send('drag', on, box),   // box: the chat's [left, top, right, bottom] in its window
+  shift: top => ipcRenderer.send('shift', top),          // avatar off: where the chat's top edge is in its window
   lock: () => ipcRenderer.send('lock'),
   app: a => ipcRenderer.send('app', a),                  // 'on' | 'off' | 'min'
   resize: on => ipcRenderer.send('resize', on),

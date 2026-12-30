@@ -47,7 +47,7 @@
       <div class="spctr"><div class="spctl"><a data-c="shuffle" class="spsh" title="Shuffle">${I.shuf}</a><a data-c="prev" title="Previous">${I.prev}</a>
         <a data-c="toggle" class="sppp" title="Play">${I.play}</a><a data-c="next" title="Next">${I.next}</a><a data-c="repeat" class="sprep" title="Enable repeat">${I.rep}</a><a data-c="app" title="Open in the Spotify app">${I.out}</a></div>
         <div class="spprog"><span class="t0">0:00</span><div class="spseek"><i></i><input type="range" class="npseek" step="any" value="0" aria-label="Song position"></div><span class="t1">0:00</span></div></div>
-      <div class="spvol"><span class="spmixon" title="Mix transitions are running">${I.mix}<span>Mix</span></span><a class="speqbtn" title="Equalizer">${I.eq}</a><a class="spnap" title="Sleep timer">${I.moon}</a><a class="splyb" title="Lyrics">${I.mic}</a><a class="spqbtn" title="Queue">${I.queue}</a><a class="spdev" title="Connect to a device">${I.dev}</a><a class="spmute" title="Mute">${I.vol}</a><input type="range" min="0" max="100" value="50" title="Volume" aria-label="Volume"></div>
+      <div class="spvol"><a class="speqbtn" title="Equalizer">${I.eq}</a><a class="spnap" title="Sleep timer">${I.moon}</a><a class="splyb" title="Lyrics">${I.mic}</a><a class="spqbtn" title="Queue">${I.queue}</a><a class="spdev" title="Connect to a device">${I.dev}</a><a class="spmute" title="Mute">${I.vol}</a><input type="range" min="0" max="100" value="50" title="Volume" aria-label="Volume"></div>
     </footer>`;
   document.getElementById('bubble').appendChild(el);
   const $ = s => el.querySelector(s), view = $('.spview'), msg = $('.spmsg'), libList = $('.spliblist'), qList = $('.spqlist'), q = $('.spq');
@@ -90,7 +90,7 @@
   const num = n => n.toLocaleString('en-GB');
   const day = t => t ? new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
   const trackRow = (it, n, sec, opt) => `<div class="sptr"${opt.mix || opt.drag ? ' draggable="true"' : ''} data-i="${reg(it, sec)}" data-uri="${esc(it.uri)}"><span class="spn"><em>${n}</em><a data-tog="1" title="Play">${I.play}</a></span>
-      <span class="sptt">${opt.art !== false ? cover(it) : ''}<span><b>${esc(it.name)}</b><i>${it.ex ? '<u class="spe" title="Explicit">E</u>' : ''}${it.heard ? `<em class="sphe" title="How often you played it">${num(it.heard)} listen${it.heard === 1 ? '' : 's'}</em> • ` : ''}${names(it)}</i></span></span>${opt.when ? `<span class="spal">${day(it.added)}</span>` : it.plays && opt.plays ? `<span class="spal" title="Streams on Spotify, everyone together">${num(it.plays)}</span>` : opt.plays && opt.col ? '<span class="spal"></span>' : opt.album ? `<span class="spal"${it.albumId ? ' data-alb="1"' : ''}>${esc(it.album)}</span>` : ''}${opt.dated ? `<span class="spda">${day(it.added)}</span>` : ''}${opt.mix ? mixCells(it) : ''}
+      <span class="sptt">${opt.art !== false ? cover(it) : ''}<span><b>${esc(it.name)}</b><i>${it.ex ? '<u class="spe" title="Explicit">E</u>' : ''}${it.heard ? `<em class="sphe" title="How often you played it">${num(it.heard)} listen${it.heard === 1 ? '' : 's'}</em> • ` : ''}${names(it)}</i></span></span>${opt.when ? `<span class="spal">${day(it.added)}</span>` : it.plays && opt.plays ? `<span class="spal" title="Streams on Spotify, everyone together">${num(it.plays)}</span>` : opt.plays && opt.col ? '<span class="spal"></span>' : opt.album ? `<span class="spal"${it.albumId ? ' data-alb="1"' : ''}>${esc(it.album)}</span>` : ''}${opt.dated ? `<span class="spda">${day(it.added)}</span>` : ''}${opt.mix ? mixCells(it.uri) : ''}
       <a class="sppl" title="Add to playlist">${I.plus}</a><span class="spdur">${fmt(it.dur)}</span><a class="spmore" title="More options for ${esc(it.name)}">${I.more}</a>${opt.mix ? mixChip(it.uri, opt.next?.[n - 1]) : ''}</div>`;
   const tracks = (items, sec, opt = {}) => `<div class="sptracks${opt.drag && !opt.mix ? ' drag' : ''}${opt.mix ? ' mix' : opt.album ? ' wide' + (opt.dated ? ' dated' : '') : ''}" data-sec="${sec}">${opt.head ? `<div class="sptrh"><span class="spn">#</span><span>Title</span>${opt.mix ? '<span class="spkey">Key</span><span class="spbpm">BPM</span>' : opt.album ? `<span class="spal">${opt.col || 'Album'}</span>` : ''}${opt.dated ? '<span class="spda">Date added</span>' : ''}<span></span><span class="spdur">⏱</span><span></span></div>` : ''}${items.map((it, i) => trackRow(it, i + 1, sec, opt)).join('')}</div>`;
   const section = (title, body) => body ? `<div class="spsec"><h2>${esc(title)}</h2>${body}</div>` : '';
@@ -100,7 +100,7 @@
   const shelf = (title, items, sec) => items.length ? `<div class="spsec spshelf${cur?.wide?.has(shelfKey(title)) ? ' all' : ''}" data-shelf="${esc(shelfKey(title))}"><h2>${esc(title)}</h2><span class="sparr">${items.length > 5 ? `<a class="spall" data-all="1">${cur?.wide?.has(shelfKey(title)) ? 'Show less' : 'Show all'}</a>` : ''}<a data-arr="-1" title="Back">‹</a><a data-arr="1" title="More">›</a></span><div class="spcar">${items.map(it => card(it, sec)).join('')}</div></div>` : '';
   const zoom = (b, it) => { const u = !b.round && it.kind !== 'liked' && (b.full || it.full || b.art); return u ? `<a class="spzoom" data-zoom="${esc(u)}" title="See the artwork">${cover(b)}</a>` : cover(b); };   // an album's or playlist's own cover, on its page
   const banner = (b, it) => `<div class="spbanner${b.round ? ' round' : ''}">${zoom(b, it)}<div><span>${esc(b.label)}</span><h1>${esc(b.name)}</h1><i>${names({ ...b, sub: b.info || '' })}</i>${b.about ? `<p class="spabout" title="${esc(b.about)}">${esc(b.about)}</p>` : ''}</div></div>
-    <div class="spacts"><a class="spbig" data-act="play" title="Play">${I.play}</a><a class="spsh" data-act="shuffle" title="Shuffle">${I.shuf}</a>${['playlist', 'liked'].includes(it.kind) ? `<a class="spmixb${mixes[keyOf(it)]?.on || inMix[keyOf(it)] ? ' on' : ''}" data-act="mix" title="${mine(it) ? (inMix[keyOf(it)] ? 'Turn off mixing' : 'Turn on mixing: Spotify blends the songs together') : 'Mix'}">${I.mix}Mix</a>${mine(it) ? '<a class="spmixm" data-act="mixmenu" title="Mix options">▾</a>' : ''}` : ''}${it.uri && !(it.own && it.own === meId) ? `<a class="spsave" data-act="save">${I.plus}</a>` : ''}${mine(it) ? `<a data-act="more" title="More options for ${esc(it.name)}">${I.more}</a>` : ''}${it.uri ? `<a data-act="app" title="Open in the Spotify app">${I.out}</a>` : ''}${['playlist', 'liked'].includes(it.kind) && !mixes[keyOf(it)]?.on ? `<a class="spord" data-act="sort" title="Sort by">${orderName(orders[keyOf(it)], it)}${I.sort}</a>${orders[keyOf(it)] === 'dupes' ? '' : `<a class="spord" data-act="flip" title="${orders[keyOf(it)]?.endsWith('-') ? 'Bottom to top. Click for top to bottom' : 'Top to bottom. Click for bottom to top'}">${orders[keyOf(it)]?.endsWith('-') ? '↑' : '↓'}</a>`}` : ''}${it.kind === 'song' ? '' : `<label class="spfind" title="Search in here">${I.find}<input placeholder="Search in ${esc((b.label || '').toLowerCase())}" spellcheck="false"></label>`}</div>`;
+    <div class="spacts"><a class="spbig" data-act="play" title="Play">${I.play}</a><a class="spsh" data-act="shuffle" title="Shuffle">${I.shuf}</a>${canMix(it) ? `<a class="spmixb${inMix[keyOf(it)] ? ' on' : ''}" data-act="mix" aria-pressed="${!!inMix[keyOf(it)]}" title="${inMix[keyOf(it)] ? 'Turn off mixing' : 'Turn on mixing: Spotify blends the songs together'}">${I.mix}Mix</a>` : ''}${it.uri && !(it.own && it.own === meId) ? `<a class="spsave" data-act="save">${I.plus}</a>` : ''}${mine(it) ? `<a data-act="more" title="More options for ${esc(it.name)}">${I.more}</a>` : ''}${it.uri ? `<a data-act="app" title="Open in the Spotify app">${I.out}</a>` : ''}${['playlist', 'liked'].includes(it.kind) && !mixed(it) ? `<a class="spord" data-act="sort" title="Sort by">${orderName(orders[keyOf(it)], it)}${I.sort}</a>${orders[keyOf(it)] === 'dupes' ? '' : `<a class="spord" data-act="flip" title="${orders[keyOf(it)]?.endsWith('-') ? 'Bottom to top. Click for top to bottom' : 'Top to bottom. Click for bottom to top'}">${orders[keyOf(it)]?.endsWith('-') ? '↑' : '↓'}</a>`}` : ''}${it.kind === 'song' ? '' : `<label class="spfind" title="Search in here">${I.find}<input placeholder="Search in ${esc((b.label || '').toLowerCase())}" spellcheck="false"></label>`}</div>`;
   // a new page rises in; redrawing the page you're on (keepPos) doesn't move or blink
   function paint(html, tint, keepPos) {
     const top = keepPos ? view.scrollTop : 0; view.innerHTML = `<div class="sppage${keepPos ? '' : ' in'}">${html}</div>`; view.scrollTop = top; setTint(tint); markNow(); onScroll(); askSaved();
@@ -181,14 +181,14 @@
     const opt = { ...p.opt, drag: mine(v.item) && !orders[keyOf(v.item)], dated: ['playlist', 'liked'].includes(v.item.kind) && !orders[keyOf(v.item)]?.startsWith('added') && p.items?.some(t => t.added > 0) };
     const again = !!v.page || !!view.querySelector('.spsk'), was = v.page, k = keyOf(v.item); v.page = p; tintOf(p.b.art).then(t => cur === v && setTint(t));
     const box = view.querySelector('.sptracks[data-sec="0"]');
-    if (was && box && !mixes[k]?.on && !orders[k] && !p.albums && was.items.every((t, i) => p.items[i]?.uri === t.uri) && was.items.length < p.items.length) {   // the rest of a long list: added below, nothing redrawn
+    if (was && box && !mixed(v.item) && !orders[k] && !p.albums && was.items.every((t, i) => p.items[i]?.uri === t.uri) && was.items.length < p.items.length) {   // the rest of a long list: added below, nothing redrawn
       box.insertAdjacentHTML('beforeend', p.items.slice(was.items.length).map((t, i) => trackRow(t, was.items.length + i + 1, 0, opt)).join(''));
       view.querySelector('.spbanner i').textContent = p.b.info; markNow(); return refilter(); }
     const f = view.querySelector('.spfind input')?.value || ''; rows = [];
-    const html = banner(p.b, v.item) + (p.albums ? artistBody(p) : mixes[k]?.on ? mixBody(k, p) : p.items.length ? tracks(MIX.arrange(p.items, orders[k]), 0, orders[k]?.startsWith('added') ? { ...opt, when: 1, col: 'Date added' } : opt) : `<p class="spnone">${L('Empty shard.', 'No songs here yet.')}</p>`) + (p.foot || '') + (p.more?.length ? shelf('More by ' + p.b.by, p.more.map(x => ({ ...x })), 70) : '');
+    const html = banner(p.b, v.item) + (p.albums ? artistBody(p) : mixed(v.item) && p.items.length ? mixBody(k, p) : p.items.length ? tracks(MIX.arrange(p.items, orders[k]), 0, orders[k]?.startsWith('added') ? { ...opt, when: 1, col: 'Date added' } : opt) : `<p class="spnone">${L('Empty shard.', 'No songs here yet.')}</p>`) + (p.foot || '') + (p.more?.length ? shelf('More by ' + p.b.by, p.more.map(x => ({ ...x })), 70) : '');
     paint(html, null, again); tintOf(p.b.art).then(t => cur === v && setTint(t));
     if (f) { view.querySelector('.spfind input').value = f; refilter(); }
-    if (mixes[k]?.on) readMix(v); if (p.albums) getExtras(v);
+    syncMix(v); if (mixed(v.item)) readTempo(v); if (p.albums) getExtras(v);
   }
 
   async function pages(path, key, max) {        // follow Spotify's `next` links: every page up to max items
@@ -446,7 +446,7 @@
   }
   async function playList(it, t) {              // a playlist / album / artist / Liked Songs, from song t (or its start)
     const k = keyOf(it), c = cache.get(k), first = t || (!np?.shuffle && it.kind !== 'artist' ? c?.items[0] : null); let r;
-    if (dips(k)) return playMixFrom(it, t); if (k === DAY) dayNow(60e3);
+    if (k === DAY) dayNow(60e3);
     if (orders[k]) { const p = c || await load(it); if (!p.fail && p.items.length) return playOrder(k, MIX.arrange(p.items, orders[k]), t); }
     if (inMix[k]) await api('PUT', '/me/player/shuffle?state=false');   // Spotify's transitions need the playlist's own order
     from = null;
@@ -463,10 +463,9 @@
     let r; for (const n of [500, 100]) { r = await play({ uris: list.slice(0, n).map(x => x.uri) }, k, list[0]); if (r.ok || ![400, 413].includes(r.status)) break; }   // shortcut: the first 500 songs from there; more would need topping up
     if (!r.ok) say(why(r));
   }
-  const dips = k => !!mixes[k]?.on && !inMix[k];   // our own volume-only transitions play this list; with Spotify's Mix on, Spotify does it
   const playRun = async (list, it) => { from = null; const r = await play({ uris: list.slice(0, 50).map(x => x.uri) }, null, it); if (!r.ok) say(why(r)); };   // songs with no list of their own (search, Popular)
-  const live = k => playingFrom(k) && (dips(k) ? mixing?.key === k && !mixing.stale : (orders[k] || '') === (from?.key === k && from.how || ''));   // Mix or another order chosen while it plays: its button offers to start that
-  const playItem = it => { const k = keyOf(it); return it.kind === 'track' ? playRun([it], it) : live(k) ? npDo(np.playing ? 'pause' : 'play') : playingFrom(k) && dips(k) ? playMixFrom(it, { uri: np.uri }, Math.round(npPct(performance.now()) / 100 * np.dur)) : playList(it); };
+  const live = k => playingFrom(k) && (orders[k] || '') === (from?.key === k && from.how || '');   // another order chosen while it plays: its button offers to start that
+  const playItem = it => { const k = keyOf(it); return it.kind === 'track' ? playRun([it], it) : live(k) ? npDo(np.playing ? 'pause' : 'play') : playList(it); };
   const playPage = () => cur?.type === 'page' && (cur.item.kind === 'song' ? cur.page?.by && playRun([cur.page.by], cur.page.by) : playItem(cur.item));
 
   // ---- clicks in the main view
@@ -490,8 +489,7 @@
     if (act) { const it = cur.item;
       if (act === 'shuffle') return npDo('shuffle');
       if (act === 'app') return cc.call('open', it.uri); if (act === 'more') return itemMenu(it, e.target.closest('[data-act]'));
-      if (act === 'mix' && mine(it)) return setReal(cur, !inMix[keyOf(it)]);
-      if (act === 'mix' || act === 'mixmenu') return mixMenu(cur, e.target.closest('[data-act]'));
+      if (act === 'mix') return setReal(cur, !inMix[keyOf(it)]);
       if (act === 'flip') return setOrder(cur, flip(orders[keyOf(it)]));
       if (act === 'sort') return sortMenu(cur, e.target.closest('[data-act]'));
       if (act === 'save') return setLove(it.uri, !loveKnown.get(it.uri), it.name);
@@ -509,47 +507,68 @@
     playRun(rows.slice(+node.dataset.i).filter(x => x.sec === it.sec && x.kind === 'track'), it);
   });
 
-  // ---- Mix: tempo and key of each song, a transition for each gap, Smart Reorder (mix.js). Kept per playlist on this PC; the playlist itself isn't changed
-  const inMix = store('spReal', {}), orders = store('spOrder', {}), mixes = store('spMix', {}), tempo = store('spTempo', {});   // tempo: uri -> { bpm, key }, or 0 when there's no reading to be had
-  let mixing = null;                            // the mix playing now: { key, uris }
-  const MAXMIX = 100;                           // shortcut: a mix covers the first 100 songs; more would need topping up the play request
+  // ---- Mix: Spotify's own, and only where Spotify has it: playlists you can edit, with Spotify songs in them. The Web API has no door to it, so its switch and
+  // the settings of each transition are worked in the Spotify app, unseen (main.js, tools/spmix.ps1 and sptrans.cs). inMix: the playlists it's on for
+  const inMix = store('spReal', {}), orders = store('spOrder', {}), noMix = new Set(), asked = new Set(), tempo = {};   // tempo: uri -> { bpm, key } as Spotify has them, 0 = it has none
+  const styles = new Map(), pairOf = (k, a, b) => k + ' ' + a + ' ' + b;                                               // the transition between two songs: Auto, Fade, ...
   const orderName = (o, it) => MIX.ORDERS[(o || '').replace('-', '')]?.[0] || (it.kind === 'liked' ? 'Recently added' : 'Custom order');
-  const mixOf = k => mixes[k] ||= { on: false, order: [], tr: {}, all: 'auto' };
-  function mixList(k, items) { if (inMix[k]) return items;                  // your saved order, then songs added since; each song once
-    const by = new Map(items.map(t => [t.uri, t])), m = mixOf(k), out = m.order.filter(u => by.has(u)); const has = new Set(out); for (const u of by.keys()) if (!has.has(u)) out.push(u);
-    return out.slice(0, MAXMIX).map(u => by.get(u));
-  }
-  const picked = (m, a, b) => m.tr[a + '>' + b] || m.all, real = (m, a, b) => { const t = picked(m, a, b); return t === 'auto' ? MIX.autoPick(tempo[a], tempo[b]) : t; };
-  const trMap = (m, uris) => Object.fromEntries(uris.slice(0, -1).map((u, i) => [u, real(m, u, uris[i + 1])]));
-  const mixCells = it => { const t = tempo[it.uri]; return `<span class="spkey">${t ? `<u style="--h:${(parseInt(t.key) * 30 + 150) % 360}">${t.key}</u>` : t === 0 ? '–' : '·'}</span><span class="spbpm">${t ? t.bpm : t === 0 ? '–' : '·'}</span>`; };
-  const chipText = (a, b) => { if (inMix[keyOf(cur.item)]) return '▶ Hear transition'; const m = mixOf(keyOf(cur.item)); return I.mix + (picked(m, a, b) === 'auto' ? 'Auto • ' : '') + MIX.TRANS[real(m, a, b)].name; };
-  const mixChip = (a, b) => b ? `<a class="sptx" data-mx="gap" data-a="${esc(a)}" data-b="${esc(b)}" title="Transition into the next song">${chipText(a, b)}</a>` : '';
-  function mixBody(k, p) {
-    const list = mixList(k, p.items), m = mixOf(k);
-    return `<div class="spmixbar"><a data-mx="order">Smart Reorder</a>${inMix[k] ? '<a data-mx="edit">Edit transitions in Spotify</a>' : `<a data-mx="all">Transitions: ${m.all === 'auto' ? 'Auto' : MIX.TRANS[m.all].name}</a>${m.order.length ? '<a data-mx="reset">Playlist order</a>' : ''}`}${mine(cur.item) ? '' : '<a data-mx="save">Save as playlist</a>'}<span class="spmixst"></span></div>
-      ${tracks(list, 0, { mix: 1, head: 1, next: list.slice(1).map(t => t.uri) })}${p.items.length > MAXMIX && !inMix[k] ? `<p class="spnone">A mix covers the first ${MAXMIX} songs.</p>` : ''}`;
-  }
-  const mixSave = k => { keep('spMix', mixes); if (mixing?.key === k) { mixing.tr = mixOf(k).on ? trMap(mixOf(k), mixing.uris) : {}; cc.call('mix-set', mixing.tr); } };   // edits reach the mix that's playing
-  function toggleMix(v) { const k = keyOf(v.item), m = mixOf(k); m.on = !m.on; mixSave(k); if (v.page) draw(v, v.page); }
-  // Spotify's own Mix (overlap, EQ, filter, effects) for playlists you made: its switch is pressed in the Spotify app, its editor is there too. inMix: which ones we turned on
   const mine = it => it.kind === 'playlist' && !!it.own && it.own === meId, opt = (name, about) => `<span>${name}<i>${about}</i></span>`;
+  const canMix = it => (mine(it) || it.kind === 'playlist' && !!it.collab) && !noMix.has(keyOf(it)) && !!cache.get(keyOf(it))?.items?.some(t => t.uri?.startsWith('spotify:track'));
+  const mixed = it => !!inMix[keyOf(it)] && canMix(it);
+  const setIn = (k, on) => { if (on) { inMix[k] = 1; delete orders[k]; keepOrders(); } else delete inMix[k]; keep('spReal', inMix); };   // a mix plays in the playlist's own order
+  const redraw = v => { if (cur === v && v.page) draw(v, v.page); };
+  async function syncMix(v) {                    // you can switch Mix in Spotify too: looked up once per playlist while this window is open, and only when the app is out of sight (main.js)
+    const it = v.item, k = keyOf(it); if (asked.has(k) || !canMix(it)) return; asked.add(k);
+    const r = await cc.call('sp-mix-state', { uri: it.uri, name: it.name }).catch(() => null); if (!r) return asked.delete(k);
+    if (r.none) { noMix.add(k); setIn(k, false); return redraw(v); }
+    const list = cache.get(k)?.items || []; let i = 0;   // its rows, matched to ours by title
+    for (const [song, style] of r.rows) { const j = list.findIndex((t, n) => n >= i && song.startsWith(t.name + ' by ')); if (j < 0) continue; i = j + 1; if (style && list[i]) styles.set(pairOf(k, list[j].uri, list[i].uri), style); }
+    if (r.on !== !!inMix[k]) { setIn(k, r.on); redraw(v); } else if (cur === v) view.querySelectorAll('.sptx').forEach(c => c.innerHTML = chipText(k, c.dataset.a, c.dataset.b));
+  }
+  const mixCells = u => { const t = tempo[u]; return `<span class="spkey">${t ? `<u style="--h:${(parseInt(t.key) * 30 + 150) % 360}">${esc(t.key)}</u>` : t === 0 ? '–' : '·'}</span><span class="spbpm">${t ? t.bpm : t === 0 ? '–' : '·'}</span>`; };
+  const chipText = (k, a, b) => I.mix + esc(styles.get(pairOf(k, a, b)) || 'Transition');
+  const mixChip = (a, b) => b ? `<a class="sptx" data-mx="gap" data-a="${esc(a)}" data-b="${esc(b)}" title="Hear and change the transition into the next song">${chipText(keyOf(cur.item), a, b)}</a>` : '';
+  let undo = null;                               // the order before Smart Reorder: { k, items }
+  const mixBody = (k, p) => `<div class="spmixbar"><a data-mx="order" title="Songs that go well together by tempo and key, next to each other">Smart Reorder</a>${undo?.k === k ? '<a data-mx="undo">Undo reorder</a>' : ''}<span class="spmixst"></span></div>
+      ${tracks(p.items, 0, { mix: 1, head: 1, next: p.items.slice(1).map(t => t.uri) })}`;
+  async function readTempo(v) {                  // all songs at once, through the Spotify app. true = every song has been looked up
+    const uris = () => [...new Set(v.page.items.map(t => t.uri))], todo = uris().filter(u => tempo[u] === undefined);
+    if (todo.length) { const got = await cc.call('sp-tempo', todo).catch(() => null); if (got) for (const u of todo) tempo[u] = got[u] || 0; }
+    const ok = uris().every(u => tempo[u] !== undefined), st = cur === v && view.querySelector('.spmixst'); if (!st) return ok;
+    view.querySelectorAll('.sptracks.mix .sptr').forEach(r => { r.querySelectorAll('.spkey, .spbpm').forEach(x => x.remove()); r.querySelector('.sppl').insertAdjacentHTML('beforebegin', mixCells(r.dataset.uri)); });
+    const b = uris().map(u => tempo[u]?.bpm).filter(Boolean); st.textContent = ok ? `${v.page.items.length} songs, ${mins(v.page.items)}` + (b.length ? ` • ${Math.min(...b)}–${Math.max(...b)} BPM` : '') : 'Open the Spotify app to see tempo and key';
+    return ok;
+  }
   async function setReal(v, on) {
     const it = v.item, k = keyOf(it); say(`Turning Mix ${on ? 'on' : 'off'} in Spotify…`); const job = cc.call('sp-mix-real', { uri: it.uri, on }).catch(() => 'stuck'), lit = p => cur === v && ack(p, view.querySelector('.spmixb')); lit(job.then(r => r === (on ? 'on' : 'off'))); const r = await job;
-    if (r !== 'on' && r !== 'off') return say({ closed: 'Open the Spotify app first, then try again.', none: 'Spotify has no Mix switch for this playlist.' }[r] || 'Couldn\'t switch it. Use the Mix button in the Spotify app.');
-    if (r === 'on') { inMix[k] = 1; delete orders[k]; keepOrders(); } else delete inMix[k];
-    keep('spReal', inMix); const c = cache.get(k); if (c) c.t = 0; if (cur === v) { v.top = view.scrollTop; if (v.page) draw(v, v.page); show(v); lit(Promise.resolve(true)); }
+    if (r === 'none') { noMix.add(k); setIn(k, false); redraw(v); }
+    if (r !== 'on' && r !== 'off') return say({ closed: 'Open the Spotify app first, then try again.', none: 'Spotify has no Mix for this playlist.' }[r] || 'Couldn\'t switch it. Use the Mix button in the Spotify app.');
+    setIn(k, r === 'on'); asked.delete(k); const c = cache.get(k); if (c) c.t = 0; if (cur === v) { v.top = view.scrollTop; redraw(v); show(v); lit(Promise.resolve(true)); }
     const live = playingFrom(k) && np.playing; if (live && r === 'on') await playAt(k, np, Math.round(npPct(performance.now()) / 100 * np.dur));   // the song that's on was started without it: carry on from the same spot with it
     say(r === 'on' ? L('Mix is live.', live ? 'Mix is on: the next song blends in.' : 'Mix is on. Press play to hear it.') : 'Mix is off.');
   }
   async function playAt(k, t, pos) { await api('PUT', '/me/player/shuffle?state=false'); from = null; const r = await play({ context_uri: k, offset: { uri: t.uri }, position_ms: pos }, k, t.name ? t : null); if (!r.ok) say(why(r)); return r.ok; }
-  const points = new Map(); let hearing = 0;    // where Spotify leaves one song for the next, read from its app once per pair (about 4 s)
-  async function hear(v, a, b, chip) {
-    if (!a || !b) return; const k = keyOf(v.item), g = k + a.uri + b.uri, me = ++hearing; let at = points.get(g);
-    if (at === undefined) { say(L('Tracing the blend…', 'Finding the transition in Spotify…')); const job = cc.call('sp-mix-point', { uri: k, a: a.name, b: b.name }).catch(() => 'stuck'); ack(job.then(x => typeof x === 'number'), chip); at = await job; if (typeof at === 'number') points.set(g, at); }
-    if (me !== hearing) return;                 // you picked another one meanwhile
-    if (at === 'off') return say('Spotify has no transition between these two songs.');
-    if (typeof at !== 'number') return say({ closed: 'Open the Spotify app first, then try again.', game: 'Not while a full-screen game is running.' }[at] || 'Couldn\'t find this transition in the Spotify app. Try again.');
+  // one transition: its chip plays it and opens its settings. knobs: pair -> { at: where it starts in ms, now: { Style: 'Auto', Volume: ... } }; the choices are the same for every pair, read once
+  const knobs = new Map(), choices = {}; let editing = 0;
+  async function work(v, a, b, chip, set) {      // open it in Spotify (set = [setting, choice]: change it too), then play it from 8 seconds before
+    const k = keyOf(v.item), g = pairOf(k, a.uri, b.uri), me = ++editing; say(set ? `Saving ${set[1]} in Spotify…` : L('Tracing the blend…', 'Opening the transition in Spotify…'));
+    const job = cc.call('sp-mix-edit', { uri: k, a: a.name, b: b.name, set, menus: !choices.Style }).catch(() => 'stuck'); ack(job.then(x => !!x?.now), chip); const r = await job;
+    if (!r?.now) { say({ closed: 'Open the Spotify app first, then try again.', game: 'Not while a full-screen game is running.', off: 'Spotify can\'t mix these two songs.' }[r] || (set ? 'Spotify didn\'t save that. Try again, or change it in the Spotify app.' : 'Couldn\'t find this transition in the Spotify app. Try again.')); return false; }
+    Object.assign(choices, r.choices); knobs.set(g, r); styles.set(g, r.now.Style); view.querySelectorAll('.sptx').forEach(c => { if (c.dataset.a === a.uri && c.dataset.b === b.uri) c.innerHTML = chipText(k, a.uri, b.uri); });
+    if (me === editing) await hear(v, a, b); return me === editing;   // you picked another one meanwhile: leave that alone
+  }
+  async function hear(v, a, b) {
+    const k = keyOf(v.item), at = knobs.get(pairOf(k, a.uri, b.uri)).at; if (at == null) return say('No transition here: the next song starts when this one ends.');
     if (await playAt(k, a, Math.max(0, at - 8000))) say(np?.local === false ? 'Spotify only mixes in its app on this PC, not on another device.' : `The transition starts at ${fmt(at)}, 8 seconds from here.`);
+  }
+  async function gap(v, a, b, chip) {
+    if (!a || !b) return; const at = box(chip), g = pairOf(keyOf(v.item), a.uri, b.uri); if (knobs.has(g)) hear(v, a, b); else if (!await work(v, a, b, chip)) return;
+    const edit = () => { if (cur !== v) return; const s = knobs.get(g).now, few = s.Style === 'No transition';
+      popList(`${a.name} → ${b.name}`, [[opt('▶ Hear it again', 'From 8 seconds before'), () => { hear(v, a, b); edit(); }],
+        ...Object.keys(s).filter(n => choices[n]?.length && !(few && n !== 'Style')).map(n => [`<span>${esc(n)}</span><b>${esc(s[n] || 'None')} ›</b>`, () => pick(n, s[n])]),
+        [opt('More in the Spotify app', 'Drawing your own curves, moving the overlap'), () => { knobs.delete(g); cc.call('open', v.item.uri); }]], at, 'spwide'); };
+    const pick = (n, now) => popList(n, [...choices[n].map(c => [`<span>${esc(c)}</span>${c === now ? '<i>✓</i>' : ''}`, async () => { if (c === now) return edit(); if (await work(v, a, b, chip, [n, c])) edit(); }]), ['<span>‹ Back</span>', edit]], at, 'spwide');
+    edit();
   }
   // ---- a new order for a playlist of yours, in Spotify itself. Songs are moved, never removed and added, so their "date added" stays
   let moving = false;
@@ -573,19 +592,12 @@
     for (let i = 0; i < items.length && !bad; i += 100) { const a = await api('POST', `/playlists/${r.json.id}/items`, { uris: items.slice(i, i + 100).map(t => t.uri) }); if (!good(a)) bad = a; }
     meId ||= r.json.owner?.id; await loadLib(true); if (cur === v) go({ type: 'page', item: plIt(r.json) }); say(bad ? 'Some songs didn\'t copy. ' + why(bad) : `Saved ${items.length} songs as ${name}.`);
   }
-  function mixMenu(v, at) {
-    const it = v.item, k = keyOf(it), on = mixes[k]?.on, p = v.page;
-    popList('Mix', [...(mine(it) ? [
-      [opt('Edit transitions in Spotify', 'Presets, volume, EQ, filter, effects, loops, bars and curves'), () => cc.call('open', it.uri)]]
-      : p?.items.length ? [[opt('Copy to a playlist Spotify can mix', 'Spotify only mixes playlists you made'), () => saveCopy(v, MIX.arrange(p.items, orders[k]), it.name + ' (Mix)')]] : []),
-      [opt(on ? 'Close tempo and key' : 'Tempo, key and Smart Reorder', on ? 'Back to the normal list' : inMix[k] ? 'And hear each transition' : 'Its own transitions only move the volume'), () => toggleMix(v)]], at, 'spwide');
-  }
   // sorting a playlist here: Spotify's copy isn't changed, and play follows the order you see
   const keepOrders = () => keep('spOrder', Object.fromEntries(Object.entries(orders).filter(x => x[1] !== 'dupes')));
   const flip = o => o?.endsWith('-') ? o.slice(0, -1) : (o || '') + '-';
   function setOrder(v, o) {
     const k = keyOf(v.item), p = v.page; if (!p) return; if (o === 'dupes' && !MIX.arrange(p.items, o).length) return say('No duplicates in here.');
-    if (o) orders[k] = o; else delete orders[k]; keepOrders(); draw(v, p); view.scrollTop = 0; if (o && inMix[k]) say('Spotify\'s transitions only play in Custom order.');
+    if (o) orders[k] = o; else delete orders[k]; keepOrders(); draw(v, p); view.scrollTop = 0;
     if (k === 'liked' && o && p.items.length === 500) { p.t = 0; v.top = 0; show(v); }   // sorting needs every liked song, not just the newest 500
   }
   function sortMenu(v, at) {
@@ -596,57 +608,31 @@
       .concat(now && base !== 'dupes' && mine(v.item) ? [['<span>Save this order in Spotify…</span>', () => saveOrder(v, MIX.arrange(p.items, now), box(at))]] : [])
       .concat([['<span>True shuffle: every song once, evenly random</span>', () => p.items.length && playOrder(k, MIX.shuffled(p.items))], ['<span>Show duplicates</span>', () => setOrder(v, 'dupes')]]), at);
   }
-  function mixAct(b) {
-    const v = cur, k = keyOf(v.item), m = mixOf(k), a = b.dataset.mx, opts = own => [['auto', 'Auto', 'Picked from tempo and key'], ...Object.entries(MIX.TRANS).map(([id, t]) => [id, t.name, t.about])].map(([id, name, about]) => [`<span>${name === own ? '<b>' + name + '</b>' : name}<i>${about}</i></span>`, id]);
-    const nameOf = id => id === 'auto' ? 'Auto' : MIX.TRANS[id].name;
-    if (a === 'edit') { points.clear(); return cc.call('open', v.item.uri); }
-    if (a === 'gap' && inMix[k]) return hear(v, v.page.items.find(t => t.uri === b.dataset.a), v.page.items.find(t => t.uri === b.dataset.b), b);
-    if (a === 'save') return saveCopy(v, mixList(k, v.page.items), v.item.name + ' (Mix)');
-    if (a === 'reset') { m.order = []; reordered(k); return draw(v, v.page); }
-    if (a === 'order') { const l = mixList(k, v.page.items), left = l.filter(t => tempo[t.uri] === undefined).length; if (left) { v.orderAfter = true; return say(`Reading ${left} more songs, then it reorders.`); } return reorder(v); }
-    if (a === 'all') return popList('Every transition', opts(nameOf(m.all)).map(([l, id]) => [l, () => { m.all = id; m.tr = {}; mixSave(k); draw(v, v.page); }]), b, 'spwide');
-    if (a === 'gap') { const g = b.dataset.a + '>' + b.dataset.b; const song = v.page.items.find(t => t.uri === b.dataset.a), T = MIX.TRANS[real(m, b.dataset.a, b.dataset.b)]; popList('Transition', [['<span><b>▶ Hear it</b><i>Plays the last few seconds before it</i></span>', () => song && playMixFrom(v.item, song, Math.max(0, song.dur - T.cut - T.out - 9000))]].concat(opts(nameOf(picked(m, b.dataset.a, b.dataset.b))).map(([l, id]) => [l, () => { m.tr[g] = id; mixSave(k); b.innerHTML = chipText(b.dataset.a, b.dataset.b); }])), b, 'spwide'); }
+  function mixAct(n) {
+    const v = cur, a = n.dataset.mx, song = u => v.page.items.find(t => t.uri === u);
+    if (a === 'gap') return gap(v, song(n.dataset.a), song(n.dataset.b), n);
+    if (a === 'undo') { const items = undo.items; undo = null; return moveTo(v, items); }
+    if (a === 'order') return reorder(v, n);
   }
-  const reordered = k => { if (mixing?.key === k) mixing.stale = true; mixSave(k); markNow(); };   // the order playing now is the old one: play offers the new one, from the same spot in the song
-  function reorder(v) { if (inMix[keyOf(v.item)]) { const by = new Map(v.page.items.map(t => [t.uri, t])); return saveOrder(v, MIX.smartOrder([...by.keys()], tempo).map(u => by.get(u)), view.querySelector('[data-mx=order]')); }
-    const k = keyOf(v.item), m = mixOf(k), l = mixList(k, v.page.items).map(t => t.uri), box = view.querySelector('.sptracks'), old = new Map([...box.querySelectorAll('.sptr')].map(n => [n.dataset.uri, n.getBoundingClientRect().top]));
-    m.order = MIX.smartOrder(l, tempo); reordered(k); draw(v, v.page); say(L('Resequenced. Smooth as chrome.', 'Reordered by tempo and key. Your playlist in Spotify stays as it was.'));
-    if (!still.matches) view.querySelectorAll('.sptr').forEach(n => { const t = n.getBoundingClientRect().top, d = old.get(n.dataset.uri) - t; if (d && t < innerHeight) n.animate([{ transform: `translateY(${Math.max(-600, Math.min(600, d))}px)` }, { transform: 'none' }], { duration: 480, easing: EASE }); }); }
-  async function reading(isrc) {                // the clip is decoded off the main thread, the maths runs in small slices (mix.js)
-    if (!isrc) return 0; let c = await cc.call('mix-clip', isrc); if (c === 'retry') { await new Promise(r => setTimeout(r, 3000)); c = await cc.call('mix-clip', isrc); if (c === 'retry') return undefined; }
-    if (!c) return 0;
-    try { const b = await new OfflineAudioContext(1, 1, MIX.MIX_RATE).decodeAudioData(c.buffer.slice(c.byteOffset, c.byteOffset + c.byteLength)), x = b.getChannelData(0).slice(); if (b.numberOfChannels > 1) { const y = b.getChannelData(1); for (let i = 0; i < x.length; i++) x[i] = (x[i] + y[i]) / 2; }
-      return await MIX.analyse(x) || 0; } catch { return 0; }
+  async function reorder(v, at) {                // Smart Reorder: shown and asked first, then the songs are moved in the playlist itself
+    if (v.page.items.some(t => tempo[t.uri] === undefined)) say('Reading tempo and key…'); const spot = box(at);
+    if (!await readTempo(v)) return say('Open the Spotify app first, then try again.'); if (cur !== v) return;
+    const was = v.page.items, by = new Map(was.map(t => [t.uri, t])), order = MIX.smartOrder([...by.keys()], tempo).map(u => by.get(u)), left = order.filter(t => !tempo[t.uri]).length;
+    if (order.length - left < 3) return say('Spotify knows the tempo of too few songs here.'); if (order.every((t, i) => t === was[i])) return say('Already in the smoothest order.'); say('');
+    popList('Smart Reorder', [[opt(`Reorder these ${was.length} songs`, `Moves them in your playlist in Spotify; you can undo it.${left ? ` ${left} without a tempo go last` : ''}`), async () => { undo = { k: keyOf(v.item), items: was }; if (!await moveTo(v, order)) { undo = null; redraw(v); } }]], spot, 'spwide');
   }
-  // drag a song to its place in the mix
+  function moveTo(v, items) {                    // the rows glide to their new places while Spotify is told
+    const tops = () => new Map([...view.querySelectorAll('.sptracks.mix .sptr')].map(n => [n, n.getBoundingClientRect().top])), old = new Map([...tops()].map(([n, y]) => [n.dataset.uri, y]));
+    const has = new Set(items), l = [...items, ...v.page.items.filter(t => !has.has(t))]; v.page.items = l; draw(v, v.page);
+    if (!still.matches) for (const [n, y] of tops()) { const d = old.get(n.dataset.uri) - y; if (d && y < innerHeight) n.animate([{ transform: `translateY(${Math.max(-600, Math.min(600, d))}px)` }, { transform: 'none' }], { duration: 480, easing: EASE }); }
+    asked.delete(keyOf(v.item)); return writeOrder(v, items);
+  }
+  // drag a song to its place in the playlist
   let dragU = null, dragIt = null; const dropAt = e => { const r = e.target.closest(':is(.mix, .drag) .sptr[data-uri]'); if (!r) return null; const b = r.getBoundingClientRect(); return { r, after: e.clientY > b.top + b.height / 2 }; }, unmark = () => view.querySelectorAll('.dropa, .dropb').forEach(n => n.classList.remove('dropa', 'dropb'));
   view.addEventListener('dragstart', e => { const r = e.target.closest?.(':is(.mix, .drag) .sptr[data-uri]'); if (!r) return; dragU = r.dataset.uri; dragIt = rows[+r.dataset.i]; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', ''); r.classList.add('dragging'); });
   view.addEventListener('dragover', e => { const d = dragU && dropAt(e); if (!d) return; e.preventDefault(); e.stopPropagation(); unmark(); d.r.classList.add(d.after ? 'dropa' : 'dropb'); });
-  view.addEventListener('drop', e => { const d = dragU && dropAt(e); if (!d) return; e.preventDefault(); e.stopPropagation(); const k = keyOf(cur.item), u = d.r.dataset.uri; if (!mixes[k]?.on || inMix[k]) { const to = rows[+d.r.dataset.i]; if (to !== dragIt) place(cur, dragIt, { by: to, after: d.after }); return; } if (u !== dragU) { const l = mixList(k, cur.page.items).map(t => t.uri).filter(x => x !== dragU); l.splice(l.indexOf(u) + d.after, 0, dragU); mixOf(k).order = l; reordered(k); draw(cur, cur.page); } });
+  view.addEventListener('drop', e => { const d = dragU && dropAt(e); if (!d) return; e.preventDefault(); e.stopPropagation(); const to = rows[+d.r.dataset.i]; if (to !== dragIt) place(cur, dragIt, { by: to, after: d.after }); });
   view.addEventListener('dragend', () => { dragU = null; unmark(); view.querySelector('.dragging')?.classList.remove('dragging'); });
-  function mixTick() {                          // what's coming: "Blend in 0:42", and the gap it belongs to lit up
-    const T = mixing && np && mixing.uris.at(-1) !== np.uri && MIX.TRANS[mixing.tr[np.uri]], left = T && np.dur - T.cut - T.out - npPct(performance.now()) / 100 * np.dur, t = T && T !== MIX.TRANS.none ? left > 0 ? `${T.name} in ${fmt(left)}` : T.name : 'Mix';
-    const s = $('.spmixon span'); if (s.textContent !== t) s.textContent = t; view.querySelectorAll('.sptx').forEach(c => c.classList.toggle('live', !!T && c.dataset.a === np.uri)); }
-  let reads = 0;
-  async function readMix(v) {
-    const k = keyOf(v.item), me = ++reads, todo = mixList(k, v.page.items).filter(t => tempo[t.uri] === undefined), all = todo.length; let n = 0, i = 0;
-    const alive = () => me === reads && cur === v && mixes[k].on && open(), st = () => { const s = view.querySelector('.spmixst'); if (!s) return; if (n < all) return void (s.textContent = `Reading tempo and key ${n} / ${all}`);
-      const l = mixList(k, v.page.items), b = l.map(t => tempo[t.uri]?.bpm).filter(Boolean); s.textContent = `${l.length} songs, ${mins(l)}` + (b.length ? ` • ${Math.min(...b)}–${Math.max(...b)} BPM` : ''); };
-    st(); await Promise.all([0, 1, 2].map(async () => { while (i < todo.length && alive()) { const t = todo[i++], r = await reading(t.isrc); n++; if (r !== undefined) tempo[t.uri] = r; if (!alive()) break; st();
-      const row = view.querySelector(`.sptr[data-uri="${t.uri}"]`); if (row) { row.querySelectorAll('.spkey, .spbpm').forEach(x => x.remove()); row.querySelector('.sppl').insertAdjacentHTML('beforebegin', mixCells(t));
-        for (const c of [row.querySelector('.sptx'), row.previousElementSibling?.querySelector('.sptx')]) if (c) c.innerHTML = chipText(c.dataset.a, c.dataset.b); } } }));
-    if (all) { keep('spTempo', tempo); mixSave(k); }
-    if (alive() && v.orderAfter) { v.orderAfter = false; reorder(v); }
-  }
-  async function playMixFrom(it, t, pos = 0) {    // pos: carry on inside the song that's already playing
-    const k = keyOf(it), p = cache.get(k) || await load(it); if (p.fail) return say(p.fail);
-    const list = mixList(k, p.items), i = Math.max(0, list.findIndex(x => x.uri === t?.uri)), uris = list.slice(i).map(x => x.uri); if (!uris.length) return;
-    from = { key: k, uris: new Set(uris) }; const tr = trMap(mixOf(k), uris); mixing = { key: k, uris, tr }; if (np?.uri !== uris[0] || !pos) guess(list[i], null, pos); if (np) np.shuffle = false;
-    const r = await cc.call('mix-play', { uris, pos, tr }) || { status: 0 };
-    if (!(r.status >= 200 && r.status < 300)) { mixing = null; npWant = null; cc.np(); return say(why(r)); }
-    mixing = { key: k, uris, tr }; heard(k); queueSoon(700, 2000); if (r.nofade) say('The volume helper didn\'t start, so this plays without transitions.');
-  }
-  cc.on('sp-mix', on => { el.classList.toggle('mixon', on); if (!on) mixing = null; });
 
   // ---- pop-up lists. A small one by the button, or by the mouse point
   let meId = null; const pop = document.createElement('div'); pop.className = 'sppop'; el.append(pop);
@@ -870,7 +856,6 @@
   let queueT = [];
   const queueSoon = (...ms) => { queueT.forEach(clearTimeout); if (open()) queueT = (ms.length ? ms : [1200, 3000]).map(t => setTimeout(loadQueue, t)); };
   qList.addEventListener('click', async e => { if (artistClick(e)) return; const n = e.target.closest('[data-q]'), i = n && +n.dataset.q, it = qNext[i]; if (!it) return;   // jump to it, keeping the list it belongs to
-    if (mixing?.uris.includes(it.uri)) { const m = [...lib, LIKED, ...Object.values(meta)].find(x => keyOf(x) === mixing.key); if (m) return playMixFrom(m, it); }
     if (from?.list && !np?.ctx && from.uris.has(it.uri)) return playOrder(from.key, from.list, it);
     const rest = qNext.slice(i), ctx = np?.ctx; qNext = rest.slice(1); drawQueue();
     if (/^spotify:(album|playlist):/.test(ctx || '')) { const r = await play({ context_uri: ctx, offset: { uri: it.uri } }, ctx, it); if (r.ok) return; }   // not in that list (you queued it by hand): play the queue from it
@@ -991,7 +976,7 @@
   const spTick = () => { if (!open() || !np) return;
     const pct = npPct(performance.now()), bar = $('.spseek i'); bar.classList.toggle('jump', npHold != null || !np.playing || Math.abs(pct - pctWas) > 1.5); pctWas = pct;   // glides between ticks, jumps when you seek
     bar.style.width = pct.toFixed(2) + '%'; $('.t0').textContent = fmt(pct / 100 * np.dur);
-    if (npHold == null) $('.npseek').value = pct; if (mixing) mixTick(); lyTick(); };
+    if (npHold == null) $('.npseek').value = pct; lyTick(); };
   setInterval(spTick, 500); $('.npseek').addEventListener('input', spTick);   // the time follows the drag
   drawChips(); drawLib(); depth();
   cc.on('spview', on => {

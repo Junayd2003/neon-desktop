@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Visualiser</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://*.scdn.co https://*.spotifycdn.com; connect-src 'none'">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; user-select: none; }
+  body { opacity: 0; background: #000; transition: opacity .4s ease; } body.on { opacity: 1; } body:not(.ui, .mouse) { cursor: none; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; }
+  #bar { position: fixed; left: 50%; bottom: 28px; transform: translate(-50%, 8px); display: flex; align-items: center; gap: 12px; padding: 8px 12px; font: 13px 'Segoe UI', sans-serif; color: #dff6fb; background: rgba(6, 18, 46, .86); border: 1px solid rgba(0, 240, 255, .45); opacity: 0; transition: opacity .3s, transform .3s; pointer-events: none; }
+  .ui #bar { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; } #bar div { min-width: 190px; text-align: center; } #bar small { display: block; font-size: 11px; color: #8fb4c2; }
+  button { padding: 5px 11px; font: inherit; cursor: pointer; color: #00F0FF; background: none; border: 1px solid rgba(0, 240, 255, .4); } button:is(:hover, :focus-visible) { color: #020713; background: #00F0FF; outline: none; }
+  @media (prefers-reduced-motion: reduce) { body, #bar { transition: none; } }
+</style></head>
+<body><canvas></canvas><div id="bar"><button data-d="-1" aria-label="Previous">◂</button><div><b></b><small role="status"></small></div><button data-d="1" aria-label="Next">▸</button><button data-x>Close (Esc)</button></div>
+<script src="vis.js"></script>
+<script>
+// only the visualiser, over the whole screen. Esc brings up its name and buttons, Esc again closes it. The mouse only shows its pointer, so he can be used on top without the box in the way
+const c = document.querySelector('canvas'), x = c.getContext('2d'), L = NeonVis.list, slow = matchMedia('(prefers-reduced-motion: reduce)').matches ? .3 : 1, V = NeonVis.create({ w: 1280, h: 720 }); NeonVis.covers(V, () => cc.call('vis-art'));
+let id = L[0].id, ear = null, done = false, last = 0, uiT = 0, quiet = 0, bad = '';
+const bar = document.getElementById('bar'), ui = on => { document.body.classList.toggle('ui', on); clearTimeout(uiT); if (on) uiT = setTimeout(() => ui(bar.matches(':hover')), 6000); else if (bar.contains(document.activeElement)) document.activeElement.blur(); };
+const label = () => { const v = L.find(v => v.id === id), s = bad || (quiet > 2 ? 'Nothing is playing' : v.dim + 'D · ' + v.by + (v.spin ? ' · drag to turn it' : '')); document.querySelector('#bar b').textContent = v.name; const e = document.querySelector('#bar small'); if (e.textContent !== s) e.textContent = s; };
+const pick = i => { if (!L.some(v => v.id === i)) return; id = i; V.set(i); label(); }, step = d => { pick(L[(L.findIndex(v => v.id === id) + d + L.length) % L.length].id); cc.call('vis', { id }); if (document.body.classList.contains('ui')) ui(true); };
+const close = () => { if (done) return; done = true; document.body.classList.remove('on'); setTimeout(() => { ear?.stop(); cc.call('vis-close'); }, 420); };
+cc.on('vis', s => { if (!s.on || !s.id) return close(); if (s.id !== id) pick(s.id); });
+let grab = null; c.addEventListener('pointerdown', e => { if (e.button) return; grab = [e.clientX, e.clientY]; c.setPointerCapture(e.pointerId); }); c.addEventListener('pointermove', e => { if (!grab) return; V.turn(e.clientX - grab[0], e.clientY - grab[1]); grab = [e.clientX, e.clientY]; }); for (const n of ['pointerup', 'pointercancel']) c.addEventListener(n, () => { grab = null; });
+function frame(t) { requestAnimationFrame(frame); if (t - last < 15) return; const dt = Math.min(.05, (t - last) / 1000); last = t;   // ~60 a second on any monitor
+  if (ear) { quiet = ear.read() > .02 ? 0 : quiet + dt; label(); } const w = Math.min(1920, Math.round(innerWidth * devicePixelRatio)), h = Math.round(w * innerHeight / innerWidth); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; V.size(w, h); }
+  V.step(dt * slow, ear?.spec, ear?.wave); V.draw(x, 0, 0, w, h); }
+function start() { V.set(id); label(); document.body.classList.add('on'); last = performance.now(); requestAnimationFrame(frame); NeonVis.listen().then(e => { ear = e; if (done) e.stop(); }, () => { bad = "The PC's sound could not be read"; label(); }); }
+addEventListener('keydown', e => { if (e.key === 'Escape') { if (!e.repeat) document.body.classList.contains('ui') ? close() : ui(true); } else if (e.key === 'ArrowRight') step(1); else if (e.key === 'ArrowLeft') step(-1); });
+let mx = 0, my = 0, mT = 0; addEventListener('mousemove', e => { if (Math.abs(e.screenX - mx) + Math.abs(e.screenY - my) > 3) { document.body.classList.add('mouse'); clearTimeout(mT); mT = setTimeout(() => document.body.classList.remove('mouse'), 2500); } mx = e.screenX; my = e.screenY; });
+bar.addEventListener('click', e => { const d = e.target.closest('button')?.dataset; if (!d) return; 'x' in d ? close() : step(+d.d); });
+</script></body></html>

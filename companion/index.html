@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src http://127.0.0.1:8765; img-src 'self' data: https://*.scdn.co https://*.spotifycdn.com; media-src 'self' blob: mediastream:">
+<link rel="stylesheet" href="pc.css">
 <style>
   html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; user-select: none;
     font: 13px/1.45 Consolas, 'Cascadia Mono', monospace; color: #cfefff; }
@@ -42,7 +43,8 @@
   #lock:hover { opacity: .8; } #lock.on { opacity: 1; color: #FF2E4D; filter: drop-shadow(0 0 3px #FF2E4D); }
   #head { display: flex; flex-shrink: 0; align-items: baseline; gap: 10px; margin-bottom: 4px; } #head #tag { margin-bottom: 0; }
   body:not(.app) #head { padding-right: 70px; } /* clear of the absolute ⧉ / lock / ☰ buttons */
-  body:not(.app) #head { cursor: grab; } body:not(.app) #head:active { cursor: grabbing; }
+  body:not(.app) #head { cursor: grab; } body:not(.app) #head:active { cursor: grabbing; } body.grab, body.grab :is(#bubble, #menu, #eqbox, #panel, .hd, .ptop) { cursor: grab; } body.grab:active, body.grab:active * { cursor: grabbing; }
+  body.app :is(#menu .hd, #eqbox .hd, .ptop, .sppoph) { -webkit-app-region: drag; } body.app .ptop button { -webkit-app-region: no-drag; }   /* big window: Windows itself moves it */
   #mdl { font-size: 11px; letter-spacing: .1em; color: #00F0FF; opacity: .6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 170px; }
   #him { position: absolute; display: none; image-rendering: pixelated; pointer-events: none; }
   /* game cameo: a one-line tag over his head (Cyberpunk 2077 launch), not the chat */
@@ -129,11 +131,21 @@
     font: 10px/1.35 Consolas, monospace; color: #c9f6ff; background: rgba(0, 240, 255, .05); border-left: 1px solid rgba(0, 240, 255, .35); user-select: text; }
   .say details.th pre { color: #d8ceff; border-color: rgba(185, 166, 255, .4); font-family: inherit; }
   .tb.new { animation: tbIn .25s steps(4); } @keyframes tbIn { from { opacity: 0; transform: translateY(-4px); } }
-  #tabs .fnd { margin-left: auto; position: sticky; right: 0; cursor: pointer; padding: 1px 6px; font-size: 10px; line-height: 1.4; letter-spacing: .08em; color: #00F0FF; background: rgba(6, 18, 46, .95); border: 1px solid rgba(0, 240, 255, .3); } #tabs .fnd:hover { color: #020713; background: #00F0FF; }
-  #bubble.finding { min-height: 360px; } #find { -webkit-app-region: no-drag; position: absolute; inset: 6px; z-index: 30; display: flex; flex-direction: column; padding: 10px; background: #06122e; border: 1px solid rgba(0, 240, 255, .45); } #find[hidden] { display: none; } body.app #find { inset: 40px 0 auto; width: min(640px, calc(100% - 24px)); max-height: calc(100% - 56px); margin: 0 auto; box-sizing: border-box; box-shadow: 0 12px 40px rgba(0, 0, 0, .6); }
-  #find input { flex: none; padding: 8px 10px; font: 14px 'Segoe UI', sans-serif; color: #eafcff; background: #020713; border: 1px solid rgba(0, 240, 255, .4); outline: none; } #find input:focus { border-color: #00F0FF; } #find input::placeholder { color: #7fa9b8; }
-  #fres { overflow-y: auto; margin-top: 8px; min-height: 0; } .fr { display: flex; align-items: baseline; gap: 8px; padding: 6px 8px; cursor: pointer; font: 13px 'Segoe UI', sans-serif; color: #dff6fb; } .fr b { flex: none; width: 46px; font: 10px Consolas, monospace; color: #6fd3e2; } .fr span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 1 auto; min-width: 40%; } .fr small { margin-left: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: #8fb4c2; }
-  .fr:hover { background: rgba(0, 240, 255, .07); } .fr.sel { background: rgba(0, 240, 255, .16); box-shadow: inset 2px 0 #00F0FF; } .fr.off span { opacity: .55; } .fmsg { flex: none; font: 12px 'Segoe UI', sans-serif; color: #ffb84a; } .fmsg:not(:empty) { padding: 6px 8px 0; } .fcal { padding: 4px 8px; font: 13px/1.5 'Segoe UI', sans-serif; color: #dff6fb; } .fcal p { margin: 4px 0 10px; } .fcal input { width: 100%; box-sizing: border-box; margin-bottom: 8px; } .fcal button { margin-right: 8px; padding: 5px 12px; font: 12px 'Segoe UI', sans-serif; cursor: pointer; color: #00F0FF; background: none; border: 1px solid rgba(0, 240, 255, .4); } .fcal button:hover { color: #020713; background: #00F0FF; } #find.view .fmsg button { padding: 4px 10px; font: inherit; cursor: pointer; color: #00F0FF; background: none; border: 1px solid rgba(0, 240, 255, .4); } body.app #find.view { height: min(560px, calc(100% - 56px)); } #find.view #fres { flex: 1; display: flex; flex-direction: column; } .pv { flex: 1; min-height: 0; display: flex; flex-direction: column; } .pv canvas { flex: 1; min-height: 0; width: 100%; background: #020713; outline: none; } .pbar { flex: none; display: flex; align-items: center; gap: 8px; padding-top: 8px; font: 12px 'Segoe UI', sans-serif; color: #dff6fb; } #fres button { padding: 4px 10px; font: 12px 'Segoe UI', sans-serif; cursor: pointer; color: #00F0FF; background: none; border: 1px solid rgba(0, 240, 255, .4); } #fres button:hover, #fres button:focus-visible { color: #020713; background: #00F0FF; } .pm, .pr { display: flex; align-items: center; gap: 8px; padding: 5px 8px; font: 13px 'Segoe UI', sans-serif; color: #dff6fb; } .pm b { width: 56px; font: 10px Consolas, monospace; color: #6fd3e2; } .pm i { flex: 1; height: 8px; background: linear-gradient(#00F0FF, #00F0FF) 0 / var(--v) 100% no-repeat rgba(0, 240, 255, .12); } .pm span { width: 116px; text-align: right; font-size: 12px; } .pr span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .pr small { color: #8fb4c2; } .pr em { font-style: normal; font-size: 11px; color: #ffb84a; } .ph { padding: 8px 8px 4px; font: 12px 'Segoe UI', sans-serif; color: #8fb4c2; } #find .plot { fill: none; display: block; width: 100%; height: 130px; } .fy { font: 11px 'Segoe UI', sans-serif; color: #8fb4c2; margin: 2px 8px 6px; }
+  #tabs .chips { margin-left: auto; position: sticky; right: 0; display: flex; gap: 2px; padding-left: 6px; background: rgba(6, 18, 46, .5); backdrop-filter: blur(5px); } body.game #tabs .chips { display: none; }
+  #tabs .chips button { display: grid; place-items: center; width: 24px; height: 18px; padding: 0; cursor: pointer; color: #8fb3c9; opacity: .6; background: none; border: 0; transition: color .15s, opacity .15s; } #tabs .chips svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
+  #tabs .chips button:is(:hover, .on, :focus-visible) { color: #00F0FF; opacity: 1; outline: none; } #tabs .chips button.on { box-shadow: inset 0 -1px #00F0FF; } #tabs .chips button:focus-visible { box-shadow: inset 0 0 0 1px rgba(0, 240, 255, .6); }
+  /* PC health and the visualiser, over the chat (panel.js) */
+  #bubble { transition: min-height .25s cubic-bezier(.3, .7, .3, 1); } #bubble.paneled { min-height: min(400px, var(--room, 400px)); } #bubble.tall { min-height: min(500px, var(--room, 500px)); max-height: 500px; } body.app #bubble:is(.paneled, .tall) { min-height: 0; max-height: none; }
+  body.app #panel { inset: 40px 0 auto; width: min(860px, calc(100% - 24px)); height: min(760px, calc(100% - 56px)); margin: 0 auto; }
+  .prow { flex: none; display: flex; align-items: center; gap: 8px; } .prow > div { flex: 1; min-width: 0; text-align: center; font-size: 13px; } .prow small { display: block; font-size: 11px; color: #8fb4c2; }
+  body.app .plist { max-height: none; } .pout { flex: none; display: flex; gap: 6px; } #panel .pout button { flex: 1; padding: 6px 4px; }
+  .vtabs { flex: none; display: flex; justify-content: space-between; } .vtabs > div { display: flex; } #panel .vtabs [data-tab] { margin-right: -1px; } #panel [data-sw] { width: 52px; } #panel [data-sw]:not(.on, :hover, :focus-visible) { color: #8fb4c2; border-color: rgba(143, 180, 194, .4); } .pbody canvas.spin { cursor: grab; touch-action: none; } .pbody canvas.held { cursor: grabbing; }
+  /* no avatar: nothing comes out of anyone's mouth. Plain square boxes, no tail, and the space he took goes back to the chat */
+  #bubble::after { transition: opacity .25s; } body.noav #bubble::after { opacity: 0; }
+  body.app #stage { transition: height .3s cubic-bezier(.3, .7, .3, 1); } body.app #stage > #np { transition: left .3s cubic-bezier(.3, .7, .3, 1); } body.app.noav #stage > #np { left: 14px; } body.app.noav #stage { height: 88px; }
+  body.noav.game:not(.app) #bubble { border: 1px solid rgba(0, 240, 255, .55); border-image: none; background: rgba(6, 18, 46, .88); }
+  #cameo.plain { white-space: normal; box-sizing: border-box; max-width: 300px; padding: 7px 12px; font: 12px/1.4 'Segoe UI', sans-serif; text-shadow: none; box-shadow: none; animation: panIn .22s ease-out both; } #cameo.plain.need { border-color: #FF2E4D; } #cameo.plain.bye { animation: panOut .2s ease-in both; }
+  @media (prefers-reduced-motion: reduce) { #panel, #panel.out, #cameo.plain, #cameo.plain.bye { animation-duration: .01s; } #bubble, body.app #stage, body.app #stage > #np { transition: none; } }
   #tabs .add { cursor: pointer; color: #00F0FF; opacity: .6; padding: 0 5px; font-size: 13px; line-height: 1.1; } #tabs .add:hover { opacity: 1; }
   .say { overflow-y: auto; user-select: text; min-height: 1.4em; flex: 1 1 auto; padding-right: 4px; }
   .say > div { white-space: pre-wrap; margin-bottom: 8px; }
@@ -166,7 +178,7 @@
   #menu.show.swap { animation: mOut .16s steps(4) forwards; pointer-events: none; } #menu.show.swapin { animation: mIn .16s steps(4); }   /* settings <-> Models: out, then in */
   @keyframes mOut { 50% { opacity: .6; transform: translateX(3px); } 100% { opacity: 0; transform: translateX(-6px) skewX(-8deg); } }
   @keyframes mIn { 0% { opacity: 0; transform: translateX(-6px) skewX(-8deg); } 50% { opacity: .6; transform: translateX(3px); } }
-  #menu .hd { color: #FF2E4D; font-size: 10px; letter-spacing: .18em; padding: 0 12px 6px; border-bottom: 1px solid rgba(255, 46, 77, .35); margin-bottom: 4px; }
+  #menu .hd { position: sticky; top: -8px; z-index: 2; margin-top: -8px; background: #06122e; color: #FF2E4D; font-size: 10px; letter-spacing: .18em; padding: 8px 12px 6px; border-bottom: 1px solid rgba(255, 46, 77, .35); margin-bottom: 4px; }
   #menu .it { padding: 5px 12px; cursor: pointer; color: #cfefff; display: flex; gap: 8px; align-items: center; }
   #menu .it::before { content: '▸'; color: rgba(0, 240, 255, .35); }
   #menu .it:hover { background: linear-gradient(90deg, rgba(0, 240, 255, .2), transparent); color: #fff; text-shadow: 0 0 6px #00F0FF; }
@@ -345,12 +357,11 @@
     86% { transform: translateX(-2px) skewX(-14deg); filter: drop-shadow(1px 0 #FF2E4D) drop-shadow(-1px 0 #00F0FF); }
     89% { transform: translateX(2px); clip-path: inset(25% 0 45% 0); } 92% { transform: none; opacity: .2; } 95% { transform: translateX(-1px); clip-path: inset(55% 0 10% 0); opacity: .7; } }
   /* game mode chat: subtle 8-bit - stepped pixel frame, square tail, blinking block prompt */
-  body.game:not(.app) #bubble { background: none; box-shadow: none; border: 6px solid transparent; padding: 5px 7px;
+  body.game:not(.app) #bubble { background: none; box-shadow: none; border-color: transparent;   /* the frame is only painted 6px thick: a real 6px border pushed the lock, menu and close buttons in */
     border-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 18 18' shape-rendering='crispEdges'%3E%3Cpath fill='rgb(6,18,46)' fill-opacity='.88' d='M4 0h10v2h2v2h2v10h-2v2h-2v2H4v-2H2v-2H0V4h2V2h2z'/%3E%3Cpath fill='rgb(0,240,255)' fill-opacity='.7' d='M4 0h10v2H4zM4 16h10v2H4zM0 4h2v10H0zM16 4h2v10h-2zM2 2h2v2H2zM14 2h2v2h-2zM2 14h2v2H2zM14 14h2v2h-2z'/%3E%3C/svg%3E") 6 fill / 6px stretch; }
-  body.game:not(.app) #bubble::after { transform: none; border: 0; width: 6px; height: 6px; bottom: -12px; background: rgba(0, 240, 255, .7); box-shadow: 6px 6px 0 rgba(0, 240, 255, .4); }
-  body.game:not(.app) #bubble.below::after { bottom: auto; top: -12px; box-shadow: 6px -6px 0 rgba(0, 240, 255, .4); }
+  body.game:not(.app) #bubble::after { transform: none; border: 0; width: 6px; height: 6px; bottom: -7px; background: rgba(0, 240, 255, .7); box-shadow: 6px 6px 0 rgba(0, 240, 255, .4); }
+  body.game:not(.app) #bubble.below::after { bottom: auto; top: -7px; box-shadow: 6px -6px 0 rgba(0, 240, 255, .4); }
   body.game #inrow { border-style: dashed; } body.game #prompt { animation: gBlink 1s steps(1) infinite; } @keyframes gBlink { 50% { opacity: .15; } }
-  body.game #tag { letter-spacing: .2em; }
   /* manual switch with the chat open: a pixel controller pops up over the chat, then floats away */
   #gpop { position: absolute; inset: 0; z-index: 8; display: grid; place-content: center; justify-items: center; gap: 8px; pointer-events: none; background: rgba(6, 18, 46, .6); animation: gpopBg 1.5s ease both; }
   #gpop svg { width: 88px; height: 55px; color: #00F0FF; filter: drop-shadow(0 0 8px rgba(0, 240, 255, .7)); animation: gpopPad 1.5s ease-out both; }
@@ -360,7 +371,7 @@
   @keyframes gpopTxt { 0%, 22% { opacity: 0; } 26% { opacity: 1; } 30% { opacity: .2; } 34%, 78% { opacity: 1; } 100% { opacity: 0; } }
   @media (prefers-reduced-motion: reduce) { #gpop, #gpop svg, #gpop b, body.game .npb.splogo, body.game #gbtn, body.game #prompt { animation-duration: .01s; animation-iteration-count: 1; } }
   #menu .seg span.blk { opacity: .28; cursor: not-allowed; text-decoration: line-through; } #menu .seg span.blk:hover { border-color: rgba(0, 240, 255, .3); color: #8fbfcf; }
-  #menu .hd .gm { color: #00F0FF; }
+  #menu .hd .gm { color: #00F0FF; } #menu .it:has(.til) { white-space: nowrap; } #menu .til { margin-left: 6px; font-size: 10px; color: #8fb4c2; }
   #ubtn svg { display: block; } #ubtn:hover, #ubtn.on { opacity: 1; filter: drop-shadow(0 0 4px rgba(0, 240, 255, .8)); }
   #gauge .gbar { flex: 1; height: 5px; background: rgba(0, 240, 255, .1); border: 1px solid rgba(0, 240, 255, .3); position: relative; overflow: hidden; }
   #gauge .gfill { position: absolute; inset: 0 auto 0 0; background: repeating-linear-gradient(90deg, var(--gc) 0 4px, transparent 4px 5px);
@@ -489,7 +500,7 @@
   .spacts { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 22px; margin: 4px 0 18px; } .spacts a { color: #8fb3c9; } .spacts a:hover { color: #e8fbff; } .spacts svg { width: 28px; height: 28px; display: block; pointer-events: none; }
   .spbig { width: 56px; height: 56px; border-radius: 50%; background: #00F0FF; color: #000 !important; display: grid; place-items: center; transition: transform .1s; } .spbig:hover { transform: scale(1.04); background: #7ff8ff; } .spbig svg { width: 24px !important; margin-left: 2px; }
   .spsh { position: relative; } .spsh.on { color: #00F0FF !important; } .spsh.on::after { content: ''; position: absolute; left: 50%; bottom: -6px; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: #00F0FF; }
-  .spnone { padding: 20px 8px; } .spacts > a { flex-shrink: 0; } .spacts .spmixm { margin-left: -20px; padding: 6px 8px; font-size: 16px; cursor: pointer; }
+  .spnone { padding: 20px 8px; } .spacts > a { flex-shrink: 0; }
   .spsheet { position: absolute; inset: 0; z-index: 25; display: grid; place-items: center; background: rgba(2, 8, 24, .7); -webkit-app-region: no-drag; } .spsheet form { width: 500px; max-width: calc(100% - 32px); max-height: calc(100% - 32px); overflow-y: auto; box-sizing: border-box; padding: 20px; border-radius: 8px; background: #06122e; border: 1px solid rgba(0, 240, 255, .5); color: #e8fbff; animation: spPop .14s var(--ease); }
   .spsheet h2 { margin: 0 0 14px; font-size: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .spshc { display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: 14px; } .spshc > div { display: flex; flex-direction: column; gap: 10px; }
   .spshart { position: relative; width: 160px; height: 160px; border-radius: 6px; overflow: hidden; cursor: pointer; background: rgba(0, 240, 255, .08); display: grid; place-items: center; } .spshart img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; } .spshart span { display: grid; justify-items: center; gap: 6px; font-size: 13px; position: relative; } .spshart svg { width: 26px; height: 26px; }
@@ -563,13 +574,12 @@
   .spbignow b, .spbignow span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .spbignow b { color: #e8fbff; font-size: 17px; } .spbignow span { font-size: 13px; }
   .splove { display: grid; margin-left: 8px; } .splove svg { width: 17px; height: 17px; } .splove:hover { color: #e8fbff; } .splove.on { color: #00F0FF; } .spnow [data-to]:hover { text-decoration: underline; cursor: pointer; } .spart { cursor: pointer; }
   /* Mix */
-  .spmixb { display: flex; align-items: center; gap: 6px; padding: 5px 13px; border-radius: 32px; border: 1px solid rgba(0, 240, 255, .35); font-size: 13px; font-weight: 600; color: #e8fbff !important; } .spacts .spmixb svg, .spmixon svg { width: 15px; height: 15px; } .spmixb:hover { border-color: #00F0FF; } .spmixb.on { background: #00F0FF; color: #000 !important; }
+  .spmixb { display: flex; align-items: center; gap: 6px; padding: 5px 13px; border-radius: 32px; border: 1px solid rgba(0, 240, 255, .35); font-size: 13px; font-weight: 600; color: #e8fbff !important; } .spacts .spmixb svg { width: 15px; height: 15px; } .spmixb:hover { border-color: #00F0FF; } .spmixb.on { background: #00F0FF; color: #000 !important; }
   .spmixbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; font-size: 12px; } .spmixbar a { padding: 6px 12px; border-radius: 32px; background: rgba(0, 240, 255, .09); color: #e8fbff !important; } .spmixbar a:hover { background: rgba(0, 240, 255, .18); } .spmixst { margin-left: auto; font-variant-numeric: tabular-nums; }
   .sptracks.mix .sptr, .sptracks.mix .sptrh { grid-template-columns: 26px minmax(0, 1fr) 44px 40px 28px 46px 28px; } .sptracks.mix .sptr { height: 64px; position: relative; } .spkey, .spbpm { text-align: center; font-size: 12px; font-variant-numeric: tabular-nums; } .spkey u { text-decoration: none; padding: 2px 7px; border-radius: 4px; font-weight: 600; color: hsl(var(--h) 90% 78%); background: hsl(var(--h) 80% 50% / .18); }
   .sptx { position: absolute; left: 50%; bottom: -10px; z-index: 2; transform: translateX(-50%); display: flex; align-items: center; gap: 5px; height: 20px; padding: 0 10px; border-radius: 10px; font-size: 11px; background: #0b2145; border: 1px solid rgba(0, 240, 255, .25); color: #a9d3e6 !important; } .sptx svg { width: 12px; height: 12px; } .sptx:hover { border-color: #00F0FF; color: #e8fbff !important; }
-  .sptx.live { background: #00F0FF; color: #000 !important; border-color: #00F0FF; } :is(.mix, .drag, .spqlist) .dragging { opacity: .35; } .dropa { box-shadow: 0 2px 0 #00F0FF; } .dropb { box-shadow: 0 -2px 0 #00F0FF; } .spmixon { font-variant-numeric: tabular-nums; }
+  :is(.mix, .drag, .spqlist) .dragging { opacity: .35; } .dropa { box-shadow: 0 2px 0 #00F0FF; } .dropb { box-shadow: 0 -2px 0 #00F0FF; }
   .spwide { width: 330px; } .spwide .sppopl { max-height: 330px; } .spwide .spcm div span { flex: 1; } #spp .spwide .spcm div i { margin: 1px 0 0; padding: 0; display: block; }
-  .spmixon { display: none; align-items: center; gap: 5px; margin-right: 10px; font-size: 11px; font-weight: 600; color: #00F0FF; } .mixon .spmixon { display: flex; }
   @media (prefers-reduced-motion: reduce) { #spp *, #spp { animation: none !important; transition: none !important; } }
   /* one-time nudge toward the big window: ⧉ blips for as long as his line is up */
   #pop.blip { animation: blip .7s ease-out infinite; } @keyframes blip { 0% { opacity: 1; color: #fff; text-shadow: 0 0 4px #00F0FF, 0 0 14px #00F0FF; transform: scale(1.5); } 100% { opacity: .35; transform: none; } }
@@ -717,10 +727,10 @@ function showBubble() {
 }
 function hideBubble() {                          // play the glitch-out, then really hide
   if (locked || appMode) return;                   // locked: stays until unlocked; app mode: it's a window (minimise or dock it)
-  closeMenu(); window.EQ?.close(); endNudge(); inp.style.display = 'none'; if (!busy) setMood('idle');   // his side-line goes with the chat
+  closeMenu(); window.PANEL?.close(false); window.EQ?.close(); endNudge(); inp.style.display = 'none'; if (!busy) setMood('idle');   // his side-line goes with the chat
   if (!bubble.classList.contains('show') || bubble.classList.contains('out')) return;
   cc.focusBack(true);                              // at once, not after the animation
-  bubble.classList.add('out'); boxFx('out', () => { if (bubble.classList.contains('out')) bubble.classList.remove('show', 'out'); });
+  bubble.classList.add('out'); boxFx('out', () => { if (bubble.classList.contains('out')) { bubble.classList.remove('show', 'out'); if (cfg.noAvatar && pinned && !locked) { pinned = false; cc.unpin(); } } });   // with him, drawCopy unpins once he has left
 }
 const GREET = {"neutral": {"m": ["Morning! What can I help with?", "Good morning. What are we working on?", "Morning. What's first today?", "Hey, early start. What do you need?", "Morning! Coffee first, or straight to it?", "Good morning. What's on the list?", "Up and running. What's the plan?", "Morning. Ready when you are.", "Fresh start. What are we tackling?", "Morning! Anything I can take off your plate?"],
     "a": ["Hi! What can I help with?", "Afternoon. What do you need?", "Hey. What are we doing?", "Good afternoon. What's up?", "Afternoon! How's the day going?", "Hey there. Need a hand with something?", "What's next on the list?", "Back again. What can I do?", "Afternoon. Ask away.", "Hey! What are we working on?"],
@@ -764,21 +774,21 @@ const TIPS = [   // with VOICE on (main.js): ['Hold Right Alt and just talk to m
   ['Start with ! to run a shell command.', 'Lead with ! for raw shell. Careful, samurai.']];
 let tipAt = performance.now();
 setInterval(() => {   // every ~45-90 s of a quiet open chat (not typing, not working, nothing else showing by him)
-  const now = performance.now();
+  const now = performance.now(); if (gone()) return;
   if (!bubble.classList.contains('show') || busy || alertOn || cameoUntil > now || now - lastAct < 10000 || now - tipAt < 45000 || Math.random() < .5) return;
   tipAt = now; const t = TIPS[Math.random() * TIPS.length | 0]; nudge(t[CP() ? 1 : 0], false, 5000);
 }, 15000);
 function openInput() { endCameo(); wakeLoop();
   if (!appMode && (!bubble.classList.contains('show') || bubble.classList.contains('out'))) arrive();
   if (alertOn) endAlert();
-  if (!tab().greeted && !busy && !tab().setup) { tab().greeted = true; cur = null; placeholder = false; speak(tab().greetLine = greet()); }   // hello once per conversation (remembered so the model knows what it said)
+  if (!tab().greeted && !busy && !tab().setup && !cfg.noAvatar) { tab().greeted = true; cur = null; placeholder = false; speak(tab().greetLine = greet()); }   // hello once per conversation (remembered so the model knows what it said)
   showBubble(); inp.style.display = 'block'; inp.focus();
   if (!busy) { setMood('listen'); if (!target) { tag.textContent = '//LISTENING'; } }
 }
 
 let cfg = {}, voiceTurn = false;
 cc.on('settings', s => { if (appMode && s.claudeWeb && !cfg.claudeWeb) setTimeout(() => nudge(CP() ? 'claude.ai is a web page, choom: run it with your mouse. Keys go straight to the page.' : 'claude.ai is a web page: use your mouse in there. Arrow keys and WASD go to the page.', false, 5000), 400);   // switching to claude.ai: keyboard nav stops at the web page
-  applyModels(s.modelNews); cfg = s; modeLook(); document.body.classList.toggle('cw', !!s.claudeWeb); const p = s.provider || 'claude'; document.getElementById('mdl').textContent = (p === 'claude' ? modelShort(s.model || 'haiku') : (s.pmodel || {})[p] || p).toUpperCase() + ' · ' + (s.style || 'neutral').toUpperCase(); });
+  applyModels(s.modelNews); cfg = s; modeLook(); avatarLook(); document.body.classList.toggle('cw', !!s.claudeWeb); const p = s.provider || 'claude'; document.getElementById('mdl').textContent = (p === 'claude' ? modelShort(s.model || 'haiku') : (s.pmodel || {})[p] || p).toUpperCase() + ' · ' + (s.style || 'neutral').toUpperCase(); });
 // screen vision: the menu / hotkey grabs the screen; the next question carries the screenshot's path for him to read
 let shot = null;
 // model / provider changed (menu, "switch to ...", or Claude's set_model): a small line in the chat says so
@@ -833,7 +843,7 @@ function renderTabs(fresh) {
   requestAnimationFrame(() => tabsEl.querySelector('.tb.on')?.scrollIntoView({ inline: 'nearest', block: 'nearest' }));   // the active tab is always in view
   const needs = tabList.some(t => (t.id === loaded ? asks : t.s?.asks)?.length); document.body.classList.toggle('needs', needs);
   if (!needs && nudgeNeed) endNudge();   // a tab waits on an answer: '!' in the title bar, tabs and menu
-  tabsEl.innerHTML = tabList.map(t => `<div class="tb ${t.id === tabOn ? 'on' : ''} ${t.id === fresh ? 'new' : ''} ${(t.id === loaded ? busy : t.s?.busy) ? 'busy' : ''} ${t.unread ? 'unread' : ''} ${(t.id === loaded ? asks : t.s?.asks)?.length ? 'wait' : ''}" data-id="${t.id}"><span>${esc(t.title)}</span><b class="x" data-x="${t.id}">×</b></div>`).join('') + (tabList.length < MAX_TABS ? '<div class="add" title="new chat (Ctrl+T)">+</div>' : '') + '<div class="fnd" role="button" title="Find an app, file or note, or do a sum (Ctrl+Space)">FIND</div>';
+  tabsEl.innerHTML = tabList.map(t => `<div class="tb ${t.id === tabOn ? 'on' : ''} ${t.id === fresh ? 'new' : ''} ${(t.id === loaded ? busy : t.s?.busy) ? 'busy' : ''} ${t.unread ? 'unread' : ''} ${(t.id === loaded ? asks : t.s?.asks)?.length ? 'wait' : ''}" data-id="${t.id}"><span>${esc(t.title)}</span><b class="x" data-x="${t.id}">×</b></div>`).join('') + (tabList.length < MAX_TABS ? '<div class="add" title="new chat (Ctrl+T)">+</div>' : '') + '<div class="chips"><button data-p="pc" title="PC health" aria-label="PC health"><svg viewBox="0 0 16 16"><path d="M1 8.5h3.2l1.6-4.5 3 8.5 2-6 1 2H15"/></svg></button><button data-p="vis" title="Music visualiser" aria-label="Music visualiser"><svg viewBox="0 0 16 16"><path d="M2 6.5v3M5 3.5v9M8 5.5v5M11 2v12M14 6v4"/></svg></button></div>'; window.PANEL?.look();
 }
 function leaveTab() { finishTyping(); stash(tab()); tab().draft = inp.value; say.style.display = 'none'; dropAttachment(); }
 function enterTab(t) {   // each tab keeps its own draft: the box never carries text into another tab
@@ -888,7 +898,7 @@ function finishPicker(t) {
   if (newProv) cc.act('provider', pick.provider);   // main handles these in order: provider first, so the model lands on it
   if (newProv || pick.model !== curModel(pick.provider)) cc.act('model', pick.model);
   if (pick.style !== cfg.style) { cfg.style = pick.style; cc.act('style', pick.style); }   // cfg now, so the greeting uses the new voice
-  if (!t.greeted && t.id === tabOn) { t.greeted = true; cur = null; placeholder = false; speak(t.greetLine = greet()); }
+  if (!t.greeted && t.id === tabOn && !cfg.noAvatar) { t.greeted = true; cur = null; placeholder = false; speak(t.greetLine = greet()); }
   inp.focus();
 }
 function switchTab(id) {
@@ -1020,9 +1030,9 @@ const ac = new AudioContext();   // only for the '!' chime
 // engaged = the chat bubble is open (or he's still working): the wallpaper keeps him in place (except while thinking)
 let lastEng = false, lastCopy = false;
 function report(force) {
-  const engaged = anyBusy() || bubble.classList.contains('show');
-  if (force || engaged !== lastEng || copyOn !== lastCopy) {   // copy: the wallpaper hides him while the on-top copy shows
-    lastEng = engaged; lastCopy = copyOn; cc.state({ mood, mouth: false, engaged, copy: copyOn }); }
+  const engaged = anyBusy() || bubble.classList.contains('show'), copy = copyOn || performance.now() < copyHold;   // held: about to land here, so already not on the wallpaper
+  if (force || engaged !== lastEng || copy !== lastCopy) {   // copy: the wallpaper hides him while the on-top copy shows
+    lastEng = engaged; lastCopy = copy; cc.state({ mood, mouth: false, engaged, copy }); }
 }
 
 cc.on('open', () => { openInput(); arrive(); });   // the hotkey: he shows himself even if the chat was already open
@@ -1108,7 +1118,8 @@ let homeBox = null;   // his last known spot in the small window (wallpaper home
 cc.on('mode', m => { deskFront = m === 'desk'; });
 let wpPose = 'lean', wpFlip = false;
 // box null = he's glitched off the wallpaper: keep his last spot so the chat can still draw him there (WE is paused behind maximised apps, so no new box may come); wboxT stays old so desktop clicks there aren't caught; a new spot while drawn = teleport glitch, not a slide
-cc.on('wp-box', d => { if (d.box) homeBox = d.box; if (appMode) { if (d.pose) { wpPose = d.pose; wpFlip = !!d.flip; } return; } if (d.box) { if (copyOn && wbox && Math.abs(wbox[0] - d.box[0]) + Math.abs(wbox[3] - d.box[3]) > 12) copyGlitch = performance.now() + 300; wbox = d.box; wboxT = performance.now(); } else wbox ||= homeBox; if (d.pose) { wpPose = d.pose; wpFlip = !!d.flip; } place(); });   // window coordinates
+cc.on('wp-box', d => { if (cfg.noAvatar) { if (d.pose) { wpPose = d.pose; wpFlip = !!d.flip; } return; } if (d.box) homeBox = d.box; if (appMode) { if (d.pose) { wpPose = d.pose; wpFlip = !!d.flip; } return; } if (d.box) { if (copyOn && wbox && Math.abs(wbox[0] - d.box[0]) + Math.abs(wbox[3] - d.box[3]) > 12) copyGlitch = performance.now() + 300; wbox = d.box; wboxT = performance.now(); } else wbox ||= homeBox; if (d.pose) { wpPose = d.pose; wpFlip = !!d.flip; } const x0 = bubble.offsetLeft, y0 = bubble.offsetTop; place();
+  if (dragFrom) for (const m of document.querySelectorAll('#menu.show, #eqbox.show')) { m.style.left = m.offsetLeft + bubble.offsetLeft - x0 + 'px'; m.style.top = m.offsetTop + bubble.offsetTop - y0 + 'px'; } });   // window coordinates
 // ---- app mode: a normal window; he stands on the stage strip at the top, the bubble fills the window
 let appMode = false;
 // claude.ai's still picture while the ☰ menu is open (main: freezeClaude); the menu (z-index 10) draws over it
@@ -1132,13 +1143,14 @@ cc.on('appgo', () => { if (copyOn) { copyGlitch = performance.now() + 300; wakeL
 cc.on('appout', () => { copyGlitch = performance.now() + 300; wakeLoop(); goAway('appout'); });
 // every opening: he teleports in and waves, whatever hid him before
 function arrive() {
+  if (gone()) return;
   him.style.visibility = ''; const now = performance.now(); if (now < cameoUntil) return;   // already waving / saying something
   copyGlitch = now + 300; cameoPose = 'wave'; cameoUntil = now + 2300; wakeLoop();
 }
 // back in the small window (docked): he teleports in at his spot, then the chat box appears
 cc.on('dockin', () => setTimeout(() => { if (appMode) return; arrive();
   setTimeout(() => { if (!appMode) openInput(); }, 420); }, 140));
-cc.on('app', on => { goT.forEach(clearTimeout); stageCache = null; document.body.classList.remove('appout', 'appin', 'goout');
+cc.on('app', on => { called = on; goT.forEach(clearTimeout); stageCache = null; document.body.classList.remove('appout', 'appin', 'goout');
   // big window: it opens first (CRT-on, .42 s), then he teleports in on the stage
   if (on) { void document.body.offsetWidth; document.body.classList.add('appin'); him.style.visibility = 'hidden';
     setTimeout(() => { document.body.classList.remove('appin'); if (!appMode) return; stageCache = null; arrive(); }, 420); }   // measured fresh once the window has settled
@@ -1164,22 +1176,28 @@ addEventListener('keydown', e => { if (e.key === 'F11' && appMode) { e.preventDe
 const grip = document.getElementById('grip');
 grip.addEventListener('mousedown', e => { if (e.button === 0) { e.preventDefault(); cc.resize(true); } });
 addEventListener('mouseup', () => appMode && cc.resize(false));
+// avatar off: the chat keeps one place at the bottom of its window and only the window moves (main.js 'drag'), so nothing about him can push it around
+let layNo = false, seated = null; const slot = () => { const b = wbox || homeBox, w = b ? b[2] - b[0] : 96, h = b ? b[3] - b[1] : 80; return [innerWidth - 34 - w, innerHeight - 24 - h, innerWidth - 34, innerHeight - 24]; };
+const boxNeed = () => (bubble.classList.contains('tall') ? 500 : 380) + (sizeInput.g || 0);
 function place() {                              // bubble above him, kept on screen, tail pointing at him
   if (appMode) return;                          // app mode: CSS lays it out
+  if (layNo) { wbox = slot(); bubble.classList.remove('below', 'flip'); const room = innerHeight - 40; bubble.style.setProperty('--room', room + 'px'); Object.assign(bubble.style, { left: '28px', right: 'auto', top: 'auto', bottom: '24px', maxHeight: Math.min(room, boxNeed()) + 'px' }); return keepIn(); }
   if (!wbox) { Object.assign(bubble.style, { left: 'auto', right: '24px', bottom: '182px' }); bubble.style.setProperty('--tail', '70px'); return; }
-  const cx = (wbox[0] + wbox[2]) / 2, left = Math.max(8, Math.min(innerWidth - 452, cx - 226));
+  const top = wbox[1], cx = (wbox[0] + wbox[2]) / 2, left = Math.max(8, Math.min(innerWidth - 452, cx - 226));
   // side picked from the chat's FULL size, not its current height: a growing reply or text box can't flip it back and forth.
   // 24 px hysteresis so hovering at the border doesn't flicker either; neither side fits = the clearly roomier one, and it scrolls
-  const need = 380 + (sizeInput.g || 0) + 24, up = wbox[1] - 22, down = innerHeight - wbox[3] - 24;
+  const need = boxNeed() + 24, up = top - 22, down = innerHeight - wbox[3] - 24;
   const was = bubble.classList.contains('below'), M = 24;
   const below = was ? !(up >= need + M || up > down + M) : up < need && down > up + M;   // leaves a side only when the other is clearly better
   if (below !== was && bubble.classList.contains('show') && !/holo-/.test(bubble.className)) { bubble.classList.remove('flip'); void bubble.offsetWidth; bubble.classList.add('flip'); }   // fade + slide into the new side
   bubble.classList.toggle('below', below);
-  bubble.style.maxHeight = (below ? down : up) < need ? Math.max(160, (below ? down : up) - 22) + 'px' : '';   // 22: its own padding + border
+  const room = Math.max(160, (below ? down : up) - 22); bubble.style.setProperty('--room', room + 'px'); bubble.style.maxHeight = (below ? down : up) < need ? room + 'px' : '';   // 22: its own padding + border
   Object.assign(bubble.style, below ? { left: left + 'px', right: 'auto', bottom: 'auto', top: wbox[3] + 14 + 'px' }
-    : { left: left + 'px', right: 'auto', top: 'auto', bottom: Math.min(innerHeight - wbox[1] + 14, innerHeight - 160) + 'px' });
+    : { left: left + 'px', right: 'auto', top: 'auto', bottom: Math.min(innerHeight - top + 14, innerHeight - 160) + 'px' });
   bubble.style.setProperty('--tail', Math.max(16, Math.min(420, left + 444 - cx - 7)) + 'px');
 }
+const keepIn = () => { if (!layNo || appMode || dragFrom || !bubble.classList.contains('show')) return; cc.shift(bubble.offsetTop); };   // it grows upward: at the top of the screen the whole box moves down instead
+new ResizeObserver(keepIn).observe(bubble);
 bubble.addEventListener('animationend', e => { if (e.animationName.startsWith('bflip')) bubble.classList.remove('flip'); });   // must not linger: it would override the open/close animation
 // input size: drag the bar on top of the box. Taller box = taller chat; past what his window can hold he suggests the big window (once ever)
 const BASE_IN = 84, isz = document.getElementById('isz');
@@ -1190,7 +1208,7 @@ function sizeInput(h, drag) {
   bubble.style.setProperty('--inh', inH + 'px');
   const grow = Math.max(0, inH - OLD_IN);   // vs the old one-line box: the chat log keeps its full height
   bubble.style.setProperty('--grow', grow + 'px');
-  sizeInput.g = grow;
+  sizeInput.g = grow; if (layNo) place();
   isz.classList.toggle('cap', inH >= cap);
   // one hint ever, held long enough to read; ⧉ blips only while he's saying it
   if (drag && inH >= cap - 4 && !localStorage.neonBigHint && !appMode
@@ -1211,19 +1229,23 @@ isz.addEventListener('dblclick', () => { sizeInput(BASE_IN); localStorage.neonIn
 place();
 
 // click-through: the window only takes the mouse over the bubble or the wallpaper character
-const overHim = e => wbox && !e.target.closest?.('#menu, .sppop, #eqbox') && (copyOn || (deskFront && performance.now() - wboxT < 3000)) &&
+const overHim = e => gone() ? alertOn && inBox(e, cameoEl.getBoundingClientRect()) : wbox && !e.target.closest?.('#menu, .sppop, #eqbox') && (copyOn || (deskFront && performance.now() - wboxT < 3000)) &&
   e.clientX >= wbox[0] && e.clientX <= wbox[2] && e.clientY >= wbox[1] && e.clientY <= wbox[3];
+const inBox = (e, r) => e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
 let lastOver = null;
 addEventListener('mousemove', e => {
   hovering = (bubble.classList.contains('show') && bubble.contains(e.target)) || (menuEl.classList.contains('show') && menuEl.contains(e.target)) || (window.EQ?.isOpen() && EQ.box.contains(e.target));
   const over = !!dragFrom || sizing || sliding || npHold != null || hovering || overHim(e);   // sizing: keep the mouse while the resize drag leaves the bubble
   if (over !== lastOver) { cc.mouse(over); lastOver = over; }
+  document.body.classList.toggle('grab', dragFrom ? dragBox : !e.buttons && grabBox(e));
 });
 // with the chat open, press and drag him anywhere; a click without moving is still his teleport glitch
 let dragFrom = null, sliding = false;   // sliding: a slider or the bedtime dial has the mouse, also when it strays outside the menu
 addEventListener('pointerdown', e => { sliding = !!e.target.closest?.('#menu input[type=range], .dial'); }, true); for (const n of ['pointerup', 'pointercancel', 'blur']) addEventListener(n, () => { sliding = false; }, true);
-const grabBox = e => !appMode && !!e.target.closest('#head, #gauge') && !e.target.closest('#run, #ubtn, #cbtn, #gbtn');   // the bubble's header strip moves him + the chat together
-addEventListener('mousedown', e => { if (e.button === 0 && (overHim(e) || grabBox(e)) && bubble.classList.contains('show')) { dragFrom = [e.screenX, e.screenY]; dragBox = grabBox(e); cc.drag(true); } });
+// the top edge and the title of the chat and of everything that opens on it (menus, panels, equaliser) move the whole thing. In the big window the same places do, by app-region in the CSS
+const grabBox = e => { const t = e.target; if (appMode || !t.closest || t.closest('a, button, input, .it, #run, #ubtn, #cbtn, #gbtn, #lock, #mbtn, #pop')) return false;
+  if (t.closest('#head, #gauge, .hd, .ptop')) return true; const b = t.closest('#menu, #eqbox, #bubble'); return !!b && e.clientY - b.getBoundingClientRect().top < 14; };
+addEventListener('mousedown', e => { if (e.button === 0 && (overHim(e) || grabBox(e)) && bubble.classList.contains('show')) { dragFrom = [e.screenX, e.screenY]; dragBox = grabBox(e); if (dragBox) e.preventDefault(); cc.drag(true, [bubble.offsetLeft, bubble.offsetTop, bubble.offsetLeft + bubble.offsetWidth, bubble.offsetTop + bubble.offsetHeight]); } });
 let dragBox = false;
 addEventListener('mouseup', e => {
   if (e.button !== 0) return;
@@ -1234,13 +1256,13 @@ addEventListener('blur', () => { if (dragFrom) { dragFrom = null; cc.drag(false)
 addEventListener('contextmenu', e => { e.preventDefault(); if (overHim(e)) cc.act('chat'); });   // right-click him = open the chat
 // ---- the styled right-click menu (main sends the current settings; choices go back as cc.act) ----
 const menuEl = document.getElementById('menu'), mbtn = document.getElementById('mbtn');   // ☰ dropdown in the chat bubble
-const gbtn = document.getElementById('gbtn'), wmenu = document.getElementById('wmenu'), anchor = () => mview === 'modes' && !viaMenu ? gbtn : appMode ? wmenu : mbtn;   // app mode: the title bar's ☰
+const gbtn = document.getElementById('gbtn'), wmenu = document.getElementById('wmenu'), anchor = () => ['modes', 'night', 'focus'].includes(mview) ? gbtn : appMode ? wmenu : mbtn;   // app mode: the title bar's ☰
 const toggleMenu = () => menuEl.classList.contains('show') ? closeMenu() : cc.menu();
 mbtn.addEventListener('click', toggleMenu);
 const up = t => t.toUpperCase();
-let lastMenu = null, pend = null, mview = '', nextView = '', viaMenu = false;   // mview: '' = settings, 'models' = the Models page, 'modes' = the header's mode drop-down, 'focus' = the block list   // pend: provider + model being looked at; applied only by Confirm, dropped when the menu closes
+let lastMenu = null, pend = null, mview = '', nextView = '';   // mview: '' = settings, 'models' = the Models page, 'modes' = the header's mode drop-down, 'focus' = the block list   // pend: provider + model being looked at; applied only by Confirm, dropped when the menu closes
 cc.on('auth', a => { if (lastMenu && menuEl.matches('.show:not(.out)')) { lastMenu.auth = a; renderMenu(lastMenu); } });
-cc.on('menu', m => { pend = null; mview = nextView; nextView = ''; viaMenu = false; renderMenu(lastMenu = m); });
+cc.on('menu', m => { pend = null; mview = nextView; nextView = ''; renderMenu(lastMenu = m); });
 cc.on('apps', d => { appsNow = d; if (lastMenu) { Object.assign(lastMenu, d); if (menuEl.matches('.show:not(.out)')) renderMenu(lastMenu); } });
 cc.on('note', t => { line('sys', (/^\p{Extended_Pictographic}/u.test(t) ? '' : '⬇ ') + t); say.scrollTop = 1e9; });
 const modelOf = (m, p) => p === 'claude' ? m.st.model : m.st.pmodel[p] || '';
@@ -1264,8 +1286,9 @@ function renderModes(m) {
   const k = modeNow(), row = (v, ic, name, t, off) => `<div class="it md${k === v ? ' on' : ''}${off ? ' off' : ''}" data-act="mode" data-v="${v}" role="menuitemradio" aria-checked="${k === v}" title="${t}"><span class="ic">${ic}</span>${name}</div>`;
   menuEl.innerHTML = '<div class="hd">//MODES</div>' + row('off', '○', 'Normal', 'No mode') + row('focus', MOON, 'Focus', 'Mutes notifications, blocks the apps on your list, darkens what is behind the chat. For a set time, type .focus 50') +
     row('game', PAD, 'Game', appMode ? 'Not in the big window' : 'Chat, usage + Spotify only, Haiku-class models, no local models', appMode) +
-    `<div class="sep"></div><div class="it" data-act="vig" role="switch" aria-checked="${!!cfg.vignette}" title="Darkens everything behind the chat while it's open. Focus mode switches this on, and back to how it was afterwards">Vignette <span class="sw${cfg.vignette ? ' on' : ''}">${cfg.vignette ? 'ON' : 'OFF'}</span></div>` +
-    '<div class="it" data-act="today">Today &amp; search</div><div class="it" data-act="fapps">Focus settings &amp; blocked apps</div><div class="it" data-act="night">Night Shift &amp; bedtime</div><div class="sep"></div><div class="sec">SCREEN BRIGHTNESS</div>' +
+    `<div class="sep"></div><div class="it" data-act="vig" role="switch" aria-checked="${!!cfg.vignette}" title="Darkens everything behind the chat while it's open, and in focus mode the edges of the screen all the time. Focus mode switches this on, and back to how it was afterwards">Vignette <span class="sw${cfg.vignette ? ' on' : ''}">${cfg.vignette ? 'ON' : 'OFF'}</span></div>` +
+    (v => `<div class="it" data-act="nnow" role="switch" aria-checked="${v.on}" title="A warmer screen, right now, whatever the schedule says. On lasts until you wake up, off until bedtime">Night Shift${v.until ? ` <small class="til">till ${new Date(v.until).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</small>` : ''} <span class="sw${v.on ? ' on' : ''}">${v.on ? 'ON' : 'OFF'}</span></div>`)(m.night ||= { on: false, until: 0 }) +
+    '<div class="sep"></div><div class="it" data-act="fapps">Focus: blocked apps</div><div class="it" data-act="night">Bedtime schedule</div><div class="sep"></div><div class="sec">SCREEN BRIGHTNESS</div>' +
     (m.bright === null ? '<div class="none">this screen doesn\'t let Windows change it</div>' : `<label class="rng"><input type="range" id="brt" min="5" max="100" value="${m.bright ?? 100}" aria-label="Screen brightness"${m.bright === undefined ? ' disabled' : ''}><b>${m.bright === undefined ? '…' : m.bright + '%'}</b></label>`);
   if (!m.basked) { m.basked = true; cc.call('bright').then(b => { if (sliding) return; b ??= null; if (b === m.bright) return; m.bright = b; if (lastMenu === m && mview === 'modes' && menuEl.matches('.show:not(.out)')) renderMenu(m); }); }   // the last known value shows at once; this catches the monitor's own buttons
 }
@@ -1279,7 +1302,7 @@ function renderNight() {
   menuEl.innerHTML = '<div class="hd">//NIGHT SHIFT &amp; BEDTIME</div><div class="it" data-act="nback">‹ back</div><div class="ntm"><div>BEDTIME<b id="nfrom"></b></div><div>WAKE UP<b id="nto"></b></div></div>' +
     `<div class="dial"><svg class="face" viewBox="0 0 220 220"><circle cx="110" cy="110" r="90" fill="none" stroke="#020713" stroke-width="34"/><circle cx="110" cy="110" r="72" fill="#0a1a3a"/><path d="${ticks}" stroke="#4a6f92" stroke-width=".8"/>${nums}<g transform="translate(103 72) scale(.85)" color="#9fb4ff">${MOON.replace(/<\/?svg[^>]*>/g, '')}</g><g stroke="#ffd84a" stroke-width="1.5" stroke-linecap="round"><circle cx="110" cy="143" r="3" fill="#ffd84a" stroke="none"/><path d="M110 136.5v1.2M110 148.300v1.200M103.500 143h1.200M115.300 143h1.200M105.400 138.400l.8.8M113.800 146.800l.8.8M105.400 147.600l.8-.8M113.800 139.200l.8-.8"/></g><path class="arc"/><path class="teeth"/></svg>` +
     `<div class="hd2" id="hfrom" tabindex="0" role="slider" aria-label="Bedtime" aria-valuemin="0" aria-valuemax="1435">${BED}</div><div class="hd2" id="hto" tabindex="0" role="slider" aria-label="Wake up" aria-valuemin="0" aria-valuemax="1435">${WAKE}</div></div><div class="nlen"></div>` +
-    sw('tint', 'Night Shift', 'Less blue light between these times') + `<label class="rng" title="Less warm to more warm. Shows while you drag"><span>Warmth</span><input type="range" id="nwarm" min="5" max="100" value="${nt.warm}" aria-label="Night Shift warmth"></label>` +
+    sw('tint', 'On between these times', 'Night Shift: less blue light from bedtime to waking up') + `<label class="rng" title="Less warm to more warm. Shows while you drag"><span>Warmth</span><input type="range" id="nwarm" min="5" max="100" value="${nt.warm}" aria-label="Night Shift warmth"></label>` +
     sw('remind', 'Bedtime reminder', 'At bedtime he goes to bed, with a lullaby') + '<div class="it" data-act="nshow">Show me the reminder</div>';
   nightDraw();
 }
@@ -1314,6 +1337,11 @@ const fFilter = () => menuEl.querySelectorAll('.fa').forEach(r => { r.hidden = !
 menuEl.addEventListener('input', e => { if (e.target.id === 'fq') { fq = e.target.value; fFilter(); }
   if (e.target.id === 'nwarm') cc.call('night', { try: nt.warm = +e.target.value });
   if (e.target.id === 'brt') { lastMenu.bright = +e.target.value; e.target.nextElementSibling.textContent = e.target.value + '%'; cc.call('bright', +e.target.value); } });
+// the ☰ menu's switches: name, what it does, is it on, the settings once it's flipped
+const SWS = {
+  avatar: ['Avatar', 'xxtremegoku himself. Off = plain boxes, and only messages you need', s => !s.noAvatar, s => ({ ...s, noAvatar: !s.noAvatar })],
+  float: ['Float in space', 'He drifts weightless about the wallpaper, with or without music, instead of changing poses. Click him for a push', s => !!s.float, s => ({ ...s, float: !s.float })] };
+const swRow = (k, s) => { const [n, t, get] = SWS[k], on = get(s); return `<div class="it" data-act="${k}" role="switch" aria-checked="${on}" title="${t}">${n} <span class="sw${on ? ' on' : ''}">${on ? 'ON' : 'OFF'}</span></div>`; };
 function renderMenu(m) {
   menuEl.classList.toggle('wide', mview === 'models' || mview === 'focus' || mview === 'night');
   if (mview === 'modes') { renderModes(m); return placeMenu(); }
@@ -1337,9 +1365,7 @@ function renderMenu(m) {
     (changed ? `<div class="it go" data-act="confirm">CONFIRM · ${up(m.providers[p])}${pend.model ? ' · ' + esc(up((models.find(x => x[0] === pend.model) || [, pend.model])[1])) : ''}${restyle ? ' · ' + up(pend.style) + ' STYLE' : ''}</div>` : '') +
     '<div class="sep"></div>' +
     (G ? '<div class="it off">Models &amp; updates · off in game mode</div>' : `<div class="it" data-act="models">Models &amp; updates${(m.updates || []).length ? ` <span class="cnt">${m.updates.length}</span>` : ''}</div>`) +
-    '<div class="it" data-act="modes">Modes &amp; brightness</div>' +
-    [['cover', 'Cover', "The playing album's cover, see-through behind the wallpaper's EQ"], ['lyrics', 'Lyrics', "The song's words flowing along the wallpaper's grid. Looked up on lrclib.net by title, artist, album and length"]].map(([k, n, t]) =>
-      `<div class="it" data-act="${k}" role="switch" aria-checked="${!!m.st[k]}" title="${t}">${n} on wallpaper <span class="sw${m.st[k] ? ' on' : ''}">${m.st[k] ? 'ON' : 'OFF'}</span></div>`).join('') +
+    '<div class="sep"></div>' + swRow('avatar', m.st) + (m.st.noAvatar ? '' : swRow('float', m.st)) +
     '<div class="it" data-act="restart">Restart</div><div class="it quit" data-act="quit">Quit</div>';
   placeMenu();
 }
@@ -1359,11 +1385,10 @@ const closeMenu = () => { mbtn.classList.remove('on'); if (!menuEl.classList.con
 let ddOpen = '';   // which drop-down is open (survives the menu redrawing)
 menuEl.addEventListener('click', e => { const dd = e.target.closest('.ddcur'); if (dd) { const k = dd.parentElement.dataset.dd; ddOpen = ddOpen === k ? '' : k; return renderMenu(lastMenu); }
   const t = e.target.closest('[data-act]'); if (!t) return; ddOpen = '';
-  if (t.dataset.act === 'modes') { viaMenu = true; return menuSwap('modes'); }   // the MODE button is behind the Spotify panel in the big window
   if (t.dataset.act === 'night') return menuSwap('night'); if (t.dataset.act === 'nback') return menuSwap('modes');
   if (t.dataset.act === 'vig' || t.dataset.act === 'nsw') { const on = t.getAttribute('aria-checked') !== 'true', s = t.querySelector('.sw'); t.setAttribute('aria-checked', on); s.classList.toggle('on', on); s.textContent = on ? 'ON' : 'OFF'; if (t.dataset.act === 'vig') { cfg.vignette = on; cc.call('vignette', on); } else { nt[t.dataset.v] = on; cc.call('night', { [t.dataset.v]: on }); } return; }
   if (t.dataset.act === 'nshow') { closeMenu(); return cc.call('night', { show: true }); }
-  if (t.dataset.act === 'today') { closeMenu(); return FIND.open(); }
+  if (t.dataset.act === 'nnow') { const m = lastMenu, on = !m.night.on; m.night = { on, until: 0 }; renderMenu(m); cc.call('night', { now: on }).then(v => { if (!v) return; m.night = v; if (lastMenu === m && mview === 'modes' && menuEl.matches('.show:not(.out)')) renderMenu(m); }); return; }
   if (t.dataset.act === 'fapps') { fq = ''; return menuSwap('focus'); }
   if (t.dataset.act === 'fapp') { const on = t.getAttribute('aria-checked') !== 'true', m = lastMenu, s = t.querySelector('.sw'); t.setAttribute('aria-checked', on); s.classList.toggle('on', on); s.textContent = on ? 'ON' : 'OFF'; cc.call('focus-apps', { id: t.dataset.v, on }).then(d => { if (d) m.fapps = d; }); return; }
   if (t.dataset.act === 'fgames') { const m = lastMenu; cc.call('focus-apps', { games: t.getAttribute('aria-checked') !== 'true' }).then(d => { if (d) { m.fapps = d; if (mview === 'focus') renderMenu(m); } }); return; }
@@ -1374,7 +1399,7 @@ menuEl.addEventListener('click', e => { const dd = e.target.closest('.ddcur'); i
   if (a === 'pprov') { pend = { ...pend, provider: t.dataset.v, model: modelOf(m, t.dataset.v) }; return renderMenu(m); }   // just look: nothing changes yet
   if (a === 'pstyle') { pend.style = t.dataset.v; return renderMenu(m); }
   if (a === 'pmodel') { pend.model = t.dataset.v; return renderMenu(m); }
-  if (a === 'cover' || a === 'lyrics') { cc.act(a); m.st = { ...m.st, [a]: !m.st[a] }; return renderMenu(m); }   // stays open, so you see it switch
+  if (SWS[a]) { cc.act(a); m.st = SWS[a][3](m.st); return renderMenu(m); }   // stays open, so you see it switch
   closeMenu();
   if (a === 'confirm') { if (pend.provider !== m.st.provider) cc.act('provider', pend.provider); if (pend.model) cc.act('model', pend.model);
     if (pend.style !== m.st.style) { cfg.style = pend.style; cc.act('style', pend.style); line('sys', '⟳ talking style: ' + up(pend.style)); say.scrollTop = 1e9; } return; }   // main applies provider first, so the model lands on it
@@ -1394,7 +1419,7 @@ const tint = document.createElement('canvas'); tint.width = 48; tint.height = 40
 function tinted(src, col) { tc.globalCompositeOperation = 'source-over'; tc.clearRect(0, 0, 48, 40); tc.drawImage(src, 0, 0);
   tc.globalCompositeOperation = 'source-in'; tc.fillStyle = col; tc.fillRect(0, 0, 48, 40); return tint; }
 const MOOD_POSE = { listen: 'phone', think: 'lay', work: 'couch' };
-let copyOn = false, copyGlitch = 0, copyLeave = 0, shootT = 0;
+let copyHold = 0, copyOn = false, copyGlitch = 0, copyLeave = 0, shootT = 0;
 // screenshots: everything plays its out animation, stays hidden while the screen is captured, then comes back in
 let shotT = 0;
 cc.on('hide-fx', () => { clearTimeout(shotT); shootT = performance.now() + 1000;   // he keeps glitching until he's hidden, never a normal frame in between
@@ -1411,6 +1436,7 @@ let cameoUntil = 0, cameoPose = 'wave', alertOn = false, alertT = 0, alertSrc = 
 // chat, Esc (main grabs it globally for these 5 s only) or just wait = gone
 function alertHim(src) {
   if (appMode) return; alertSrc = src || 'chat';                           // the big window is the chat already
+  if (gone()) { alertOn = true; plain(src === 'claude' ? 'claude.ai has answered.' : asks.length ? 'Waiting for your OK.' : 'Your reply is ready.', 5000, asks.length > 0); bangSound(); cc.act('alert', 5000); clearTimeout(alertT); alertT = setTimeout(endAlert, 5000); return; }
   const now = performance.now(); cameoUntil = now + 5000; wakeLoop(); cameoPose = 'idle'; alertOn = true;
   wbox ||= [innerWidth - 130, innerHeight - 104, innerWidth - 34, innerHeight - 24];
   delete cameoEl.dataset.kind; clearTimeout(cameoT); cameoEl.textContent = '!'; cameoEl.className = 'bang on'; cameoEl.style.maxWidth = '';
@@ -1418,7 +1444,7 @@ function alertHim(src) {
     cameoEl.style.left = ((wbox[0] + wbox[2] - cameoEl.offsetWidth) / 2) + 'px'; cameoEl.style.top = Math.max(4, wbox[1] - 10 * S - cameoEl.offsetHeight) + 'px'; }; placeLine();
   bangSound(); cc.act('alert', 5000); clearTimeout(alertT); alertT = setTimeout(endAlert, 5000);
 }
-function endAlert() { if (!alertOn) return; alertOn = false; clearTimeout(alertT); cameoUntil = 0; cameoEl.className = ''; cc.act('alert', 0); }
+function endAlert() { if (!alertOn) return; alertOn = false; clearTimeout(alertT); cameoUntil = 0; cameoEl.matches('.plain') ? plainOff() : cameoEl.className = ''; cc.act('alert', 0); }
 cc.on('alert-off', endAlert);
 function bangSound() {                           // the '!' chime: two soft rising sine notes, gentle attack, quiet, short tail
   ac.resume(); const t = ac.currentTime, lp = new BiquadFilterNode(ac, { type: 'lowpass', frequency: 3200 }); lp.connect(ac.destination);
@@ -1433,7 +1459,34 @@ const cameoEl = document.getElementById('cameo');
 let placeLine = null, placeKey = '';
 // chat open: a short line by his side, no sound (the closed-chat '!' is the loud version). Done = a wave; needs an answer = stays until answered
 let nudgeT = 0, nudgeNeed = false;
+// avatar off: the messages that matter, in a plain box above the chat (or where the chat would open)
+let plainT = 0;
+function plain(t, ms, need) {
+  clearTimeout(plainT); clearTimeout(cameoT); clearTimeout(nudgeT); wbox ||= homeBox || [innerWidth - 130, innerHeight - 104, innerWidth - 34, innerHeight - 24];
+  delete cameoEl.dataset.kind; cameoEl.textContent = t; cameoEl.className = ''; void cameoEl.offsetWidth; cameoEl.className = 'on plain' + (need ? ' need' : ''); cameoEl.style.maxWidth = '';
+  placeLine = () => { const r = bubble.classList.contains('show') && bubble.getBoundingClientRect(), h = cameoEl.offsetHeight, w = cameoEl.offsetWidth, V = visRect();
+    const at = appMode ? [(innerWidth - w) / 2, 34] : !r ? [(wbox[0] + wbox[2] - w) / 2, wbox[3] - h] : [r.left, r.top - h - 8 > V[1] ? r.top - h - 8 : r.bottom + 8];
+    cameoEl.style.left = at[0] + 'px'; cameoEl.style.top = at[1] + 'px'; keepOnScreen(cameoEl); }; placeLine();
+  plainT = setTimeout(plainOff, ms); return true;
+}
+function plainOff() { clearTimeout(plainT); nudgeNeed = false; if (!cameoEl.matches('.plain.on')) return; cameoEl.classList.add('bye'); plainT = setTimeout(() => cameoEl.className = '', 200); }
+let wasAv = null;
+function avatarLook() {                          // he teleports (drawCopy / arrive), the boxes change shape, the chat glides into his place
+  const no = !!cfg.noAvatar; if (no === wasAv) return; const first = wasAv === null; wasAv = no; document.body.classList.toggle('noav', no); if (first && !no) return;
+  const seat = seated; seated = null; clearTimeout(layT); if (first) { layNo = true; return place(); }
+  alertOn ? endAlert() : endNudge(); endCameo(); plainOff(); cameoUntil = 0; const open = bubble.classList.contains('show');
+  const lay = () => { const from = !appMode && bubble.classList.contains('show') && !bubble.classList.contains('out') && bubble.getBoundingClientRect(); layNo = no; if (seat) wbox = homeBox = seat.box; if (!from) return place();
+    bubble.style.transition = 'none'; place(); bubble.classList.remove('flip'); const to = bubble.getBoundingClientRect(), dx = from.left - (seat?.dx || 0) - to.left, dy = from.bottom - (seat?.dy || 0) - to.bottom;   // from where you see it now to its new place, in one glide
+    if ((dx || dy) && !matchMedia('(prefers-reduced-motion: reduce)').matches) bubble.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.3, .7, .3, 1)' }); requestAnimationFrame(() => { bubble.style.transition = ''; }); };
+  if (no) layT = setTimeout(lay, open && copyOn ? 310 : 0);                                   // he goes, then the chat settles
+  else { lay(); if (open) { copyHold = performance.now() + 250; layT = setTimeout(() => { if (!cfg.noAvatar && bubble.classList.contains('show')) arrive(); }, 250); } }   // the chat makes room, then he lands under it
+  wakeLoop();
+}
+let layT = 0; cc.on('seat', s => { seated = s; });
+let holoOn = false, called = false; const gone = () => cfg.noAvatar || holoOn && !(appMode ? called : bubble.classList.contains('show')); cc.on('holo', on => { holoOn = on; if (on) { called = false; cameoUntil = 0; } wakeLoop(); });   // he goes over to the hologram, comes when you open the chat, and goes back to it when you close the chat. The hologram itself just runs on
+cc.on('chat-away', () => hideBubble());
 function nudge(t, need, hold) {
+  if (gone()) { if (alertOn || !need && !hold) return false; nudgeNeed = !!need; return plain(t, need ? 60000 : hold, need); }   // "Done" with the answer in front of you says nothing new
   if (alertOn || !(wbox = appMode ? stageCache ||= stageBox() : wbox)) return false;
   document.getElementById('pop').classList.remove('blip');   // the big-window blip belongs to its own line only
   const ms = need ? 60000 : hold || 2600; cameoUntil = performance.now() + ms; wakeLoop(); cameoPose = need ? 'idle' : 'wave'; nudgeNeed = need;
@@ -1467,21 +1520,25 @@ function placeBeside(el) {
   el.style.maxWidth = room + 'px'; const w2 = el.offsetWidth, h2 = el.offsetHeight;
   el.style.left = (left >= right ? body[0] - gap - w2 : body[2] + gap) + 'px'; el.style.top = Math.max(V[1] + pad, Math.min(V[3] - h2 - pad, body[1] + 4)) + 'px';
 }
-function endNudge() { clearTimeout(nudgeT); document.getElementById('pop').classList.remove('blip'); if (alertOn || !cameoEl.classList.contains('nudge')) return; nudgeNeed = false; cameoUntil = 0; cameoEl.className = ''; }
+function endNudge() { if (cfg.noAvatar) return alertOn || plainOff(); clearTimeout(nudgeT); document.getElementById('pop').classList.remove('blip'); if (alertOn || !cameoEl.classList.contains('nudge')) return; nudgeNeed = false; cameoUntil = 0; cameoEl.className = ''; }
 // app-launch cameo (Discord, Steam...): anything you do with him ends it at once, text and wave
 let cameoT = 0;
 // bedtime: he goes to bed over whatever is open, to one bar of "berceuse à cologne" by rap2h (freesound.org/s/527218, CC0). A click on him or a key in his window ends both
-const lull = new Audio('bedtime.mp3'); lull.preload = 'none'; let bedAt = 0;
-cc.on('bedtime', t => {
-  const now = performance.now(), ms = 9000; lull.currentTime = 0; lull.play().catch(() => {}); bedAt = now; cameoUntil = now + ms; wakeLoop(); cameoPose = 'bed'; if (appMode) line('sys', '🌙 ' + t);
+const lull = new Audio('bedtime.mp3'); lull.preload = 'none'; lull.volume = .15; let bedAt = 0, bedT = 0, aside = null;
+// the chat box fades away before it and comes back after: opacity only, so nothing closes, moves or loses what you typed. The big window keeps its frame, only the messages fade
+const boxAside = off => { if (off) { const el = appMode ? document.getElementById('say') : bubble.classList.contains('show') && bubble; aside?.cancel(); aside = el ? el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 350, easing: 'ease', fill: 'forwards' }) : null; return !!aside; }
+  const a = aside; aside = null; if (!a) return; a.reverse(); a.onfinish = () => a.cancel(); };
+cc.on('bedtime', t => { endCameo(); clearTimeout(bedT); bedT = setTimeout(goToBed, boxAside(true) ? 600 : 0, t); });
+function goToBed(t) {
+  const now = performance.now(), ms = 9000; lull.currentTime = 0; lull.play().catch(() => {}); bedT = setTimeout(boxAside, ms, false); if (gone()) { if (appMode) line('sys', '🌙 ' + t); return plain(t, ms); } bedAt = now; cameoUntil = now + ms; wakeLoop(); cameoPose = 'bed'; if (appMode) line('sys', '🌙 ' + t);
   cameoEl.dataset.kind = 'cameo'; wbox ||= [innerWidth - 130, innerHeight - 104, innerWidth - 34, innerHeight - 24]; cameoEl.textContent = t; cameoEl.className = 'on'; cameoEl.style.maxWidth = '';
   placeLine = () => { const S = Math.max(1, Math.round((wbox[2] - wbox[0]) / 48)), V = visRect(); cameoEl.style.left = Math.max(V[0] + 4, Math.min(V[2] - cameoEl.offsetWidth - 4, (wbox[0] + wbox[2] - cameoEl.offsetWidth) / 2)) + 'px'; cameoEl.style.top = Math.max(V[1] + 4, wbox[1] - 8 * S - cameoEl.offsetHeight) + 'px'; keepOnScreen(cameoEl); }; placeLine();
   clearTimeout(cameoT); cameoT = setTimeout(() => { cameoEl.classList.remove('on'); delete cameoEl.dataset.kind; }, ms - 300);
-});
-function endCameo() { if (cameoEl.dataset.kind !== 'cameo') return; lull.pause(); clearTimeout(cameoT); delete cameoEl.dataset.kind; cameoUntil = 0; cameoEl.className = ''; }
+}
+function endCameo() { if (aside) { clearTimeout(bedT); boxAside(false); lull.pause(); if (cfg.noAvatar) plainOff(); } if (cameoEl.dataset.kind !== 'cameo') return; lull.pause(); clearTimeout(cameoT); delete cameoEl.dataset.kind; cameoUntil = 0; cameoEl.className = ''; }
 addEventListener('mousedown', endCameo, true); addEventListener('keydown', endCameo, true); addEventListener('wheel', endCameo, true);   // capture: before anything else handles it
 cc.on('cameo', t => {
-  if (appMode) return;
+  if (appMode) return; if (gone()) return plain(t, 5000);
   const now = performance.now(); cameoUntil = now + 5000; wakeLoop(); cameoPose = 'wave'; cameoEl.dataset.kind = 'cameo';
   wbox ||= [innerWidth - 130, innerHeight - 104, innerWidth - 34, innerHeight - 24];   // no wallpaper spot known: bottom-right of his window
   cameoEl.textContent = t; cameoEl.classList.add('on'); cameoEl.style.maxWidth = '';
@@ -1497,7 +1554,7 @@ function drawCopy(now) {
   if (placeLine && wbox && cameoEl.classList.contains('on')) { const r = bubble.classList.contains('show') && bubble.getBoundingClientRect();
     const k = wbox.join() + (r ? ',' + [r.left, r.top, r.width, r.height].join() : '') + ',' + innerWidth + ',' + innerHeight + ',' + screenX + ',' + screenY; if (k !== placeKey) { placeKey = k; placeLine(); } }
   // the chat's own open/close animation never touches him; while the chat is open he stays frozen in place
-  const want = !!wbox && (locked || bubble.classList.contains('show') || now < cameoUntil);   // chat open: always drawn here, so focus changes never swap him with the wallpaper
+  const want = !!wbox && now >= copyHold && !gone() && (locked || bubble.classList.contains('show') || now < cameoUntil);   // chat open: always drawn here, so focus changes never swap him with the wallpaper
   // he teleports in when the chat opens and out when it closes (his normal 300 ms glitch); after a drag he then goes home to the wallpaper
   if (!want && copyOn) {
     if (!copyLeave) copyLeave = now + 300;   // he always glitches out first; the wallpaper then glitches him back in (walkman.js handBack)
@@ -1513,13 +1570,14 @@ const UP = 30;                                  // art px of headroom above him:
   // pixel art moves in ~150 ms steps: 30 redraws/s is plenty (was every monitor frame, up to 144/s). Glitches stay full rate
   const glitching = copyLeave > now || shootT > now || now < copyGlitch + 50;
   if (!glitching && now - (drawCopy.t || 0) < 33) return; drawCopy.t = now;
-  const pz =now < cameoUntil - 300 ? cameoPose : MOOD_POSE[mood] || (appMode ? 'phone' : wpPose);   // app window: standing, holding one earphone
-  const spr = walkmanFrame({ pose: pz, n: appMode && pz === 'phone' && now - beatAt < 110 ? 1 : 0, k: 1, now, t: now - bedAt, mouth: false });   // nod only on real beats: no music, he stands still
-  hx.clearRect(0, 0, w, h + top); hx.imageSmoothingEnabled = false; hx.save(); hx.translate(0, top);
+  const on1 = now < cameoUntil - 300, space = cfg.float && !(on1 && cameoPose === 'bed'), pz = space ? 'float' : on1 ? cameoPose : MOOD_POSE[mood] || (appMode ? 'phone' : wpPose === 'float' ? 'phone' : wpPose), act = !space ? '' : on1 && cameoPose === 'wave' ? 'wave' : mood === 'think' ? 'rest' : 'drift';   // app window: standing, holding one earphone
+  const spr = walkmanFrame({ pose: pz, act, n: appMode && pz === 'phone' && now - beatAt < 110 ? 1 : 0, k: 1, now, t: now - bedAt, mouth: false });   // nod only on real beats: no music, he stands still
+  hx.clearRect(0, 0, w, him.height); hx.imageSmoothingEnabled = false; hx.save(); hx.translate(0, top);
   if (wpFlip) { hx.translate(w, 0); hx.scale(-1, 1); }
+  if (space) { hx.translate(w / 2, h / 2 + Math.sin(now / 950) * 2 * S); hx.rotate((act === 'rest' ? -.95 : 0) + Math.sin(now / 1500) * .12); hx.translate(-w / 2, -h / 2); }   // weightless, but in one place
   const leaving = copyLeave > now || shootT > now;
   const wide = pz === 'lay' || pz === 'couch' || pz === 'sleep' || pz === 'bed';
-  if (!leaving && now >= copyGlitch) footShadow(hx, (wide ? 22 : 21) * S, 39 * S, S, wide ? 17 : 11, wide ? 2 : 3);   // exactly the wallpaper's shadow
+  if (!space && !leaving && now >= copyGlitch) footShadow(hx, (wide ? 22 : 21) * S, 39 * S, S, wide ? 17 : 11, wide ? 2 : 3);   // exactly the wallpaper's shadow
   if (leaving || now < copyGlitch) {             // his usual teleport glitch: red/cyan split + flicker (also when leaving a dragged spot)
     hx.globalAlpha = .75; hx.drawImage(tinted(spr, '#FF2E4D'), -3 * S, 0, w, h); hx.drawImage(tinted(spr, '#00F0FF'), 3 * S, 0, w, h);
     hx.globalAlpha = 1; if (Math.random() < .7) hx.drawImage(spr, 0, 0, w, h);
@@ -1595,7 +1653,7 @@ function padPop() {
   bubble.appendChild(p); setTimeout(() => p.remove(), 1550);
 }
 function gameCameo() {                          // like an app cameo: he spawns in over the game on the couch, his TV on, says it, leaves
-  if (appMode) return;
+  if (appMode || gone()) return;
   cameoUntil = performance.now() + 5000; wakeLoop(); cameoPose = 'couch'; cameoEl.dataset.kind = 'cameo';
   wbox ||= [innerWidth - 130, innerHeight - 104, innerWidth - 34, innerHeight - 24];
   cameoEl.textContent = cfg.style === 'cyberpunk' ? 'GAME MODE // jacked in' : 'GAME MODE'; cameoEl.className = 'on'; cameoEl.style.maxWidth = '';
@@ -1728,7 +1786,7 @@ function loop(now) {                            // typewriter, bubble auto-hide,
   if (cur && shown < target.length && now >= nextT) typeStep(now);
   // unused chat box -> the bubble (and he) glitches away: 30 s, or 60 s once there are prompts / answers to read. Never while the ? sheet is open.
   // The conversation stays and comes back on the next open
-  if (anyBusy() || asks.length || hovering || (cur && shown < target.length) || menuEl.classList.contains('show') || window.EQ?.isOpen() || document.body.classList.contains('shot') || cheatOpen.classList.contains('on')) lastAct = now;
+  if (anyBusy() || asks.length || hovering || (cur && shown < target.length) || menuEl.classList.contains('show') || window.PANEL?.isOpen() || window.EQ?.isOpen() || document.body.classList.contains('shot') || cheatOpen.classList.contains('on')) lastAct = now;
   if (bubble.classList.contains('show') && now - lastAct > (say.querySelector('.me') ? 56000 : 26000)) hideBubble();
   report(); drawCopy(now); npTick(now);
   // nothing of his on screen (chat closed, no on-top copy): 4 checks a second instead of every frame, so the GPU can idle
@@ -1738,6 +1796,6 @@ let loopT = 0;
 const wakeLoop = () => { if (loopT) { clearTimeout(loopT); loopT = 0; requestAnimationFrame(loop); } };   // chat opening: no 250 ms lag
 requestAnimationFrame(loop);
 </script>
-<script src="play.js"></script><script src="find.js"></script><script src="cli.js"></script>
+<script src="pc.js"></script><script src="panel.js"></script><script src="cli.js"></script>
 <script src="mix.js"></script><script src="eq.js"></script><script src="sp.js"></script>
 </body></html>

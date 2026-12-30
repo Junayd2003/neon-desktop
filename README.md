@@ -2,9 +2,13 @@
 Just felt like making this because I've been playing too much cyberpunk.
 Was also inspired by the Capricore fan made AI assistant.
 
-![The wallpaper with music playing: EQ, album cover, lyrics on the grid, and him at his desk](docs/wallpaper/scene.png)
+![Nightcall by Kavinsky on the wallpaper: the bars, the album cover and xxtremegoku](docs/media/wallpaper.webp)
 
-I designed and built it with agentic workflows, mainly for fun on my own PC. If you like it, take it.
+A full Windows 11 setup: a wallpaper that plays along with your music, a guy who lives in it and is also your AI assistant,
+and glass, cursors, sounds and a terminal to match. I designed and built it with agentic workflows, mainly for fun on my own PC.
+If you like it, take it.
+
+**[Install](#install)** · **[Visualisers](#music-visualisers)** · **[Hologram](#hologram)** · **[Lyrics](#lyrics)** · **[Companion](#the-companion-xxtremegoku)** · **[Everything else](#everything-else)**
 
 ## Install
 
@@ -28,51 +32,105 @@ powershell -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\neon-desktop\app\uni
 - **The companion** needs a Claude Pro or Max account. The installer opens the sign-in page for you.
 
 ## The wallpaper
-Drawn live in code, no video loop. It reacts to whatever's playing. That's the picture at the top:
+Drawn live in code, no video loop. That's *Nightcall* by Kavinsky at the top.
 
 - **EQ on the horizon**: levels itself so Spotify, YouTube and games all hit the same height, and ignores Discord and Teams calls.
-- **Album cover**: the playing album, see-through behind the EQ. Ctrl+click it to see the artwork full size (needs the companion and Spotify).
-- **Lyrics**: the song's words typed in as they're sung, flowing along the grid toward you.
+- **Album cover**: the playing album, see-through behind the EQ. Ctrl+click it for the artwork full size.
 - **The sky's alive**: drifting code with Cyberpunk 2077 easter eggs and maths constants hidden in it.
-- **A guy lives in it**: shows up when music plays, teleports around and nods to the beat.
+- **A guy lives in it**: shows up when music plays, teleports around and nods to the beat. Right-click him to chat.
 
-The cover and lyrics are switches in the companion's menu. Lyrics need Spotify and come from [lrclib.net](https://lrclib.net), free.
+## Music visualisers
+16 of them, 11 flat and 5 in 3D, moving to whatever your PC is playing. Put one on the wallpaper or fill the screen with it.
+Your sound is only measured, never recorded or sent anywhere.
+
+Two are built around the cover of the song that's on, and take their colours from it:
+
+| Cover Pulse | Cover Sculpture |
+|:---:|:---:|
+| <img src="docs/media/cover-pulse.webp" width="420" alt="Cover Pulse: the Nightcall cover sending outlines of the music outward"> | <img src="docs/media/cover-sculpture.webp" width="420" alt="Cover Sculpture: a Molchat Doma cover cut into tiles that the music pushes out"> |
+| *Nightcall*, Kavinsky | *Судно*, Molchat Doma |
+
+| Black Hole | Jellyfish Mandala |
+|:---:|:---:|
+| <img src="docs/media/black-hole.webp" width="420" alt="Black Hole"> | <img src="docs/media/jellyfish.webp" width="420" alt="Jellyfish Mandala"> |
+| *Voyager*, Daft Punk. Drag it to turn it | *You Rock My World*, Michael Jackson |
+
+And the other twelve:
+
+![Target HUD, Light Threads, Kaleidoscope, Mandala Chasers, Magellan's Nebula I and II, Mandala Passage, Fractal Drop, Smashing Fractals, Nebula, Pulse Sphere and Hyperspace](docs/media/scenes.jpg)
+
+Everything for it is in one menu. Picking one only previews it until you switch it on.
 
 <p>
-  <img src="docs/wallpaper/lean.png" width="200" alt="Leaning on the EQ">
-  <img src="docs/wallpaper/phone.png" width="200" alt="On his phone">
-  <img src="docs/wallpaper/lay.png" width="200" alt="Lying back">
+  <img src="docs/companion/visualiser.png" width="400" alt="The visualiser menu: preview, 2D and 3D lists, and the wallpaper switches">
+  <img src="docs/companion/visualiser-3d.png" width="400" alt="The 3D list, with the album cover one on its own">
 </p>
+
+## Hologram
+He walks up, puts a projector down and throws your music into the air, on top of whatever you're doing. Seven shapes, and one of
+them is the cover of the song that's playing. Drag it anywhere, or send him home and let it run on its own.
+
+<p>
+  <img src="docs/media/hologram.webp" width="270" alt="The cover of Enigma's MCMXC a.D. turning as a hologram above xxtremegoku">
+  <img src="docs/media/hologram-shapes.jpg" width="560" alt="Helix, globe and heart">
+</p>
+
+## Lyrics
+In time with Spotify, from [lrclib.net](https://lrclib.net), free. Two ways to have them (*The House of the Rising Sun*, The Animals):
+
+| Road | Free |
+|:---:|:---:|
+| <img src="docs/media/lyrics-road.jpg" width="420" alt="Lyrics typed onto the grid"> | <img src="docs/media/lyrics-free.jpg" width="420" alt="Glowing yellow lyrics in the corner of the wallpaper"> |
+| Typed onto the grid, moving toward you | Just the words. Drag them anywhere, pick a colour, make them glow |
+
+## Float in space
+One switch and he stops standing around. He drifts over the whole wallpaper instead: swimming, tumbling, lying back with his hands
+behind his head. Click him for a push.
+
+<img src="docs/media/float.webp" width="640" alt="xxtremegoku floating in front of the EQ">
 
 ## The companion (xxtremegoku)
 My favourite bit: the guy from the wallpaper as an AI assistant. xxtremegoku was my old gamertag.
 
 ### Chat
-Runs commands, reads files, looks at your screen, and checks before anything you can't undo. Small box beside him, or a big window.
+Runs commands, reads files, looks at your screen, and checks before anything you can't undo. Ask for songs and he queues them.
+Small box beside him, or a big window.
 
-<img src="docs/companion/chat.png" width="640" alt="The chat in the big window, with him and the mini player on top">
+<img src="docs/companion/chat.png" width="760" alt="Asked for something like Nightcall, he queues Voyager, Teardrop and Archangel">
 
 ### Spotify hub
-Library, queue, search, playlists and devices. He'll queue his own song suggestions too.
+Library, queue, search, playlists, lyrics and devices. It also works Spotify's own Mix: see every transition in a playlist, change it, or
+let Smart Reorder sort the songs by tempo and key.
 
-<img src="docs/companion/spotify.png" width="640" alt="The Spotify hub: library, home and queue">
+<img src="docs/companion/spotify.png" width="760" alt="The Spotify hub: library, home and queue">
 
 ### Equalizer
 Spotify's presets, or draw your own curve.
 
 <img src="docs/companion/equalizer.png" width="420" alt="The equalizer page with a curve on six bands">
 
-### Game mode
-One switch for a small, light version of him while you play. The bars are your live Claude usage.
+### PC health
+A task manager that matches: processes, performance, app history, startup apps, users, details and services. Pop it out into its own window
+if you want to keep an eye on it.
 
-<img src="docs/companion/game.png" width="420" alt="The small chat box in game mode, with the usage bars open">
+<p>
+  <img src="docs/companion/pc-proc.png" width="410" alt="PC health: processes">
+  <img src="docs/companion/pc-perf.png" width="410" alt="PC health: performance">
+</p>
+
+### Modes
+- **Game**: a small, light version of him while you play. The bars are your live Claude usage.
+- **Focus**: blocks the apps you choose, turns on Do Not Disturb and darkens the edges of the screen.
+- **Night Shift and bedtime**: warmer colours in the evening, and he tells you when it's time to sleep.
+
+<img src="docs/companion/game.png" width="420" alt="Game mode with Kino playing and the usage bars open">
 
 ### Menus
 
 | Settings | Models and updates | Alt cursor |
 |:---:|:---:|:---:|
-| <img src="docs/companion/menu.png" width="216" alt="Settings menu with the wallpaper switches"> | <img src="docs/companion/models.png" width="216" alt="Installing apps and models"> | <img src="docs/companion/cursor.png" width="260" alt="The menu at the cursor"> |
-| Model, talking style, wallpaper extras | Claude, ChatGPT, Gemini, Grok, Copilot or Ollama, on your own account. No API keys | Alt + right-click anything, or Alt + drag over text |
+| <img src="docs/companion/menu.png" width="216" alt="Settings menu with the avatar and float switches"> | <img src="docs/companion/models.png" width="216" alt="Installing apps and models"> | <img src="docs/companion/cursor.png" width="260" alt="The menu at the cursor"> |
+| Model, talking style, him on or off, floating | Claude, ChatGPT, Gemini, Grok, Copilot or Ollama, on your own account. No API keys | Alt + right-click anything, or Alt + drag over text |
 
 Setup and the full tour: [docs/companion.md](docs/companion.md).
 
@@ -128,3 +186,7 @@ And [lessons learned](docs/gotchas.md): everything that broke along the way, and
 ## License
 
 [MIT](LICENSE): use it, change it, share it, just keep the license file with it.
+
+The visualisers use [three.js](https://github.com/mrdoob/three.js), [Butterchurn](https://github.com/jberg/butterchurn) and a few reworked
+MIT scenes: [credits](wallpaper/vis-src/CREDITS.md). The pictures here come from the app itself, moving to the real songs, with a made-up library in the Spotify
+hub. Album covers, songs and names belong to their owners, and aren't covered by the licence.

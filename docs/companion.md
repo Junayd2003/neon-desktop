@@ -9,7 +9,7 @@ local or cloud models through Ollama are optional extra providers, each signed i
 
 ## What he does
 
-- **Chat box**: open it with the hotkey (`Ctrl+Alt+Space`) or right-click him. Replies stream in word by word,
+- **Chat box**: open it with the hotkey (`Ctrl+Alt+Space`) or right-click him (close is close enough, and it works whenever you can see him on the desktop). Replies stream in word by word,
   with a typewriter cursor. A dim line at the bottom shows what tool he's running (`▸ Glob: …`).
 - **Tabs**: each tab is its own conversation. `Ctrl+T` new, `Ctrl+W` close, `Ctrl+←/→` switch. These keys only
   work while the chat window has focus, so they never fire in other apps.
@@ -32,12 +32,12 @@ local or cloud models through Ollama are optional extra providers, each signed i
     without duplicates, and delete one. Private, covers and folders go through Spotify's `spotify_cli.exe`, so Spotify has to be
     open. Inviting people and pinning are only in Spotify; ⋯ takes you there.
   - *Your own order*: drag songs, or Move to top / bottom. It changes the playlist in Spotify and keeps the added dates.
-  - *Mix*: on playlists you made, the Mix button turns on **Spotify's own Mix** (songs overlap, with EQ, filters and effects).
-    Spotify gives apps no access to it, so `tools/spmix.ps1` presses the switch in the Spotify app, which has to be open and in
-    English. Its window shows for about 15 seconds, because Spotify doesn't save the switch while minimised. Transitions are edited in Spotify; the menu takes you there. Other lists can be copied to a playlist Spotify can mix.
-    *Tempo, key and Smart Reorder* works on any list: tempo and key are worked out on your PC from 30-second Deezer clips, looked up
-    by recording code, for the first 100 songs. Its own transitions only move the volume; with Spotify's Mix on, **Hear transition** plays
-    the real one. On other people's playlists, **Save as playlist** keeps that order as one of yours.
+  - *Mix*: **Spotify's own Mix** (songs overlap, with EQ, filters and effects). The Mix button is only there where Spotify has it: playlists you
+    can edit, with Spotify songs in them. It is lit when Mix is on in Spotify, looked up once per playlist while the app is out of sight.
+    With Mix on, the list shows Spotify's tempo and key of every song, and between two songs the transition that is set there. Click one to
+    hear it and change its style, volume, EQ, filter, effects, loop and length; it is saved in Spotify, and played again with the change.
+    **Smart Reorder** puts songs that fit by tempo and key next to each other, in the playlist itself (it asks first, and can be undone).
+    Spotify gives apps no access to any of this, so the companion works the Spotify app's own buttons, out of sight. The app has to be in English.
   - *Sort*: any playlist by date added, title, artist, album or duration, and play follows the order on screen (the first 500 songs
     from where you start). Also **True shuffle** and **Show duplicates**, and ↓ / ↑ turns the list over. The playlist in Spotify only changes with
     **Save this order in Spotify**.
@@ -51,19 +51,20 @@ local or cloud models through Ollama are optional extra providers, each signed i
     **Recently played**. Long rows have **Show all**.
   - *Keys*, while you're not typing: Space, M (mute), Ctrl+S (shuffle), Ctrl+R (repeat), Ctrl+L or Ctrl+K (search), Ctrl+F (search in the
     page), Alt+Shift+B (like the song), H (home), S (Liked Songs), Q (queue).
-- **Modes**: the MODE button in the header (or ☰ > Modes & brightness) switches between normal, focus and game mode, one at a time. It also has a slider for the monitor's own brightness (`.bright 40`).
-- **Search box** (Ctrl+Space while the chat is open, or FIND in the tab row): finds apps, files and Obsidian notes (names and text), flips modes, does sums (`2(3+4)^2`) and draws graphs (`sin(x)/x`), or passes your words to him or to a web search.
-  Apps blocked by focus mode say so. A script or program file is shown in its folder, not started.
-- **Today** (the search box with nothing typed, or MODE button > Today & search): what's in your Canvas calendar for the next 14 days. Paste the private link from Canvas (Calendar > Calendar feed) once; it is stored encrypted for your Windows account and never shown again.
-- **PC health** (search box): CPU, memory, disk space, and the open apps using the most memory. Close asks the app to close like its X button does, so it can still offer to save.
-- **Music visualiser** (search box): three scenes that move to whatever this PC is playing. The sound is only measured, never recorded or sent anywhere.
-- **Ice Runner** (search box): a small dodging game. Off in Focus mode.
-- **Quick notes** (search box): type something and pick *Save as a note*. It is added to `Quick notes.md` in your Obsidian vault's inbox; nothing already there is changed.
+- **Modes**: the MODE button in the header switches between normal, focus and game mode, one at a time. It also has a slider for the monitor's own brightness (`.bright 40`).
+- **PC health** (PC in the tab row): a task manager. Processes (apps, background, Windows; filter, sort, open a group), Performance (CPU with every core, memory, disks, network, GPU, a minute of history), App history (network use over 30 days), Startup apps, Users, Details and Services. Right-click a row for the rest (efficiency mode, affinity, dump file, wait chain, properties), the headings to choose columns, ⋯ for the update speed and view. ⧉ opens it in a window of its own that you can move, resize and keep on top; he goes back to the wallpaper and can be called for something else meanwhile.
+  Pick a row to end it (it asks first), close it the way its X button would, change its priority or open its folder. Windows' own processes are refused, and what needs an administrator asks Windows for one. It only measures while the panel is open.
+- **Music visualiser** (VIS in the tab row): 11 flat and 5 3D scenes that move to whatever this PC is playing. The sound is only measured, never recorded or sent anywhere. Pick one from the **2D** or **3D** list, or ◂ ▸: while it is OFF that only previews it. **ON** puts it on the wallpaper; **Full screen** switches it on and fills the screen. *Cover Pulse* and *Cover Sculpture* are built around the playing song's cover (on the wallpaper from Windows' media info, elsewhere from Spotify) and play without the EQ bars.
+  Some 3D scenes can be turned by dragging, on the wallpaper too; move the mouse to its bottom middle for ◂ ▸. In full screen ← → is the next one, Esc shows its name and buttons, Esc again leaves; call him with the hotkey and use everything on top of it. Starting a visualiser switches the album cover off; switch it back on in the same menu to have both.
+- **Hologram** (a tab of the visualiser, or the tray): he comes up in the middle of the screen, puts a projector down and shows one of 7 shapes (*Cover Pulse* is the playing song's cover, turning among its own outlines). Pick one in the menu to preview it; ON puts it up. Point at him to switch shape (◂ ▸), drag it anywhere, or put it away (×), which brings you back to its menu. *Keep him on the wallpaper* (or ⌂ on the hologram) lets it run without him, so you can still click him. Open the chat and he teleports over to you; the hologram runs on until you press its ×. While the visualiser's menu, full screen or the hologram is open he doesn't teleport around by himself.
+- **On the wallpaper** (in the visualiser's menu): **EQ bars**, **album cover**, the **PC stats** panel ([Rainmeter](rainmeter.md)) and **lyrics**, which come in two ways: *Road* (typed onto the grid) and *Free* (only the words: drag them anywhere on the wallpaper, pick their colour, add a glow).
+- **Float in space** (☰): he drifts weightless about the whole wallpaper, swimming, tumbling and lounging, instead of changing poses. Click him for a push.
+- **Avatar** (☰ or the tray): switched off, he teleports out and only the boxes are left, square and without a tail; the chat can then be dragged anywhere. Switched on, he teleports in under the chat. No quips or greetings while he is off, only messages that matter (an answer is needed, a reply is done, bedtime).
 - **Night Shift & bedtime** (MODE button): set bedtime and wake-up on a 24-hour dial like the iPhone's (10 PM to 7 AM to start with; drag a handle, or the band to move both). Between them the screen turns warmer, with less blue light;
-  at bedtime he comes up over whatever is open, says it's time to sleep and goes to bed to a two-second lullaby (one bar of [berceuse à cologne](https://freesound.org/s/527218/) by rap2h, CC0). Each part has its own switch, and warmth has a slider. Both start switched on.
-- **Vignette** (MODE button): darkens everything behind the chat while it's open, fading in. Focus mode switches it on by itself (you can still turn it off), and back to how it was when it ends.
+  at bedtime he comes up over whatever is open, says it's time to sleep and goes to bed to a two-second lullaby (one bar of [berceuse à cologne](https://freesound.org/s/527218/) by rap2h, CC0). The chat box fades away while he does. Night Shift can also be switched on or off by hand at any time in the MODE menu; that lasts until the next wake-up or bedtime. Each part has its own switch, and warmth has a slider. Both start switched on.
+- **Vignette** (MODE button): darkens everything behind the chat while it's open, fading in. Focus mode switches it on by itself (you can still turn it off), keeps the edges of the screen dark over whatever app you're in, and puts it back to how it was when it ends.
 - **Focus mode**: `.focus`, `.focus 50` (minutes), `.focus off`, the MODE button (a crescent moon while it's on) or the tray. Turns on Windows' Do Not Disturb (alarms still ring), blocks the apps you choose
-  and darkens everything behind the chat while the chat is open. "Focus settings & blocked apps" lists every app and game on the PC with a switch; games and Discord start switched on. A blocked app that's open is asked to close,
+  and darkens everything behind the chat while the chat is open. "Focus: blocked apps" in the MODE menu lists every app and game on the PC with a switch; games and Discord start switched on. A blocked app that's open is asked to close,
   so it can offer to save; a game that's already open is left alone. It survives a restart, and Do Not Disturb goes back to how it was. The rules are in `focus.js`.
 - **Smart Shuffle**: the shuffle button goes off > shuffle > Smart Shuffle > off for playlists and Liked Songs, in the small hub and the big panel. It needs the Spotify app open on the PC, in English.
 - **Song suggestions straight into your queue**: ask for songs that fit what's playing, say "queue them", and he
@@ -85,8 +86,9 @@ local or cloud models through Ollama are optional extra providers, each signed i
 
 ### Picking the next songs
 
-Kino was playing. Asked for night-drive suggestions, he picked Tricky, Massive Attack, Portishead, Burial and Lamb,
-then queued all five in Spotify when told "sure queue them":
+Ask for something like what is playing, say "queue it", and it is in your Spotify queue:
+
+<img src="companion/chat.png" width="560" alt="Asked for something like Nightcall, he queues three songs">
 
 <img src="companion/spotify.png" width="560" alt="The Spotify hub in the big window">
 
@@ -133,10 +135,10 @@ Background lines (quips, song comments) never load a model: they are only writte
 | `companion/main.js` | Electron main process: Claude Code / API / Ollama providers, bridge to the wallpaper (`127.0.0.1:8766`), hotkeys, Spotify, updates |
 | `companion/index.html` | The overlay: chat box, tabs, menu, on-top copy of him, animations |
 | `companion/preload.js` | The page's bridge to the main process |
-| `companion/find.js`, `finder.js` | The search box: the interface, and the part that looks for things |
-| `companion/play.js`, `health.js` | PC health, the visualiser and the game; `health.js` reads the PC |
-| `companion/notes.js` | Adds quick notes to the vault |
-| `companion/calendar.js` | Reads the calendar link for Today |
+| `companion/panel.js` | The panel over the chat, and the visualiser's menu |
+| `companion/pc.js`, `pc.html`, `pc.css`, `health.js`, `tools/pcstat.cs` | PC health, in the chat and in its own window: what you see, its commands, and the small program that reads the PC |
+| `companion/vis.html`, `holo.html`, `holo.js` | The visualiser full screen, and the hologram |
+| `wallpaper/vis-src/` | The visualiser's source; `node build.mjs` makes `wallpaper/vis.js` |
 | `companion/guard.js` | Decides which commands and file changes ask first |
 | `companion/approve-mcp.js` | Small MCP server: permission prompts in the bubble, `set_model`, `screenshot` |
 | `companion/sp.js` | The big window's Spotify panel |
@@ -146,9 +148,10 @@ Background lines (quips, song comments) never load a model: they are only writte
 | `companion/tools/focusmode.cs`, `focus-apps.ps1` | Focus mode: Do Not Disturb and blocking apps; and the list of apps on the PC |
 | `companion/tools/screen.cs` | Monitor brightness, Night Shift's warm tint and the vignette |
 | `companion/night.js` | Bedtime and wake-up times: when it's night, when the reminder is due |
-| `companion/tools/spmix.ps1` | Presses Spotify's own Mix switch for a playlist |
+| `companion/tools/spmix.ps1`, `sptrans.cs` | Work Spotify's own Mix in its app: the switch, and each transition's settings |
 | `companion/tools/spghost.cs` | Keeps the Spotify app invisible while the companion changes something in it (equalizer, Mix, starting it to play), then puts its window back |
-| `companion/mix.js`, `companion/tools/spfade.cs` | Mix: tempo / key readings, order, transitions, and the volume moves on Spotify's own sound |
+| `companion/mix.js` | Playlist orders: sorting and Smart Reorder |
+| `companion/tools/spfade.cs` | The sleep timer's fade, on Spotify's own sound |
 | `companion/models.js` | The Claude models on offer (menu, new-tab picker, `/model`, `set_model`), and how new releases are picked up |
 | `companion/persona.md` | His system prompt |
 | `companion/tools/althook.cs` | Small helper, compiled on first launch: Alt + cursor menu, foreground window (desktop, app, full screen) and push-to-talk |

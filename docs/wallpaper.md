@@ -7,7 +7,7 @@ bars instead of live audio.
 
 ## What's on screen
 
-![The wallpaper with music playing](wallpaper/scene.png)
+![The wallpaper with music playing](media/wallpaper.webp)
 
 Back to front:
 
@@ -181,6 +181,6 @@ A 16-bit chibi version of the channel host who shows up while music plays.
 - Clicking needs mouse input enabled for the wallpaper in Wallpaper Engine.
 - To test without audio, open `index.html?demo&at=N&pose=lean|stand|soda|couch|lay`. `at` fast-forwards N seconds, because headless screenshots only render a few frames. Add `&glitch` to force the glitch look.
 
-**Album cover**: the companion's menu has a "Cover on wallpaper" switch (off by default). It shows the playing album's cover, see-through behind the EQ. The picture comes from Wallpaper Engine's media info, so videos without an album show nothing.
+**Album cover**: the companion's visualiser menu has an "Album cover" switch (off by default). It shows the playing album's cover, see-through behind the EQ. The picture comes from Wallpaper Engine's media info, so videos without an album show nothing.
 
-**Lyrics**: the companion's menu has a "Lyrics on wallpaper" switch (off by default). Each line is typed in under the EQ as it's sung, in time with Spotify, and moves toward you along the grid at a steady speed. They come from [LRCLIB](https://lrclib.net), which is sent the song's title, artist, album and length. Songs without timed lyrics there show nothing.
+**Lyrics**: the companion's visualiser menu has a "Lyrics" list with two styles (off by default). In *Road*, each line is typed in under the EQ as it's sung, in time with Spotify, and moves toward you along the grid at a steady speed. They come from [LRCLIB](https://lrclib.net), which is sent the song's title, artist, album and length. Songs without timed lyrics there show nothing.

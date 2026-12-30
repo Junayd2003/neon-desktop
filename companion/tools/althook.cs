@@ -5,6 +5,7 @@
 //   "game 1|0" = game mode: both Alt gestures off, clicks go straight to the game.
 // It also reports, for game mode, desktop mode and push-to-talk (polling, no keyboard hook):
 //   "FG <pid> <class> <hwnd>" foreground window changed, "FULL <pid> 0|1" it fills the screen, "KEY 1|0" Right Alt down / up,
+//   "HIM" right-click on him or just beside him, wherever the desktop shows (the click is swallowed; "him <l> <t> <r> <b>" on stdin says where he is, "him" = nowhere),
 //   "DESK <x> <y> <hwnd>" Ctrl+left-click on the desktop (the wallpaper's cover),
 //   "GAME <key>" once per app run when a known app comes to the front (games: once their window fills the screen)
 // Exits when the companion closes its stdin. Build: csc /target:winexe /r:UIAutomationClient.dll /r:UIAutomationTypes.dll /r:WindowsBase.dll althook.cs
@@ -32,6 +33,10 @@ static class AltHook {
   [StructLayout(LayoutKind.Sequential)] struct POINT { public int x, y; }
   [StructLayout(LayoutKind.Sequential)] struct MS { public POINT pt; public uint data, flags, time; public IntPtr extra; }
   static LL keep; static bool eatUp, drag; static volatile bool game; static POINT down;
+  static volatile int[] him; static int himT; static bool eatHim;          // his place in physical pixels, and when it was last said
+  static bool OnHim(POINT p) { var b = him; return b != null && unchecked(Environment.TickCount - himT) < 5000 && p.x >= b[0] && p.y >= b[1] && p.x <= b[2] && p.y <= b[3]; }
+  static void SetHim(string s) { var v = s.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries); var b = new int[4]; bool ok = v.Length == 4; for (int i = 0; ok && i < 4; i++) ok = int.TryParse(v[i], out b[i]); himT = Environment.TickCount; him = ok ? b : null; }
+  static bool Desk(POINT p) { var c = new StringBuilder(64); GetClassName(Top(p), c, 64); return c.ToString() == "Progman" || c.ToString() == "WorkerW"; }
   static bool Alt() { return (GetAsyncKeyState(0xA4) & 0x8000) != 0; }   // left Alt only (AltGr stays free for typing)
   static void Mask() { keybd_event(0xE8, 0, 0, UIntPtr.Zero); keybd_event(0xE8, 0, 2, UIntPtr.Zero); }   // so letting go of Alt doesn't open the app's menu bar
   static void Keys(byte k) { keybd_event(0x11, 0, 0, UIntPtr.Zero); keybd_event(k, 0, 0, UIntPtr.Zero); keybd_event(k, 0, 2, UIntPtr.Zero); keybd_event(0x11, 0, 2, UIntPtr.Zero); }
@@ -47,6 +52,8 @@ static class AltHook {
       if ((m.flags & 1) == 0) {                                  // ignore injected clicks
         if (msg == 0x204 && !game && Alt()) { eatUp = true; Mask(); var p = m.pt; var h = Top(p);
           ThreadPool.QueueUserWorkItem(_ => Out("R\t" + p.x + "\t" + p.y + "\t" + h.ToInt64() + "\t" + Info(h) + "\t" + Name(p))); return (IntPtr)1; }
+        if (msg == 0x204 && OnHim(m.pt) && Desk(m.pt)) { eatHim = true; return (IntPtr)1; }
+        if (msg == 0x205 && eatHim) { eatHim = false; ThreadPool.QueueUserWorkItem(_ => Out("HIM")); return (IntPtr)1; }   // on letting go, so the click can't land in the chat that opens
         if (msg == 0x205 && eatUp) { eatUp = false; return (IntPtr)1; }
         if (msg == 0x201 && (GetAsyncKeyState(0x11) & 0x8000) != 0) { var p = m.pt; ThreadPool.QueueUserWorkItem(_ => { var h = Top(p); var c = new StringBuilder(64); GetClassName(h, c, 64);
           if (c.ToString() == "Progman" || c.ToString() == "WorkerW") Out("DESK " + p.x + " " + p.y + " " + h.ToInt64()); }); }
@@ -87,6 +94,7 @@ static class AltHook {
     SetProcessDPIAware();                                        // physical pixels, like the screenshots
     new Thread(() => { string line; while ((line = Console.In.ReadLine()) != null) {
         if (line == "copy") { if (Alt()) { Mask(); keybd_event(0xA4, 0, 2, UIntPtr.Zero); Thread.Sleep(30); } Keys(0x43); Out("C"); }   // Alt still held: release it (for Windows) so this is Ctrl+C, not Ctrl+Alt+C
+        else if (line.StartsWith("him")) SetHim(line.Substring(3));
         else if (line.StartsWith("game ")) game = line == "game 1";
         else if (line.StartsWith("front ")) { Mask(); SetForegroundWindow(new IntPtr(long.Parse(line.Substring(6)))); }   // the empty key press is what makes Windows allow it
         else if (line.StartsWith("paste ")) { Mask(); SetForegroundWindow(new IntPtr(long.Parse(line.Substring(6)))); Thread.Sleep(120); Keys(0x56); Out("V"); } }

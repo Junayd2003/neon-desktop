@@ -1,0 +1,8 @@
+{
+  "name": "neon-vis",
+  "private": true,
+  "description": "Source of ../vis.js, the music visualisers shared by the wallpaper and the companion. npm install, then npm run build",
+  "type": "module",
+  "scripts": { "build": "node build.mjs" },
+  "devDependencies": { "butterchurn": "2.6.7", "butterchurn-presets": "2.4.7", "esbuild": "^0.25.0", "three": "0.188.0" }
+}

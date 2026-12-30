@@ -1,6 +1,7 @@
 // The screen: the monitor's own brightness (the setting its buttons change), Night Shift's warm tint and the vignette (everything behind the chat darkened). Stays running while one is in use, so a slider gets its answer at once.
 // In, one a line: "b?" reads the brightness, "b 40" sets it (while the monitor is busy only the newest counts); "warm 50 1000" = tint 0-100, reached over so many ms. Closing stdin takes the tint off and ends it
 // "dim <window> <1 = always on top>" darkens everything under that window, fading in; "undim" fades it out
+// "rim <window>" darkens only the edges of the screen, over every app but under that window; "unrim" takes it away
 // Out: "b 40", or "b none" if no screen can be controlled
 using System; using System.Collections.Generic; using System.Diagnostics; using System.IO; using System.Management; using System.Runtime.InteropServices; using System.Threading; using System.Windows.Forms;
 static class ScreenHelper {
@@ -80,15 +81,37 @@ static class ScreenHelper {
     double d = frame.Elapsed.TotalSeconds; frame.Restart(); shade = goal > shade ? Math.Min(goal, shade + Deep * d / .6) : Math.Max(goal, shade - Deep * d / .3); double u = shade / Deep; u = u * u * (3 - 2 * u);
     foreach (var w in dark) { w.Opacity = Deep * u; if (shade == 0) SetWindowPos(w.Handle, IntPtr.Zero, 0, 0, 0, 0, 0x97); } if (shade == goal) fade.Stop();   // 0x97: hidden, nothing else changes
   }
+  // the edges: each screen has a see-through picture, clear in the middle, that lies over every app. Clicks go through it
+  [StructLayout(LayoutKind.Sequential)] struct Blend { public byte op, flags, alpha, format; } [StructLayout(LayoutKind.Sequential)] struct Pt { public int x, y; }
+  [DllImport("user32")] static extern bool UpdateLayeredWindow(IntPtr h, IntPtr dst, ref Pt at, ref Pt size, IntPtr src, ref Pt from, int key, ref Blend b, int f); [DllImport("gdi32")] static extern IntPtr CreateCompatibleDC(IntPtr d); [DllImport("gdi32")] static extern IntPtr SelectObject(IntPtr d, IntPtr o); [DllImport("gdi32")] static extern bool DeleteObject(IntPtr o);
+  class Rim : Form {
+    readonly IntPtr dc, bmp, old; public readonly System.Drawing.Rectangle R;
+    public Rim(System.Drawing.Rectangle r) { FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual; Bounds = R = r; int w = r.Width, h = r.Height; var px = new int[w * h]; var rnd = new Random(1);
+      for (int y = 0; y < h; y++) { double v = (y + .5) / h * 2 - 1; v *= v; for (int x = 0; x < w; x++) { double u = (x + .5) / w * 2 - 1, t = Math.Max(0, Math.Min(1, (Math.Sqrt(u * u + v) - .62) / .75)); px[y * w + x] = (int)(200 * t * t * (3 - 2 * t) + rnd.NextDouble()) << 24; } }   // the noise hides the steps between greys
+      using (var b = new System.Drawing.Bitmap(w, h, System.Drawing.Imaging.PixelFormat.Format32bppPArgb)) { var d = b.LockBits(new System.Drawing.Rectangle(0, 0, w, h), System.Drawing.Imaging.ImageLockMode.WriteOnly, b.PixelFormat); Marshal.Copy(px, 0, d.Scan0, px.Length); b.UnlockBits(d); bmp = b.GetHbitmap(System.Drawing.Color.FromArgb(0)); } dc = CreateCompatibleDC(IntPtr.Zero); old = SelectObject(dc, bmp); }
+    protected override CreateParams CreateParams { get { var c = base.CreateParams; c.ExStyle |= 0x80000 | 0x20 | 0x80 | 0x08000000; return c; } }
+    public void Show(double a) { var p = new Pt { x = R.X, y = R.Y }; var s = new Pt { x = R.Width, y = R.Height }; var z = new Pt(); var b = new Blend { alpha = (byte)(255 * a), format = 1 }; UpdateLayeredWindow(Handle, IntPtr.Zero, ref p, ref s, dc, ref z, 0, ref b, 2); }
+    protected override void Dispose(bool d) { base.Dispose(d); SelectObject(dc, old); DeleteObject(bmp); DeleteDC(dc); }
+  }
+  static readonly List<Rim> rims = new List<Rim>(); static double rimNow, rimGoal; static System.Windows.Forms.Timer rimT; static readonly Stopwatch rimF = new Stopwatch();
+  static void Edges(IntPtr under) {
+    var areas = Screen.AllScreens; bool same = rims.Count == areas.Length; for (int i = 0; same && i < areas.Length; i++) same = rims[i].R == Area(areas[i]);
+    if (!same) { foreach (var r in rims) r.Dispose(); rims.Clear(); foreach (var a in areas) { var r = new Rim(Area(a)); SetWindowDisplayAffinity(r.Handle, 0x11); r.Show(rimNow); rims.Add(r); } }
+    foreach (var r in rims) { SetWindowPos(r.Handle, new IntPtr(-1), 0, 0, 0, 0, 0x13); SetWindowPos(r.Handle, under, 0, 0, 0, 0, 0x53); } RimTo(1);
+  }
+  static void RimTo(double g) { rimGoal = g; if (rimNow == g) return; rimF.Restart(); rimT.Start(); }
+  static void RimStep(object o, EventArgs e) { double d = rimF.Elapsed.TotalSeconds; rimF.Restart(); rimNow = rimGoal > rimNow ? Math.Min(rimGoal, rimNow + d / .6) : Math.Max(rimGoal, rimNow - d / .3); double u = rimNow * rimNow * (3 - 2 * rimNow);
+    foreach (var r in rims) r.Show(u); if (rimNow != rimGoal) return; rimT.Stop(); if (rimNow == 0) { foreach (var r in rims) r.Dispose(); rims.Clear(); } }
   static void Listen() {
     string s; try { while ((s = Console.In.ReadLine()) != null) { var a = s.Split(' '); int v, ms; long h;
       if (s == "b?") { ask = true; job.Set(); } else if (a[0] == "b" && a.Length == 2 && int.TryParse(a[1], out v) && v >= 0 && v <= 100) { Interlocked.Exchange(ref want, v); job.Set(); }
       else if (a[0] == "warm" && a.Length == 3 && int.TryParse(a[1], out v) && v >= 0 && v <= 100 && int.TryParse(a[2], out ms)) lock (at) { from = now; to = v; over = ms; clock.Restart(); Monitor.Pulse(at); }
       else if (a[0] == "dim" && a.Length == 3 && long.TryParse(a[1], out h)) { bool top = a[2] == "1"; ui.BeginInvoke((Action)(() => Dim(new IntPtr(h), top))); }
+      else if (a[0] == "rim" && a.Length == 2 && long.TryParse(a[1], out h)) ui.BeginInvoke((Action)(() => Edges(new IntPtr(h)))); else if (s == "unrim") ui.BeginInvoke((Action)(() => RimTo(0)));
       else if (s == "undim") ui.BeginInvoke((Action)(() => Fade(0))); } } catch (Exception) { }
   }
   [STAThread] static void Main() {
-    SetProcessDPIAware(); ui = new Control(); var made = ui.Handle; fade = new System.Windows.Forms.Timer { Interval = 10 }; fade.Tick += Step;
+    SetProcessDPIAware(); ui = new Control(); var made = ui.Handle; fade = new System.Windows.Forms.Timer { Interval = 10 }; fade.Tick += Step; rimT = new System.Windows.Forms.Timer { Interval = 15 }; rimT.Tick += RimStep;
     Console.SetOut(new StreamWriter(Console.OpenStandardOutput())); new Thread(Brightness) { IsBackground = true }.Start(); var w = new Thread(Warmth); w.Start();
     new Thread(() => { Listen(); try { ui.BeginInvoke((Action)Application.ExitThread); } catch (Exception) { Environment.Exit(0); } }) { IsBackground = true }.Start(); Application.Run();
     lock (at) { end = true; Monitor.Pulse(at); } w.Join(2000); Environment.Exit(0);

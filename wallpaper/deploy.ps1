@@ -8,7 +8,7 @@ $fr   = if (-not $we) { Find-FrameRust }
 if (-not $fr -and -not $we) { throw 'Neither frame-rust nor Wallpaper Engine found. Install one of them first.' }
 $proj = if ($fr) { Join-Path $fr 'wallpapers\neon_glitch' } else { Join-Path $we 'projects\myprojects\neon_glitch' }
 New-Item $proj -ItemType Directory -Force | Out-Null
-Copy-Item (Join-Path $PSScriptRoot 'index.html'), (Join-Path $PSScriptRoot 'walkman.js'), (Join-Path $PSScriptRoot 'project.json'), (Join-Path $PSScriptRoot 'preview.gif') $proj -Force
+Copy-Item (Join-Path $PSScriptRoot 'index.html'), (Join-Path $PSScriptRoot 'walkman.js'), (Join-Path $PSScriptRoot 'vis.js'), (Join-Path $PSScriptRoot 'project.json'), (Join-Path $PSScriptRoot 'preview.gif') $proj -Force
 if ($Signature) {   # letters, digits and / . : _ - only, because it lands inside a JS string
     $h = "$proj\index.html"; $sig = $Signature -replace '[^\w/.:-]', ''
     [IO.File]::WriteAllText($h, [IO.File]::ReadAllText($h).Replace('//quanmadethis', $sig))

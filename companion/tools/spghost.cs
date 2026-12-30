@@ -1,5 +1,5 @@
 // Keeps the Spotify app out of sight while the companion works in it. Until stdin closes, its windows are see-through, can't be clicked, and hand the
-// keyboard straight back; then each one is put back as it was (minimised, behind your other windows, or closed to the tray). Usage: spghost.exe [process name]
+// keyboard straight back; then each one is put back as it was (minimised, behind your other windows, or closed to the tray). Usage: spghost.exe [process name] [idle: leave at once if the app is closed or its window is showing]
 // stdout: "closed" (no window yet: start the app now, it stays invisible and ends up in the tray), "ready" (its window is awake)
 // Awake matters: a minimised or fully covered Spotify doesn't save what is pressed in it, so the invisible window is kept open and on top.
 using System; using System.Collections.Generic; using System.Diagnostics; using System.Runtime.InteropServices; using System.Text; using System.Threading;
@@ -54,6 +54,7 @@ static class SpGhost {
   }
   static void Main(string[] a) {
     string app = a.Length > 0 ? a[0] : "Spotify"; bool end = false, boot = false, ready = false; timeBeginPeriod(1);
+    if (a.Length > 1 && a[1] == "idle") { bool runs = false; foreach (var p in Process.GetProcessesByName(app)) { runs = true; if (p.MainWindowHandle != IntPtr.Zero && IsWindowVisible(p.MainWindowHandle) && !IsIconic(p.MainWindowHandle)) return; } if (!runs) return; }
     var rd = new Thread(() => { while (Console.In.ReadLine() != null) { } end = true; }); rd.IsBackground = true; rd.Start();
     IntPtr user = IntPtr.Zero, main = IntPtr.Zero; var clock = Stopwatch.StartNew(); long pidT = -1000, topT = 0; bool first = true;
     try {

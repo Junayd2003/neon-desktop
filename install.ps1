@@ -252,7 +252,7 @@ Part companion {
         Get-Process electron -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$co\*" } | Stop-Process -Force
         robocopy "$PSScriptRoot\companion" $co /E /NFL /NDL /NJH /NJS /NP /XD node_modules memory | Out-Null
         if ($LASTEXITCODE -ge 8) { throw 'could not copy the companion files' }
-        Copy-Item "$PSScriptRoot\wallpaper\walkman.js" $co -Force   # he is drawn by the same file as on the wallpaper
+        Copy-Item "$PSScriptRoot\wallpaper\walkman.js", "$PSScriptRoot\wallpaper\vis.js" $co -Force   # he is drawn by the same file as on the wallpaper
         Push-Location $co
         try {
             npm.cmd ci --include=dev --no-audit --no-fund --loglevel=error; if ($LASTEXITCODE) { throw 'npm could not install Electron' }

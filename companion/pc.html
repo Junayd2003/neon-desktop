@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>PC health</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'">
+<link rel="stylesheet" href="pc.css">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #06122e; user-select: none; } #panel { inset: 0 !important; animation: none; } #panel, #panel button { font-family: 'Segoe UI', sans-serif; }
+  .ptop { margin: -10px -10px 0; padding: 0 0 0 12px; height: 32px; -webkit-app-region: drag; } .ptop > div { display: flex; height: 100%; -webkit-app-region: no-drag; } #panel .ptop button { width: 40px; height: 100%; padding: 0; font-size: 13px; opacity: .75; } #panel .ptop button:is(:hover, :focus-visible) { opacity: 1; color: #00F0FF; background: rgba(0, 240, 255, .14); } #panel .ptop button.on { color: #020713; background: #00F0FF; opacity: 1; } #panel .ptop button[data-w=close]:hover { color: #fff; background: #FF2E4D; }
+  @media (min-width: 640px) { .pcards { width: 190px; gap: 6px; } .pcards canvas { height: 38px; margin-bottom: 4px; } .pbig dd { font-size: 17px; } .pg.many { grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); } } @media (max-height: 470px) { .pbig dd { font-size: 13px; } }
+</style></head>
+<body class="app pcwin"><div id="panel" role="main"><div class="ptop"><span>PC HEALTH</span><div><button data-w="top" title="Always on top" aria-label="Always on top">⇧</button><button data-w="min" aria-label="Minimise">–</button><button data-w="max" aria-label="Maximise">□</button><button data-w="close" aria-label="Close">×</button></div></div><div class="pbody"></div></div>
+<script>const esc = t => String(t).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);</script>
+<script src="pc.js"></script>
+<script>
+// PC health in a window of its own: pc.js draws it, main.js (pcPop) owns the window
+const view = PCPANEL(document.querySelector('.pbody'), true), bar = document.querySelector('.ptop'), show = s => { if (!s) return; const b = bar.querySelector('[data-w=top]'); b.classList.toggle('on', s.top); b.setAttribute('aria-pressed', s.top); bar.querySelector('[data-w=max]').textContent = s.max ? '❐' : '□'; };
+bar.addEventListener('click', e => { const w = e.target.closest('[data-w]')?.dataset.w; if (w) cc.call('pc-win', w).then(show); }); cc.on('pc-win', show); cc.call('pc-win', 'state').then(show);
+addEventListener('keydown', e => { if (e.key === 'Escape') return view.esc(); if (!e.ctrlKey && !e.altKey && view.key(e.key, e)) e.preventDefault(); else if (e.key === 'F5' || e.ctrlKey && e.key === 'r') { e.preventDefault(); cc.call('health', { op: 'now' }); } });
+</script></body></html>
