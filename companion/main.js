@@ -30,7 +30,7 @@ function mcpFor(prompt) {
 const PERSONA = fs.readFileSync(path.join(__dirname, 'persona.md'), 'utf8');
 // ---- shared context: ONE plain-English file every model reads (Claude, Local, ChatGPT, Gemini), rewritten after every reply.
 // The chat lives here, not in a model's context window, so local models can be unloaded between turns and any model can pick up any chat.
-const CTX_FILE = path.join(__dirname, 'memory', 'CONTEXT.md'), CTX_MARK = '## Recent conversations';
+const guard = require('./guard'), CTX_FILE = path.join(__dirname, 'memory', 'CONTEXT.md'), CTX_MARK = '## Recent conversations';
 if (!fs.existsSync(CTX_FILE)) { fs.mkdirSync(path.dirname(CTX_FILE), { recursive: true }); fs.writeFileSync(CTX_FILE, `# Shared context for every model
 Read by every model the companion runs (Claude, local models, ChatGPT, Gemini). The app adds to it after every reply, in plain English.
 Edit "About the user" freely; the conversation log below it is trimmed to the newest 60 exchanges.
@@ -44,6 +44,7 @@ const ctxRead = (tab, n) => {                              // About the user + t
   let t = ''; try { t = fs.readFileSync(CTX_FILE, 'utf8'); } catch { return ''; }
   const i = t.indexOf(CTX_MARK), about = i < 0 ? t : t.slice(0, i).trim();
   let ents = i < 0 ? [] : t.slice(i).split('\n### ').slice(1);
+  ents = ents.filter(e => !e.split('\n')[0].includes(guard.NOTE));   // text that came from a web page or mail never goes into another chat's prompt by itself
   if (tab != null) ents = ents.filter(e => e.includes(' · tab ' + tab + ' · '));
   return about + (ents.length ? '\n\n' + CTX_MARK + '\n### ' + ents.slice(-n).join('\n### ') : '');
 };
@@ -54,7 +55,7 @@ const SLANG = /\b(choom\w*|preem|nova|gonk|flatlin\w*|eddies|eddie|corpos?|netru
 function logTurn(tab, a) {                                  // called with each finished reply
   const q = lastQ.get(tab); if (!q || !a) return;
   const o = tab === tabNow ? st : tabs.get(tab) || st;
-  const who = o.provider === 'local' ? 'local ' + (o.pmodel?.local || LOCAL.chat) : o.provider === 'claude' ? 'Claude ' + o.model : PROVIDERS[o.provider];
+  const who = o.provider === 'local' ? 'local ' + (o.pmodel?.local || LOCAL.chat) : o.provider === 'claude' ? 'Claude ' + o.model : PROVIDERS[o.provider], from = outside(tab) ? ' · ' + guard.NOTE : '';
   const cut = (s, n) => (s = String(s).replace(/\s+/g, ' ').trim()).length > n ? s.slice(0, n) + '…' : s;
   ctxChain = ctxChain.then(async () => {
     // priority: plain English. A styled (slang) reply is rewritten by the small local model; without Ollama it is kept as is
@@ -62,7 +63,7 @@ function logTurn(tab, a) {                                  // called with each 
     let t = ''; try { t = fs.readFileSync(CTX_FILE, 'utf8'); } catch {}
     const i = t.indexOf(CTX_MARK); if (i < 0) return;
     const head = t.slice(0, t.indexOf('\n', i) + 1), ents = t.slice(head.length).split(/\n?### /).filter(e => e.trim());
-    ents.push(`${new Date().toISOString().slice(0, 16).replace('T', ' ')} · tab ${tab} · ${who}\nUser: ${cut(q, 500)}\nAssistant: ${cut(plain || a, 700)}\n`);
+    ents.push(`${new Date().toISOString().slice(0, 16).replace('T', ' ')} · tab ${tab} · ${who}${from}\nUser: ${cut(q, 500)}\nAssistant: ${cut(plain || a, 700)}\n`);
     fs.writeFileSync(CTX_FILE, head + ents.slice(-60).map(e => '### ' + e.trim() + '\n').join('\n'));
   }).catch(() => {});
 }
@@ -120,9 +121,13 @@ const liveModel = o => { if (o.model && !MODELS[o.model]) o.model = (o.model.mat
 applyModels(st.modelNews); liveModel(st);   // Claude models learned from Models & updates since this version shipped
 st.sessions ||= {}; st.pmodel ||= {}; if (st.keys) { if (!st.useCli) st.pmodel.chatgpt = st.pmodel.gemini = ''; delete st.keys; delete st.useCli; }   // API keys were dropped: every provider is its own app, signed in with your account   // old saved styles (business, wild) were removed
 const save = () => fs.writeFileSync(STATE, JSON.stringify(st));
+// conversations that have read a web page or mail (guard.js): by session id, kept over restarts; hot = tabs whose running turn did, before it has an id
+const hot = new Set(), mark = id => { if (!(st.outside ||= []).includes(id)) { st.outside = [...st.outside, id].slice(-300); save(); } };
+const outside = t => hot.has(t) || (st.outside || []).includes(sessOf(t));
 const saveSession = (id, local = isLocal()) => {
   const t = tabId(), o = t === tabNow ? st : tabs.get(t); if (!o) return;
   if (local) (o.sessions ||= {}).local = id; else o.session = id;
+  if (id && hot.has(t)) mark(id);
   if (t === tabNow) save();
 };
 const send = (ch, data) => win && !win.isDestroyed() && win.webContents.send(ch, data, als.getStore());   // + the tab it belongs to
@@ -327,7 +332,7 @@ function ask(prompt, retried) {
   if (st.provider === 'chatgpt') return askCodex(prompt);
   if (st.provider === 'gemini') return askAgy(prompt);
   if (st.provider === 'grok' || st.provider === 'copilot') return askText(prompt);
-  const mcp = mcpFor(prompt), fork = forks.get(tabId()); forks.delete(tabId());
+  const mcp = mcpFor(prompt), fork = forks.get(tabId()); forks.delete(tabId()); hot.delete(tabId()); if (fork?.sid && (st.outside || []).includes(fork.sid)) hot.add(tabId());
   if (fork === undefined && !isLocal() && mcp.at(-1) === LIGHT && !warm?.turn && tabId() === tabNow) return askWarm(prompt);   // never warm for Local: no process holding a model's context   // everyday turn: the warm process answers in ~1 s (unless another tab is using it)
   const sid = isLocal() ? null : fork === undefined ? sessOf(tabNow) : fork?.sid;   // Local starts fresh each turn (context comes from CONTEXT.md)
   const args = [...claudeArgs(mcp), ...(sid ? ['--resume', sid] : []), ...(fork ? ['--resume-session-at', fork.at, '--fork-session'] : [])];
@@ -379,12 +384,12 @@ const claudeEnv = tab => ({ ...process.env, COMPANION_TAB: String(tab), COMPANIO
 // SendKeys / rundll32 one-liners as Trojan:Win32/ClickFix and kills it (2026-12-12)
 const promptFile = (name, text) => { const f = path.join(app.getPath('userData'), name + '.txt'); fs.writeFileSync(f, text); return f; };
 const localArgs = mcp => ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--model', localModel(),
-  '--system-prompt-file', promptFile(`prompt-local-${st.style}`, [PERSONA, STYLES[st.style], localNote()].join('\n')), '--settings', '{"disableAllHooks":true,"autoMemoryEnabled":false}', '--disable-slash-commands',   // no memory index: 6k chars a 9B misreads as rules
+  '--system-prompt-file', promptFile(`prompt-local-${st.style}`, [PERSONA, STYLES[st.style], localNote()].join('\n')), '--settings', JSON.stringify({ disableAllHooks: true, autoMemoryEnabled: false, permissions: { ask: guard.ASK } }), '--disable-slash-commands',   // no memory index: 6k chars a 9B misreads as rules
   '--permission-mode', st.mode === 'bypassPermissions' ? 'default' : st.mode || 'default', ...mcp,   // same MCP servers as Claude: the account's enabled ones, picked per message by mcpFor
   '--permission-prompt-tool', 'mcp__companion__approve', '--allowedTools', ...AUTO_ALLOW, 'mcp__companion__fetch_page'];
 const claudeArgs = mcp => isLocal() ? localArgs(mcp) : ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--model', cModel(),
   '--append-system-prompt-file', promptFile(`prompt-${cModel()}-${st.style}`, [PERSONA, STYLES[st.style], 'You are currently running on ' + MODELS[cModel()] + '.', ctxPointer].join('\n')),
-  '--permission-mode', st.mode || 'default', ...mcp, '--permission-prompt-tool', 'mcp__companion__approve', '--allowedTools', ...AUTO_ALLOW];
+  '--settings', JSON.stringify({ permissions: { ask: guard.ASK } }), '--permission-mode', st.mode || 'default', ...mcp, '--permission-prompt-tool', 'mcp__companion__approve', '--allowedTools', ...AUTO_ALLOW];
 function streamer() {                                       // stream-json events -> page: words as they arrive ('delta'), full blocks for voice ('said')
   let streamed = false, lastUuid = null; const local = isLocal();   // the provider this run started on, for where its session id goes
   return ev => {
@@ -512,11 +517,17 @@ function runCli(cmd, args, stdin, onEvent) {
 // permission prompts from approve-mcp.js: held open until the user answers in the bubble
 const pending = new Map(), always = new Set();             // "Always" = allow that tool for the rest of this run
 let nextId = 1;
+const userRules = () => { try { return JSON.parse(fs.readFileSync(path.join(os.homedir(), '.claude', 'settings.json'), 'utf8')).permissions?.allow || []; } catch { return []; } };
+const ctxNoted = () => { try { return fs.readFileSync(CTX_FILE, 'utf8').includes(' · ' + guard.NOTE); } catch { return false; } };
 function approve(a, res) {
-  if (always.has(a.tool_name)) return res.end('allow');
+  const t = +a.tab || tabNow, was = outside(t), run = guard.decide(a.tool_name, a.input, { outside: was, mode: (t === tabNow ? st : tabs.get(t))?.mode, auto: AUTO_ALLOW, rules: userRules(), home: os.homedir() });
+  if (guard.reads(a.tool_name, a.input, ctxNoted)) { hot.add(t); const s = sessOf(t); if (s) mark(s); }   // marked as it's asked for, so a stopped turn counts too
+  if (run) return res.end('allow');
+  const web = was && /^(Bash|PowerShell|Write|Edit|MultiEdit|NotebookEdit)$/.test(a.tool_name);   // no "don't ask again" here
+  if (!web && always.has(a.tool_name)) return res.end('allow');
   if (a.tool_name === 'mcp__spotify__SpotifyPlaylist' && ['get', 'get_tracks'].includes(a.input?.action)) return res.end('allow');   // reading playlists
   const id = nextId++; res.toolName = a.tool_name; res.tab = +a.tab || tabNow; pending.set(id, res);
-  als.run(res.tab, () => send('approve', { id, tool: a.tool_name, input: a.input }));
+  als.run(res.tab, () => send('approve', { id, tool: a.tool_name, input: a.input, web }));
 }
 function answer(id, how) {
   const res = pending.get(id); if (!res) return;

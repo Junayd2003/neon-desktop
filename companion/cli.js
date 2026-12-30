@@ -487,6 +487,7 @@ let trigT = 0;
 function askOpts(a) {
   if (a.tool === 'ExitPlanMode') return [['allow', 'Yes, approve the plan'], ['deny', 'No, keep planning']];
   const who = a.tool === 'Bash' || a.tool === 'PowerShell' ? a.tool + ' commands' : a.tool.replace(/^mcp__(claude_ai_)?/, '').replace(/__/g, ' · ');
+  if (a.web) return [['allow', 'Yes'], ['deny', 'No, and tell Claude what to do differently']];   // guard.js
   return [['allow', 'Yes'], ['always', `Yes, and don't ask again for ${who} this session`], ['deny', 'No, and tell Claude what to do differently']];
 }
 function askCard(a, sel) {
@@ -502,7 +503,7 @@ function askCard(a, sel) {
     const d = i.command || i.url || i.query || i.file_path || i.pattern || JSON.stringify(i, null, 1);
     pv = `<div class="pv">${esc(String(d).slice(0, 1200))}</div>` + (i.description ? `<div class="pv" style="color:#7fbfd0">${esc(i.description)}</div>` : '');
   }
-  return `<div class="t">${cp ? '//ICE CHECK · ' : ''}${esc(title)}</div>${pv}<div class="q">${cp ? 'Wanna run it, choom?' : 'Do you want to proceed?'}</div>` +
+  return `<div class="t">${cp ? '//ICE CHECK · ' : ''}${esc(title)}</div>${pv}${a.web ? '<div class="pv">This chat has read a web page or an email, so commands and file changes ask first.</div>' : ''}<div class="q">${cp ? 'Wanna run it, choom?' : 'Do you want to proceed?'}</div>` +
     askOpts(a).map(([how, l], k) => `<div class="o ${k === sel ? 'on' : ''}" data-how="${how}">${k + 1}. ${esc(l)}</div>`).join('');
 }
 function askKey(e) {                                      // -> true when the card used the key

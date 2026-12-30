@@ -1,0 +1,11 @@
+const a = require('assert'), { reads, decide } = require('./guard'), home = 'C:/Users/x', o = { home, auto: ['Read', 'WebFetch'], rules: ['Write(C:/Users/x/vault/**)', 'mcp__zen-browser'] };
+const run = (t, i, x) => decide(t, i, { ...o, ...x });
+for (const t of ['WebFetch', 'mcp__claude_ai_Gmail__get_thread', 'mcp__companion__fetch_page']) a(reads(t));
+for (const c of ['curl -s x.com', 'irm wttr.in', 'python -c "get(\'https://x\')"', 'Start-Process a; irm b']) a(reads('Bash', { command: c }), c);
+for (const c of ['npm test', 'Start-Process https://x.com', 'git status']) a(!reads('PowerShell', { command: c }), c);
+a(reads('Read', { file_path: 'C:/m/CONTEXT.md' }, () => true)); a(!reads('Read', { file_path: 'C:/m/CONTEXT.md' }, () => false)); a(!reads('Read', { file_path: 'C:/m/a.txt' }, () => true));
+a(run('Bash', { command: 'ls' }, { outside: false })); a(!run('Bash', { command: 'ls' }, { outside: true })); a(run('Bash', {}, { outside: true, mode: 'bypassPermissions' }));
+a(run('Write', { file_path: 'C:/Users/x/vault/a.md' }, {})); a(!run('Write', { file_path: 'C:/Users/x/vault/a.md' }, { outside: true })); a(!run('Write', { file_path: 'C:/Users/x/vault/../b.md' }, {})); a(!run('Write', { file_path: 'C:/Users/x/b.md' }, {}));
+a(run('Edit', { file_path: 'C:/Users/x/b.md' }, { mode: 'acceptEdits' })); a(!run('Edit', { file_path: 'C:/Windows/b' }, { mode: 'acceptEdits' }));
+a(run('WebFetch', {}, { outside: true })); a(run('mcp__zen-browser__click', {}, {})); a(!run('mcp__claude_ai_Gmail__send_message', {}, {}));
+console.log('ok');

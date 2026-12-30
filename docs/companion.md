@@ -126,6 +126,7 @@ Background lines (quips, song comments) never load a model: they are only writte
 | `companion/main.js` | Electron main process: Claude Code / API / Ollama providers, bridge to the wallpaper (`127.0.0.1:8766`), hotkeys, Spotify, updates |
 | `companion/index.html` | The overlay: chat box, tabs, menu, on-top copy of him, animations |
 | `companion/preload.js` | The page's bridge to the main process |
+| `companion/guard.js` | Decides which commands and file changes ask first |
 | `companion/approve-mcp.js` | Small MCP server: permission prompts in the bubble, `set_model`, `screenshot` |
 | `companion/sp.js` | The big window's Spotify panel |
 | `companion/lyrics.js` | Finds timed lyrics for the wallpaper (LRCLIB) |
@@ -158,6 +159,7 @@ The [installer](../README.md#install) does steps 1 and 2, and adds him to the St
 
 ## Safety
 
-Shell commands he runs are auto-approved so screen and PC questions need no clicks, so his persona tells him to
+Once a Claude or local-model chat has read a web page or an email, commands and file changes in it ask first, because that text could be trying to trick him (`companion/guard.js`; the bypass mode still never asks). A new chat starts clean.
+In a clean chat, shell commands he runs are auto-approved so screen and PC questions need no clicks, so his persona tells him to
 confirm anything hard to undo (deleting, sending, pushing, buying) before doing it. Other tools ask in the bubble
 (Allow / Always / Deny).
