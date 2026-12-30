@@ -682,7 +682,8 @@ app.whenReady().then(() => {
   win.loadFile('index.html');
   win.webContents.on('render-process-gone', (_, d) => { fs.appendFile(path.join(app.getPath('userData'), 'main-error.log'), `${new Date().toISOString()} renderer gone ${d.reason}\n`, () => {}); if (d.reason !== 'clean-exit') win.webContents.reload(); });
   win.webContents.on('console-message', (e, lvl, msg) => { const m = typeof e?.message === 'string' ? e.message : msg; if (/^\[(tab|page error)\]/.test(m || '')) fs.appendFile(path.join(app.getPath('userData'), 'page.log'), new Date().toISOString() + ' ' + m + '\n', () => {}); });   // diagnostics
-  ses.defaultSession.setPermissionRequestHandler((_wc, perm, cb) => cb(VOICE && perm === 'media'));   // microphone for push-to-talk
+  ses.defaultSession.setPermissionRequestHandler((_wc, perm, cb) => cb((VOICE && perm === 'media') || (perm === 'display-capture' && _wc === win?.webContents)));   // microphone for push-to-talk; the visualiser's sound
+  ses.defaultSession.setDisplayMediaRequestHandler((q, cb) => { if (q.frame !== win?.webContents.mainFrame) return cb({}); desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 0, height: 0 } }).then(l => cb(l[0] ? { video: l[0], audio: 'loopback' } : {}), () => cb({})); });   // play.js: the PC's own sound, picture dropped there
   startBridge();
   findBins().then(() => { loadLocalModels(); refreshAuth().then(a => { if (a.gemini?.in) loadGeminiModels(); }); send('apps', { apps: appsState(), dl: dlState(), providers: provList() }); });
   setTimeout(checkUpdates, 60e3); setInterval(checkUpdates, 6 * 3600e3);   // keeps the Update button honest
@@ -1815,6 +1816,7 @@ async function listFiles() {                               // home folder, 4 lev
 }
 // what's due, shown in the empty search box (calendar.js). st.cal = the private link, encrypted for this Windows account
 const today = require('./calendar')({ st, save, open: u => shell.openExternal(u), lock: s => { if (!safeStorage.isEncryptionAvailable()) throw Error('no encryption'); return safeStorage.encryptString(s).toString('base64'); }, unlock: s => safeStorage.decryptString(Buffer.from(s, 'base64')) });
+const health = require('./health')({ sh });
 const addNote = require('./notes')({ vaults: () => finder.vaults() });
 // the search box (find.js; finder.js does the looking)
 const finder = require('./finder')({ walk, home: HOME, listFiles: () => walk(HOME, 6, () => true, n => SKIP(n) || /^(anaconda3|miniconda3|pkgs|curseforge)$/i.test(n), 80000).then(a => a.map(p => p.slice(HOME.length + 1))), open: p => shell.openPath(p), show: p => shell.showItemInFolder(p), url: async u => { if (u.startsWith('shell:')) execFile('explorer.exe', [u], () => {}); else await shell.openExternal(u); },
@@ -1822,6 +1824,7 @@ const finder = require('./finder')({ walk, home: HOME, listFiles: () => walk(HOM
   blocked: n => !!st.focus && FOCUS.view(focusApps(), st.focusApps, st.focusGames !== false).some(x => x.on && x.name.toLowerCase() === n.toLowerCase()) });
 ipcMain.handle('call', async (e, name, a) => {
   if (name === 'today') return today(a);
+  if (name === 'health') return health(a);
   if (name === 'note') return addNote({ text: a });
   if (name === 'find') return finder.search(String(a || '').slice(0, 200));
   if (name === 'find-open') { if (!a?.web) return finder.open(String(a?.id)); await shell.openExternal('https://www.google.com/search?q=' + encodeURIComponent(String(a.web).slice(0, 500))); return ''; }

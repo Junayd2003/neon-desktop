@@ -1,0 +1,5 @@
+const a = require('assert'), P = require('./play'), H = require('./health');
+let G = P.fresh(); G.next = 99; G.obs = [{ l: 2, y: .85, d: true }, { l: 0, y: 1.2, d: false }]; P.tick(G, .01); a.strictEqual(G.score, 6); a(!G.over && !G.obs.length); G.obs = [{ l: 2, y: .85, d: false }]; P.tick(G, .01); a(G.over);
+G = P.fresh(); P.tick(G, .01, () => .5); a.strictEqual(G.obs.length, 1);
+a.deepStrictEqual(H.apps('zen|100|1\nzen|50|0\nexplorer|900|1\nsvchost|800|0\nbad line\nFL64|120|1'), [{ n: 'zen', mem: 150 }, { n: 'FL64', mem: 120 }]);
+(async () => { const ran = [], h = H({ sh: async (_, args) => { ran.push(args.at(-1)); return { ok: true, out: "it's[1]|5|1" }; } }); a((await h({ close: 'zen' })).err); a.strictEqual(ran.length, 0); const v = await h(); a(v.cpu >= 0 && v.cpu <= 100 && v.total > v.used && v.disks.length); await h({ close: "it's[1]" }); a(ran[1].includes("'it''s`[1`]'") && !/Stop-Process|Kill/i.test(ran[1]), ran[1]); console.log('ok'); })().catch(e => { console.log(e); process.exit(1); });

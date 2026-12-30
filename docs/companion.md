@@ -55,6 +55,9 @@ local or cloud models through Ollama are optional extra providers, each signed i
 - **Search box** (Ctrl+Space while the chat is open, or FIND in the tab row): finds apps, files and Obsidian notes (names and text), flips modes, does sums (`2(3+4)^2`) and draws graphs (`sin(x)/x`), or passes your words to him or to a web search.
   Apps blocked by focus mode say so. A script or program file is shown in its folder, not started.
 - **Today** (the search box with nothing typed, or MODE button > Today & search): what's in your Canvas calendar for the next 14 days. Paste the private link from Canvas (Calendar > Calendar feed) once; it is stored encrypted for your Windows account and never shown again.
+- **PC health** (search box): CPU, memory, disk space, and the open apps using the most memory. Close asks the app to close like its X button does, so it can still offer to save.
+- **Music visualiser** (search box): three scenes that move to whatever this PC is playing. The sound is only measured, never recorded or sent anywhere.
+- **Ice Runner** (search box): a small dodging game. Off in Focus mode.
 - **Quick notes** (search box): type something and pick *Save as a note*. It is added to `Quick notes.md` in your Obsidian vault's inbox; nothing already there is changed.
 - **Night Shift & bedtime** (MODE button): set bedtime and wake-up on a 24-hour dial like the iPhone's (10 PM to 7 AM to start with; drag a handle, or the band to move both). Between them the screen turns warmer, with less blue light;
   at bedtime he comes up over whatever is open, says it's time to sleep and goes to bed to a two-second lullaby (one bar of [berceuse à cologne](https://freesound.org/s/527218/) by rap2h, CC0). Each part has its own switch, and warmth has a slider. Both start switched on.
@@ -131,6 +134,7 @@ Background lines (quips, song comments) never load a model: they are only writte
 | `companion/index.html` | The overlay: chat box, tabs, menu, on-top copy of him, animations |
 | `companion/preload.js` | The page's bridge to the main process |
 | `companion/find.js`, `finder.js` | The search box: the interface, and the part that looks for things |
+| `companion/play.js`, `health.js` | PC health, the visualiser and the game; `health.js` reads the PC |
 | `companion/notes.js` | Adds quick notes to the vault |
 | `companion/calendar.js` | Reads the calendar link for Today |
 | `companion/guard.js` | Decides which commands and file changes ask first |
