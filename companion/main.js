@@ -1540,9 +1540,9 @@ async function focusPick(a) {                    // the block list: {} = as it i
   else return focusView();
   save(); focusRules(); return focusView();
 }
-// the vignette (tools/screen.cs): everything behind the chat goes dark while it's open. Always in focus mode, or all the time with its own switch (st.vignette). An app you click while the big window is open comes up in front of the darkness
+// the vignette (tools/screen.cs): everything behind the chat goes dark while it's open. One switch (st.vignette): focus mode turns it on, and puts it back as it was (st.focus.vig) when it ends. An app you click while the big window is open comes up in front of the darkness
 let dimOn = false;
-function focusDim() { if (!win || win.isDestroyed()) return; const on = !!(st.focus || st.vignette) && win.isVisible() && !win.isMinimized() && (st.app || chatOpen);
+function focusDim() { if (!win || win.isDestroyed()) return; const on = !!st.vignette && win.isVisible() && !win.isMinimized() && (st.app || chatOpen);
   if (on) scrSay(`dim ${win.getNativeWindowHandle().readBigUInt64LE(0)} ${+!st.app}`); else if (dimOn && scr) scrSay('undim'); dimOn = on; }
 async function focusRun() {
   const exe = await built('focusmode'); if (!exe || !st.focus || focusProc) return !!focusProc;
@@ -1590,14 +1590,15 @@ function nightSet(a) {                           // { tint, remind, from, to, wa
   const was = st.night; st.night = NIGHT.clean(a, was); if (st.night.from !== was.from || st.night.remind && !was.remind) st.night.said = NIGHT.due(st.night, new Date()) || st.night.said;   // moving bedtime to right now isn't a reminder
   save(); send('settings', st); if (warmTry == null) nightTick(600); return st.night;
 }
+const vigBack = () => { if (st.focus && 'vig' in st.focus) st.vignette = st.focus.vig; st.focus = null; };
 async function focusSet(min, over) {              // minutes, 0 = until switched off, null = off
-  clearTimeout(focusT); if (min === null) { const p = focusProc; focusProc = null; st.focus = null; save(); send('settings', st); focusDim();
+  clearTimeout(focusT); if (min === null) { const p = focusProc; focusProc = null; vigBack(); save(); send('settings', st); focusDim();
     if (p) await new Promise(r => { p.on('exit', r); setTimeout(r, 3000); p.stdin.end(); });   // Do Not Disturb is back before anything can switch it on again
     if (over) focusSay('Time. Go breathe, choom.', 'Focus time is over. Take a break.'); return true; }
   if (st.game === 'on') { st.game = 'off'; gameCheck(); }   // one mode at a time
-  if (!st.focus) focusN = 0; st.focus = { was: st.focus?.was, until: min ? Date.now() + min * 6e4 : 0 }; save(); send('settings', st);
+  const vig = st.focus ? st.focus.vig : !!st.vignette; if (!st.focus) { focusN = 0; st.vignette = true; } st.focus = { was: st.focus?.was, vig, until: min ? Date.now() + min * 6e4 : 0 }; save(); send('settings', st);
   if (focusProc) { if (min) focusT = setTimeout(() => focusSet(null, true), min * 6e4); return true; }
-  if (await focusRun()) { focusDim(); return true; } st.focus = null; save(); send('settings', st); return false;
+  if (await focusRun()) { focusDim(); return true; } vigBack(); save(); send('settings', st); focusDim(); return false;
 }
 const SYS_CMDS = ['FOCUS', 'BRIGHT', 'BRIGHTNESS', 'GAME', 'DISK', 'RAM', 'CPU', 'BATTERY', 'IP', 'UPTIME', 'LOCK', 'OPEN'];
 const psOut = cmd => new Promise(r => execFile('powershell', ['-NoProfile', '-Command', cmd], { windowsHide: true, timeout: 15e3 }, (e, o) => r(String(o || '').trim())));
