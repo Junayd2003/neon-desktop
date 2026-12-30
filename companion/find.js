@@ -24,28 +24,38 @@ function plot(f) {
 const box = document.createElement('div'); box.id = 'find'; box.hidden = true; bubble.append(box);
 const ACT = [['Focus mode', () => cfg.focus ? 'on' : 'off', () => cc.call('mode', cfg.focus ? 'off' : 'focus')], ['Game mode', () => cfg.game === 'on' ? 'on' : 'off', () => cc.call('mode', cfg.game === 'on' ? 'off' : 'game')],
   ['Vignette', () => cfg.vignette ? 'on' : 'off', () => cc.call('vignette', !cfg.vignette)], ['Study desk', () => 'PDFs', () => STUDY.open()], ['New chat', () => '', () => newTab()]];
-let on = false, list = [], sel = 0, n = 0, timer = 0, from = null, q, res, msg;
+let cal = null, on = false, list = [], sel = 0, n = 0, timer = 0, from = null, q, res, msg;
 function open() {
   if (on) return q.select(); closeMenu(); on = true; from = document.activeElement; bubble.classList.add('finding'); box.hidden = false;
   box.innerHTML = '<input role="combobox" aria-expanded="true" aria-controls="fres" aria-label="Find an app, file or note, or do a sum" placeholder="Find an app, file or note, or do a sum" spellcheck="false" autocomplete="off" maxlength="200"><div id="fres" role="listbox" aria-label="Results"></div><div class="fmsg" role="status"></div>';
-  [q, res, msg] = box.children; q.oninput = look; cc.call('find', ''); look(); q.focus();
+  [q, res, msg] = box.children; q.oninput = look; cc.call('find', ''); look(); q.focus(); cc.call('today').then(v => { cal = v; if (on && q.isConnected && !q.value.trim()) look(); }, () => {});
+}
+// the empty box: what's due. The date is the row's label
+const day = e => { const d = new Date(e.at), n = Math.round((new Date(d).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 864e5); return n < 1 ? 'TODAY' : n === 1 ? 'TMRW' : n < 7 ? d.toLocaleDateString('en-GB', { weekday: 'short' }).toUpperCase() : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }).toUpperCase(); };
+const due = () => !cal ? [] : !cal.on ? [{ k: 'link', n: 'Add your Canvas calendar', s: 'shows deadlines here' }] : [...(cal.l || []).map(e => ({ k: 'due', b: day(e), n: e.n, url: e.url, late: e.due && e.at < Date.now(), s: (e.due ? 'due ' : '') + (e.day ? 'all day' : new Date(e.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })) })), ...(cal.l && !cal.l.length ? [{ k: 'due', b: '', n: 'Nothing in your calendar for the next 14 days', s: '' }] : [])];
+function linkForm() {                     // the link is a secret: typed as a password, never shown again
+  n++; clearTimeout(timer); list = []; res.innerHTML = `<form class="fcal"><p>In Canvas, open Calendar, then Calendar feed, and copy the link. It is stored encrypted on this PC. Don't share it: anyone who has it can read your calendar.</p><input type="password" aria-label="Canvas calendar link" placeholder="https://" autocomplete="off" spellcheck="false"><button>Save</button>${cal?.on ? '<button type="button">Remove calendar</button>' : ''}</form>`;
+  const f = res.firstChild, i = f.querySelector('input'), [go, rm] = f.querySelectorAll('button'); i.focus();
+  const done = async a => { go.disabled = true; msg.textContent = 'One moment…'; let v; try { v = await cc.call('today', a); } catch { v = { err: 'That could not be saved.' }; } if (!f.isConnected) return; go.disabled = false; msg.textContent = v.err || ''; if (!v.err) { cal = v; look(); q.focus(); } };
+  f.onsubmit = e => { e.preventDefault(); done({ op: 'link', url: i.value }); }; if (rm) rm.onclick = () => done({ op: 'forget' });
 }
 function close(back = true) { if (!on) return; on = false; n++; clearTimeout(timer); box.hidden = true; box.innerHTML = ''; bubble.classList.remove('finding'); if (back) (from?.isConnected && from !== document.body ? from : inp).focus(); }
 function look() {
   const t = q.value.trim(), c = t && calc(t), me = ++n, hit = x => (' ' + x.toLowerCase()).includes(' ' + t.toLowerCase()); clearTimeout(timer); msg.textContent = '';
   const first = [...(c ? [{ k: 'calc', n: c.plot ? 'Plot of ' + t : '= ' + num(c.f(0)), s: c.plot ? 'x from -10 to 10' : 'Enter keeps the answer', c }] : [])], acts = ACT.filter(a => hit(a[0])).map(a => ({ k: 'act', n: a[0], s: a[1](), go: a[2] }));
   const last = t && !c ? [{ k: 'ask', n: 'Ask him: ' + t }, { k: 'web', n: 'Search the web: ' + t, s: 'opens your browser' }] : [];
-  sel = 0; const keep = list.filter(x => x.id && t && x.n.toLowerCase().includes(t.toLowerCase())); draw([...first, ...keep, ...acts, ...last]);   // what still fits stays until the answer is in, so the list doesn't flicker
+  sel = 0; const keep = list.filter(x => x.id && t && x.n.toLowerCase().includes(t.toLowerCase())); draw([...first, ...(t ? [] : due()), ...keep, ...acts, ...(!t && cal?.on ? [{ k: 'link', n: 'Calendar', s: cal.at ? 'read at ' + new Date(cal.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) + ' · change' : 'change' }] : []), ...last]); if (!t && cal?.bad) msg.textContent = cal.bad;   // what still fits stays until the answer is in, so the list doesn't flicker
   if (!t) return; const ask = async () => { let l; try { l = await cc.call('find', t); } catch { l = null; } if (me !== n) return; const more = l?.more; l = l?.l; if (more) timer = setTimeout(ask, 600); if (!l) msg.textContent = 'Searching this PC failed. Try again.'; const was = list[sel]; draw([...first, ...(l || []), ...acts, ...last]); if (sel && was) { sel = Math.max(0, list.findIndex(x => x.n === was.n && x.k === was.k)); mark(); } if (more) msg.textContent = 'Still reading your files…'; else if (l) msg.textContent = ''; }; timer = setTimeout(ask, 60);
 }
 function draw(l) {
   list = l; const g = l[0]?.c?.plot ? plot(l[0].c.f) : '';
-  res.innerHTML = g + l.map((x, i) => `<div class="fr${x.off ? ' off' : ''}" id="fo${i}" data-i="${i}" role="option"><b>${{ app: 'APP', file: 'FILE', note: 'NOTE', act: 'SWITCH', calc: 'SUM', ask: 'ASK', web: 'WEB' }[x.k]}</b><span>${esc(x.n)}</span><small>${esc(x.s || '')}</small></div>`).join(''); mark();
+  res.innerHTML = g + l.map((x, i) => `<div class="fr${x.off || x.late ? ' off' : ''}" id="fo${i}" data-i="${i}" role="option"><b>${{ app: 'APP', file: 'FILE', note: 'NOTE', act: 'SWITCH', calc: 'SUM', ask: 'ASK', web: 'WEB', link: 'SETUP' }[x.k] ?? esc(x.b)}</b><span>${esc(x.n)}</span><small>${esc(x.s || '')}</small></div>`).join(''); mark();
 }
 function mark() { sel = Math.max(0, Math.min(sel, list.length - 1)); res.querySelectorAll('.fr').forEach((d, i) => { d.classList.toggle('sel', i === sel); d.setAttribute('aria-selected', i === sel); }); q.setAttribute('aria-activedescendant', list.length ? 'fo' + sel : ''); res.querySelector('.sel')?.scrollIntoView({ block: 'nearest' }); }
 async function pick(i) {
   const x = list[i], t = q.value.trim(); if (!x) return;
   if (x.k === 'calc') { if (!x.c.plot && x.n !== '= not defined') { q.value = x.n.slice(2); look(); } return; }
+  if (x.k === 'link') return linkForm(); if (x.k === 'due') { if (x.url) { close(); cc.call('today', { op: 'open', url: x.url }); } return; }
   if (x.k === 'act') { close(); return x.go(); }
   if (x.k === 'ask') { close(false); if (inp.value.trim()) { inp.value += ' ' + t; return inp.focus(); } inp.value = t; inp.focus(); return submit(); }   // a half-written message is never sent by accident
   const me = n; let bad; try { bad = await cc.call('find-open', x.k === 'web' ? { web: t } : { id: x.id, study: x.k === 'file' && /\.pdf$/i.test(x.n) }); } catch { bad = 'That could not be opened.'; } if (me !== n || !on) return; if (bad) msg.textContent = bad; else close();

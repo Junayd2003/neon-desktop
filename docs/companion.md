@@ -54,6 +54,7 @@ local or cloud models through Ollama are optional extra providers, each signed i
 - **Modes**: the MODE button in the header (or ☰ > Modes & brightness) switches between normal, focus and game mode, one at a time. It also has a slider for the monitor's own brightness (`.bright 40`).
 - **Search box** (Ctrl+Space while the chat is open, or FIND in the tab row): finds apps, files and Obsidian notes (names and text), flips modes, does sums (`2(3+4)^2`) and draws graphs (`sin(x)/x`), or passes your words to him or to a web search.
   Apps blocked by focus mode say so. A script or program file is shown in its folder, not started.
+- **Today** (the search box with nothing typed, or MODE button > Today & search): what's in your Canvas calendar for the next 14 days. Paste the private link from Canvas (Calendar > Calendar feed) once; it is stored encrypted for your Windows account and never shown again.
 - **Study desk** (MODE button, or pick a PDF in the search box): a PDF beside a place to ask about the page on show. It remembers the page you were on in each of the last 8 PDFs, and has a 25-minute focus timer.
   Questions there go to a separate Claude that has no tools at all, so text hidden in a PDF can't make him do anything. It sees a picture of the page on show.
 - **Night Shift & bedtime** (MODE button): set bedtime and wake-up on a 24-hour dial like the iPhone's (10 PM to 7 AM to start with; drag a handle, or the band to move both). Between them the screen turns warmer, with less blue light;
@@ -132,6 +133,7 @@ Background lines (quips, song comments) never load a model: they are only writte
 | `companion/preload.js` | The page's bridge to the main process |
 | `companion/find.js`, `finder.js` | The search box: the interface, and the part that looks for things |
 | `companion/study.js`, `desk.js` | The study desk: the interface, and the part that holds the PDF and the reader |
+| `companion/calendar.js` | Reads the calendar link for Today |
 | `companion/guard.js` | Decides which commands and file changes ask first |
 | `companion/approve-mcp.js` | Small MCP server: permission prompts in the bubble, `set_model`, `screenshot` |
 | `companion/sp.js` | The big window's Spotify panel |
