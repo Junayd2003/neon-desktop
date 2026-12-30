@@ -51,6 +51,9 @@ local or cloud models through Ollama are optional extra providers, each signed i
     **Recently played**. Long rows have **Show all**.
   - *Keys*, while you're not typing: Space, M (mute), Ctrl+S (shuffle), Ctrl+R (repeat), Ctrl+L or Ctrl+K (search), Ctrl+F (search in the
     page), Alt+Shift+B (like the song), H (home), S (Liked Songs), Q (queue).
+- **Focus mode**: `.focus`, `.focus 50` (minutes), `.focus off`, the ☰ menu or the tray. Turns on Windows' Do Not Disturb (alarms still ring) and closes
+  games and game launchers as they start. A game that's already open is left alone. It survives a restart, and Do Not Disturb goes back to how it was.
+  What counts as a game is a list of folders and names at the top of `tools/focus.cs`.
 - **Song suggestions straight into your queue**: ask for songs that fit what's playing, say "queue them", and he
   adds them to your Spotify queue himself. The tool line shows him doing it (`▸ spotify__SpotifyQueue`).
 - **Usage gauge**: Claude's 5-hour usage window, live.
@@ -123,6 +126,7 @@ Background lines (quips, song comments) never load a model: they are only writte
 | `companion/lyrics.js` | Finds timed lyrics for the wallpaper (LRCLIB) |
 | `companion/sp-social.js`, `tools/spsocial.cs` | Followers, friends' profiles and listening activity, and the lower shelves of artist pages, read from the Spotify app's own pages out of sight |
 | `companion/sp-watch.js` | Notices Spotify updates: app version, news, and Web API features that open or close |
+| `companion/tools/focus.cs` | Focus mode: Do Not Disturb, and closing games |
 | `companion/tools/spmix.ps1` | Presses Spotify's own Mix switch for a playlist |
 | `companion/tools/spghost.cs` | Keeps the Spotify app invisible while the companion changes something in it (equalizer, Mix, starting it to play), then puts its window back |
 | `companion/mix.js`, `companion/tools/spfade.cs` | Mix: tempo / key readings, order, transitions, and the volume moves on Spotify's own sound |

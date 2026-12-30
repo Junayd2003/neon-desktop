@@ -916,7 +916,7 @@ setInterval(() => { if (!bubble.classList.contains('show')) return; runEl.classL
 // Nothing else interrupts (Esc doesn't: too easy to hit by accident). "stop" in lower case or inside a sentence is just a message.
 const STOP = /^\s*\.stop\s*[.!]*\s*$/i, STOP_VOICE = /^\s*stop\s*[.!]*\s*$/i;
 // .skip, .pause, .queue ["song"], .play "song", .vol 40 ... the . prefix keeps normal sentences from triggering them
-const CMD_SRC = '^\\s*\\.(SKIP|NEXT|BACK|PREV|REPLAY|PAUSE|PLAY|RESUME|QUEUE|VOL|VOLUME|DISK|RAM|CPU|BATTERY|IP|UPTIME|LOCK|OPEN|GAME)(?:\\s+[\\["\'“]*(.+?)[\\]"\'”]*)?\\s*[.!]*\\s*$';
+const CMD_SRC = '^\\s*\\.(SKIP|NEXT|BACK|PREV|REPLAY|PAUSE|PLAY|RESUME|QUEUE|VOL|VOLUME|DISK|RAM|CPU|BATTERY|IP|UPTIME|LOCK|OPEN|GAME|FOCUS)(?:\\s+[\\["\'“]*(.+?)[\\]"\'”]*)?\\s*[.!]*\\s*$';
 const CMD = new RegExp(CMD_SRC, 'i');
 function stopTab() {
   const t = tab(); cc.cancel(tabOn); hideAt = 0; if (busy) t.cut = true;
@@ -1255,6 +1255,7 @@ function renderMenu(m) {
     (changed ? `<div class="it go" data-act="confirm">CONFIRM · ${up(m.providers[p])}${pend.model ? ' · ' + esc(up((models.find(x => x[0] === pend.model) || [, pend.model])[1])) : ''}${restyle ? ' · ' + up(pend.style) + ' STYLE' : ''}</div>` : '') +
     '<div class="sep"></div>' +
     (G ? '<div class="it off">Models &amp; updates · off in game mode</div>' : `<div class="it" data-act="models">Models &amp; updates${(m.updates || []).length ? ` <span class="cnt">${m.updates.length}</span>` : ''}</div>`) +
+    `<div class="it" data-act="focus" role="switch" aria-checked="${!!m.st.focus}" title="Mutes notifications and closes games as they start. For a set time, type .focus 50">Focus mode <span class="sw${m.st.focus ? ' on' : ''}">${m.st.focus ? 'ON' : 'OFF'}</span></div>` +
     [['cover', 'Cover', "The playing album's cover, see-through behind the wallpaper's EQ"], ['lyrics', 'Lyrics', "The song's words flowing along the wallpaper's grid. Looked up on lrclib.net by title, artist, album and length"]].map(([k, n, t]) =>
       `<div class="it" data-act="${k}" role="switch" aria-checked="${!!m.st[k]}" title="${t}">${n} on wallpaper <span class="sw${m.st[k] ? ' on' : ''}">${m.st[k] ? 'ON' : 'OFF'}</span></div>`).join('') +
     '<div class="it" data-act="restart">Restart</div><div class="it quit" data-act="quit">Quit</div>';
@@ -1282,6 +1283,7 @@ menuEl.addEventListener('click', e => { const dd = e.target.closest('.ddcur'); i
   if (a === 'pprov') { pend = { ...pend, provider: t.dataset.v, model: modelOf(m, t.dataset.v) }; return renderMenu(m); }   // just look: nothing changes yet
   if (a === 'pstyle') { pend.style = t.dataset.v; return renderMenu(m); }
   if (a === 'pmodel') { pend.model = t.dataset.v; return renderMenu(m); }
+  if (a === 'focus') { cc.act(a); m.st = { ...m.st, focus: m.st.focus ? null : { until: 0 } }; return renderMenu(m); }
   if (a === 'cover' || a === 'lyrics') { cc.act(a); m.st = { ...m.st, [a]: !m.st[a] }; return renderMenu(m); }   // stays open, so you see it switch
   closeMenu();
   if (a === 'confirm') { if (pend.provider !== m.st.provider) cc.act('provider', pend.provider); if (pend.model) cc.act('model', pend.model);

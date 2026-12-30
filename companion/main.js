@@ -683,6 +683,7 @@ app.whenReady().then(() => {
     : a === 'claudeai' ? openClaudeAi() : a === 'spotify' ? toggleSp() : a === 'spoff' ? toggleSp(false)
     : a === 'menuclosed' ? (showClaude(st.app), send('claude-shot', null)) : setApp(a === 'on', a === 'dock'));
   win.on('resize', fitClaude);
+  if (st.focus) focusRun();   // on when the PC or he went down
   let quitting = false; app.on('before-quit', () => quitting = true);   // Quit from the tray still quits
   win.on('close', e => { if (quitting) return; e.preventDefault(); st.app ? setApp(false) : win.hide(); });   // never destroyed while the app runs: later win.* calls would throw   // Alt+F4 / taskbar close: close the app window, not the companion
   ipcMain.on('resize', (_, on) => {                          // app mode's corner grip: the window follows the cursor
@@ -758,7 +759,7 @@ app.whenReady().then(() => {
     chat: () => { win.focus(); send('open'); }, look: lookAtScreen, provider: () => setProvider(a.v), login: () => login(APPS[a.v] ? a.v : a.p || st.provider), logout: () => logout(a.p || st.provider),
     install: () => installApp(a.v), pull: () => pullModel(a.v), updone: () => updateAll(a.v),
     model: () => st.provider === 'claude' ? setSetting('model', a.v) : (st.pmodel[st.provider] = a.v, setSetting('pmodel', st.pmodel)), style: () => setSetting('style', a.v),
-    update: () => updateAll(), bigwin: () => setBigWin(a.v === 'web'), cover: () => { st.cover = !st.cover; save(); push(); send('settings', st); },   // album cover on the wallpaper
+    update: () => updateAll(), bigwin: () => setBigWin(a.v === 'web'), focus: () => focusSet(st.focus ? null : 0), cover: () => { st.cover = !st.cover; save(); push(); send('settings', st); },   // album cover on the wallpaper
     lyrics: () => { st.lyrics = !st.lyrics; ly.uri = ly.lines = null; save(); push({ lyrics: null }); lyTick(); send('settings', st); },
     alert: () => {                                         // the '!' pop-up: Esc dismisses it, so hold Esc globally for its 5 s only
       if (artWin) return;                                  // Esc belongs to the artwork while that's open; the pop-up goes by itself
@@ -986,6 +987,7 @@ const menu = () => Menu.buildFromTemplate([
   { label: 'Chat', click: () => { win.focus(); send('open'); } },
   { label: 'Pop out / dock the chat', click: () => setApp(!st.app) },
   { label: 'Look at my screen', click: lookAtScreen },
+  { label: 'Focus mode', submenu: [['Off', null], ['25 minutes', 25], ['50 minutes', 50], ['2 hours', 120], ['Until I turn it off', 0]].map(([label, m]) => ({ label, type: 'radio', checked: m === null ? !st.focus : m === 0 && !!st.focus && !st.focus.until, click: () => focusSet(m) })) },
   { type: 'separator' },
   { label: 'Model', submenu: Object.entries(MODELS).map(([k, label]) => ({ label, type: 'radio', checked: st.model === k, click: () => setSetting('model', k) })) },
   { label: 'Talking style', submenu: Object.keys(STYLES).map(k => ({ label: k[0].toUpperCase() + k.slice(1), type: 'radio', checked: st.style === k, click: () => setSetting('style', k) })) },
@@ -1518,7 +1520,31 @@ async function spCall({ m = 'GET', p, body } = {}, ofMix) {
 // Success also sends 'npfx' so the page flashes the matching strip button / shows the queued song flying into the strip
 // A song name goes through Spotify's own search (closest match = its top result), then the real API call
 // ---- . system commands: straight answers from this PC, no AI (the model used to run these same one-liners)
-const SYS_CMDS = ['GAME', 'DISK', 'RAM', 'CPU', 'BATTERY', 'IP', 'UPTIME', 'LOCK', 'OPEN'];
+// ---- focus mode (.focus, ☰, tray): tools/focus.cs turns on Do Not Disturb and closes games as they start. st.focus = { until: ms, or 0 = until switched off; was: Do Not Disturb before }; kept, so a restart picks it up again
+let focusProc = null, focusT = null, focusSaid = 0, focusN = 0;
+const focusSay = (cp, n) => { const t = st.style === 'cyberpunk' ? cp : n; if (st.app) send('note', '🎯 ' + t); else { win.showInactive(); send('cameo', t); } };
+const focusLeft = () => { const m = Math.ceil((st.focus.until - Date.now()) / 6e4); return st.focus.until ? `${m} minute${m === 1 ? '' : 's'} left` : 'until you turn it off'; };
+async function focusRun() {
+  const exe = await built('focus'); if (!exe || !st.focus || focusProc) return !!focusProc;
+  const p = focusProc = spawn(exe, st.focus.was ? [st.focus.was] : [], { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] }); p.stdin.on('error', () => {}); p.on('error', () => {});
+  let buf = ''; const open = []; p.stdout.on('data', d => { buf += d; const l = buf.split('\n'); buf = l.pop();
+    for (const x of l) { const [, k, v] = /^(\w+) ?(.*)$/.exec(x) || []; if (k === 'was' && st.focus && !st.focus.was) { st.focus.was = v; save(); }
+      if (k === 'nodnd') focusSay('Couldn\'t mute Windows, choom. Games are still locked.', 'Couldn\'t turn on Do Not Disturb. Games are still blocked.');
+      if (k === 'open' && open.push(v) === 1) setTimeout(() => focusSay(`${open.join(', ')} is already runnin'. Your call.`, `Already open, so I left it alone: ${open.join(', ')}.`), 1500);
+      if (k === 'blocked' || k === 'stuck') { if (k === 'blocked') focusN++; if (Date.now() - focusSaid > 8000) { focusSaid = Date.now(); k === 'stuck' ? focusSay(`Couldn't kill ${v}.`, `Windows wouldn't let me close ${v}.`) : focusSay(`Not now, samurai. ${v} can wait.`, `Focus mode is on, so I closed ${v}.`); } } } });
+  p.on('exit', () => { if (focusProc === p) focusProc = null; if (st.focus && !quitting && !focusProc) setTimeout(focusRun, 5000); });
+  clearTimeout(focusT); if (st.focus.until) focusT = setTimeout(() => focusSet(null, true), Math.max(0, st.focus.until - Date.now()));
+  return true;
+}
+async function focusSet(min, over) {              // minutes, 0 = until switched off, null = off
+  clearTimeout(focusT); if (min === null) { const p = focusProc; focusProc = null; st.focus = null; save(); send('settings', st);
+    if (p) await new Promise(r => { p.on('exit', r); setTimeout(r, 3000); p.stdin.end(); });   // Do Not Disturb is back before anything can switch it on again
+    if (over) focusSay('Time. Go breathe, choom.', 'Focus time is over. Take a break.'); return true; }
+  if (!st.focus) focusN = 0; st.focus = { was: st.focus?.was, until: min ? Date.now() + min * 6e4 : 0 }; save(); send('settings', st);
+  if (focusProc) { if (min) focusT = setTimeout(() => focusSet(null, true), min * 6e4); return true; }
+  if (await focusRun()) return true; st.focus = null; save(); send('settings', st); return false;
+}
+const SYS_CMDS = ['FOCUS', 'GAME', 'DISK', 'RAM', 'CPU', 'BATTERY', 'IP', 'UPTIME', 'LOCK', 'OPEN'];
 const psOut = cmd => new Promise(r => execFile('powershell', ['-NoProfile', '-Command', cmd], { windowsHide: true, timeout: 15e3 }, (e, o) => r(String(o || '').trim())));
 async function sysCmd({ c, arg }) {
   const L = (cp, n) => st.style === 'cyberpunk' ? cp : n, gb = b => (b / 2 ** 30).toFixed(1) + ' GB';
@@ -1527,6 +1553,11 @@ async function sysCmd({ c, arg }) {
     if (c === 'GAME') { if (st.app) return '🎮 Game mode is off in the big window. Dock the chat first.'; let a = arg.toLowerCase(); if (a === 'toggle') a = gameMode() ? 'off' : 'on';   // the 🎮 button
       if (['on', 'off', 'auto'].includes(a)) { st.game = a; save(); gameCheck(); }
       return `🎮 Game mode ${gameMode() ? 'ON' : 'off'} (${st.game === 'auto' ? 'auto: full-screen app ' + (busy.full ? 'yes' : 'no') : 'stays ' + (st.game || 'off')}). .game on / off / auto`; }
+    if (c === 'FOCUS') { const a = arg.toLowerCase(), m = parseInt(a, 10);
+      if (a === 'off') { const n = focusN, on = st.focus; await focusSet(null); return on ? `🎯 Focus mode off.${n ? ` Games closed: ${n}.` : ''}` : '🎯 Focus mode is already off.'; }
+      if (a && a !== 'on' && !(m >= 1 && m <= 720)) return '🎯 Try .focus, .focus 50 (minutes, up to 720) or .focus off';
+      if ((a || !st.focus) && !await focusSet(m || 0)) return '🎯 Focus mode couldn\'t start.';
+      return '🎯 ' + L(`Focus mode on: ${focusLeft()}. Notifications muted, games locked.`, `Focus mode is on: ${focusLeft()}. Notifications are muted and games are blocked. .focus off ends it.`); }
     if (c === 'RAM') { const t = `RAM: ${gb(os.freemem())} free of ${gb(os.totalmem())}`; return '🧠 ' + t + '.'; }
     if (c === 'CPU') { const p = await psOut('(Get-CimInstance Win32_Processor | Measure-Object LoadPercentage -Average).Average'); return `⚙ CPU at ${p || '?'}% · ${os.cpus()[0]?.model.trim()}`; }
     if (c === 'BATTERY') { const b = await psOut('$b = Get-CimInstance Win32_Battery | Select-Object -First 1; if ($b) { "$($b.EstimatedChargeRemaining)|$($b.BatteryStatus)" }');
@@ -1780,7 +1811,7 @@ Write one short, playful message the user might send next: a fun twist on this e
   if (name === 'fork') { forks.set(a.tab, a.at && a.sid ? { sid: a.sid, at: a.at } : null); return true; }
 });
 let quitting = false;
-app.on('will-quit', () => { quitting = true; globalShortcut.unregisterAll(); cancel(); hook?.kill(); fader?.stdin.end(); coolBack();
+app.on('will-quit', () => { quitting = true; globalShortcut.unregisterAll(); cancel(); hook?.kill(); fader?.stdin.end(); focusProc?.stdin.end(); coolBack();
   stopWarm();
   // sync: on Restart the new copy must find port 8765 free
   for (const p of [voiceProc, ollamaProc]) if (p) try { require('child_process').execFileSync('taskkill', ['/pid', String(p.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }); } catch {} });
