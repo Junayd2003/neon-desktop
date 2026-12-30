@@ -89,12 +89,14 @@
   const num = n => n.toLocaleString('en-GB');
   const day = t => t ? new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
   const trackRow = (it, n, sec, opt) => `<div class="sptr"${opt.mix || opt.drag ? ' draggable="true"' : ''} data-i="${reg(it, sec)}" data-uri="${esc(it.uri)}"><span class="spn"><em>${n}</em><a data-tog="1" title="Play">${I.play}</a></span>
-      <span class="sptt">${opt.art !== false ? cover(it) : ''}<span><b>${esc(it.name)}</b><i>${names(it)}</i></span></span>${opt.when ? `<span class="spal">${day(it.added)}</span>` : it.plays && opt.plays ? `<span class="spal" title="Times played">${num(it.plays)}</span>` : opt.album ? `<span class="spal"${it.albumId ? ' data-alb="1"' : ''}>${esc(it.album)}</span>` : ''}${opt.mix ? mixCells(it) : ''}
+      <span class="sptt">${opt.art !== false ? cover(it) : ''}<span><b>${esc(it.name)}</b><i>${names(it)}</i></span></span>${opt.when ? `<span class="spal">${day(it.added)}</span>` : it.plays && opt.plays ? `<span class="spal" title="Times played">${num(it.plays)}</span>` : opt.plays && opt.col ? '<span class="spal"></span>' : opt.album ? `<span class="spal"${it.albumId ? ' data-alb="1"' : ''}>${esc(it.album)}</span>` : ''}${opt.mix ? mixCells(it) : ''}
       <a class="sppl" title="Add to playlist">${I.plus}</a><span class="spdur">${fmt(it.dur)}</span><a class="spmore" title="More options for ${esc(it.name)}">${I.more}</a>${opt.mix ? mixChip(it.uri, opt.next?.[n - 1]) : ''}</div>`;
   const tracks = (items, sec, opt = {}) => `<div class="sptracks${opt.drag && !opt.mix ? ' drag' : ''}${opt.mix ? ' mix' : opt.album ? ' wide' : ''}" data-sec="${sec}">${opt.head ? `<div class="sptrh"><span class="spn">#</span><span>Title</span>${opt.mix ? '<span class="spkey">Key</span><span class="spbpm">BPM</span>' : opt.album ? `<span class="spal">${opt.col || 'Album'}</span>` : ''}<span></span><span class="spdur">⏱</span><span></span></div>` : ''}${items.map((it, i) => trackRow(it, i + 1, sec, opt)).join('')}</div>`;
   const section = (title, body) => body ? `<div class="spsec"><h2>${esc(title)}</h2>${body}</div>` : '';
   const grid = (items, sec) => items.length ? `<div class="spgrid">${items.map(it => card(it, sec)).join('')}</div>` : '';
-  const shelf = (title, items, sec) => items.length ? `<div class="spsec spshelf"><h2>${esc(title)}</h2><span class="sparr"><a data-arr="-1" title="Back">‹</a><a data-arr="1" title="More">›</a></span><div class="spcar">${items.map(it => card(it, sec)).join('')}</div></div>` : '';
+  // a row that scrolls sideways; "Show all" lays the whole of it out as a grid, remembered per page (cur.wide) so a redraw keeps it. The key drops the count: "Followers (55)" may become 56
+  const shelfKey = title => title.replace(/ \(\d+\)$/, '');
+  const shelf = (title, items, sec) => items.length ? `<div class="spsec spshelf${cur?.wide?.has(shelfKey(title)) ? ' all' : ''}" data-shelf="${esc(shelfKey(title))}"><h2>${esc(title)}</h2><span class="sparr">${items.length > 5 ? `<a class="spall" data-all="1">${cur?.wide?.has(shelfKey(title)) ? 'Show less' : 'Show all'}</a>` : ''}<a data-arr="-1" title="Back">‹</a><a data-arr="1" title="More">›</a></span><div class="spcar">${items.map(it => card(it, sec)).join('')}</div></div>` : '';
   const zoom = (b, it) => { const u = !b.round && it.kind !== 'liked' && (b.full || it.full || b.art); return u ? `<a class="spzoom" data-zoom="${esc(u)}" title="See the artwork">${cover(b)}</a>` : cover(b); };   // an album's or playlist's own cover, on its page
   const banner = (b, it) => `<div class="spbanner${b.round ? ' round' : ''}">${zoom(b, it)}<div><span>${esc(b.label)}</span><h1>${esc(b.name)}</h1><i>${names({ ...b, sub: b.info || '' })}</i></div></div>
     <div class="spacts"><a class="spbig" data-act="play" title="Play">${I.play}</a><a class="spsh" data-act="shuffle" title="Shuffle">${I.shuf}</a>${['playlist', 'liked'].includes(it.kind) ? `<a class="spmixb${mixes[keyOf(it)]?.on || inMix[keyOf(it)] ? ' on' : ''}" data-act="mix" title="${mine(it) ? (inMix[keyOf(it)] ? 'Turn off mixing' : 'Turn on mixing: Spotify blends the songs together') : 'Mix'}">${I.mix}Mix</a>${mine(it) ? '<a class="spmixm" data-act="mixmenu" title="Mix options">▾</a>' : ''}` : ''}${it.uri && !(it.own && it.own === meId) ? `<a class="spsave" data-act="save">${I.plus}</a>` : ''}${mine(it) ? `<a data-act="more" title="More options for ${esc(it.name)}">${I.more}</a>` : ''}${it.uri ? `<a data-act="app" title="Open in the Spotify app">${I.out}</a>` : ''}${['playlist', 'liked'].includes(it.kind) && !mixes[keyOf(it)]?.on ? `<a class="spord" data-act="sort" title="Sort by">${orderName(orders[keyOf(it)], it)}${I.sort}</a>${orders[keyOf(it)] === 'dupes' ? '' : `<a class="spord" data-act="flip" title="${orders[keyOf(it)]?.endsWith('-') ? 'Bottom to top. Click for top to bottom' : 'Top to bottom. Click for bottom to top'}">${orders[keyOf(it)]?.endsWith('-') ? '↑' : '↓'}</a>`}` : ''}<label class="spfind" title="Search in here">${I.find}<input placeholder="Search in ${esc((b.label || '').toLowerCase())}" spellcheck="false"></label></div>`;
@@ -155,7 +157,7 @@
     const it = n.dataset.l ? libShown[+n.dataset.l] : rows[+n.dataset.i]; if (!it || !PAGES[it.kind] || it.kind === 'artist') return;   // artists only on a click: their album lists are rationed
    
     warmT = setTimeout(() => { if (!cache.has(keyOf(it)) && loading.size < 2) load(it); }, 140); });
-  const sig = p => (p.items || []).map(t => t.uri).join() + (p.albums?.length || 0) + p.b.info;
+  const sig = p => (p.items || []).map(t => t.uri).join() + (p.albums?.length || 0) + p.b.info + (p.items || []).some(t => t.plays);
   async function show(v) {
     say(''); pop.hide();
     if (v.type === 'eq') { paint('<div class="speqp"></div>'); EQ.page(view.querySelector('.speqp')); view.scrollTop = v.top || 0; return; }
@@ -224,10 +226,12 @@
       const x = await longList('/me/tracks', 50, orders.liked ? 10000 : 500, y => dated(track(y.track), y.added_at), (items, total, done) => ({ items, done, opt: { album: 1, head: 1 }, b: { ...LIKED, label: 'Playlist', info: total + ' songs' } }), part);
       return x.fail ? { fail: why(x.fail) } : x;
     },
-    async album(a) {
+    async album(a, part) {
       const r = await api('GET', '/albums/' + a.id); if (r.status !== 200) return { fail: why(r) };
       const j = r.json, c = art(j.images), items = (j.tracks?.items || []).map(t => track(t, c)).filter(Boolean).map(x => ({ ...x, big: art(j.images, 1), albumId: a.id, album: j.name }));   // shortcut: first 50 songs; longer albums need /albums/{id}/tracks paging
-      return { items, done: true, opt: { art: false, head: 1 }, b: { kind: 'album', by: who(j), arts: artsOf(j), name: j.name, art: art(j.images, 1), full: j.images?.[0]?.url, label: typeOf(j), info: [who(j), (j.release_date || '').slice(0, 4), j.total_tracks + (j.total_tracks === 1 ? ' song' : ' songs'), mins(items)].join(' • ') } };
+      const page = { items, done: true, opt: { art: false, head: 1, album: 1, plays: 1, col: 'Plays' }, b: { kind: 'album', by: who(j), arts: artsOf(j), name: j.name, art: art(j.images, 1), full: j.images?.[0]?.url, label: typeOf(j), info: [who(j), (j.release_date || '').slice(0, 4), j.total_tracks + (j.total_tracks === 1 ? ' song' : ' songs'), mins(items)].join(' • ') } };
+      part(page);   // the songs at once, everyone's play counts a second later
+      const n = new Map((await cc.call('sp-tracks', items.map(t => t.uri)).catch(() => null) || []).map(t => [t.uri, t.plays])); return { ...page, items: items.map(t => ({ ...t, plays: n.get(t.uri) || 0 })) };
     },
     async show(a, part) {
       const [i, x] = await Promise.all([api('GET', '/shows/' + a.id), longList(`/shows/${a.id}/episodes`, 50, 200, e => e && episode(e, a.name), (items, total, done) => ({ items, done, opt: { album: 1, head: 1, col: 'Released' }, b: { ...a, label: 'Podcast', info: `${a.by || ''} • ${total} episodes` } }), () => {})]);
@@ -288,7 +292,7 @@
   const dayCard = d => d ? `<div class="spday" data-i="${reg(d, 9)}" data-k="${esc(d.uri)}">${cover(d)}<div><span>Your daylist</span><h2>${esc(d.name)}</h2><i>${esc(d.about)}</i></div><a class="spfab" data-play="1" title="Play">${I.play}</a></div>` : '';
   const each = async (list, n, f) => { const out = []; let i = 0; await Promise.all([...Array(n)].map(async () => { while (i < list.length) { const k = i++; out[k] = await f(list[k]); } })); return out.filter(Boolean); };
   const noTags = h => { const d = new DOMParser().parseFromString(h || '', 'text/html'); return d.body.textContent; };
-  const mixInfo = async id => { const r = await api('GET', `/playlists/${id}?fields=name,description,uri,id,images,owner(id,display_name)`); return r.status === 200 && r.json?.name ? { ...plIt(r.json), line: plIt(r.json).sub, sub: noTags(r.json.description) || 'Made for you', about: noTags(r.json.description), raw: r.json.description || '' } : null; };
+  const mixInfo = async id => { const day = DAY.endsWith(id), own = day && await cc.call('sp-day').catch(() => null), r = own ? { status: 200, json: own } : await api('GET', `/playlists/${id}?fields=name,description,uri,id,images,owner(id,display_name)`); return r.status === 200 && r.json?.name && !(day && /^daylist$/i.test(r.json.name)) ? { ...plIt(r.json), line: plIt(r.json).sub, sub: noTags(r.json.description) || 'Made for you', about: noTags(r.json.description), raw: r.json.description || '' } : null; };
   // Spotify swaps the daylist several times a day and gives it a new name and cover at the same address. Whatever learns the new ones tells every place that shows it
   const DAY = 'spotify:playlist:37i9dQZF1EP6YuccBxUcC1'; let dayT = 0, dayP = null;
   function renew({ raw, line, ...x }) {
@@ -449,6 +453,7 @@
   artClick($('.spbignow img')); $('.spbignow').addEventListener('click', artistClick);
   view.addEventListener('click', async e => {
     const big = e.target.closest('[data-zoom]'); if (big) return cc.call('art', big.dataset.zoom);
+    const all = e.target.closest('[data-all]'); if (all) { const s = all.closest('.spshelf'), on = s.classList.toggle('all'), w = cur.wide ||= new Set(); w[on ? 'add' : 'delete'](s.dataset.shelf); all.textContent = on ? 'Show less' : 'Show all'; if (!on) s.scrollIntoView({ block: 'nearest' }); return; }
     const arr = e.target.closest('[data-arr]'); if (arr) { const c = arr.closest('.spshelf').querySelector('.spcar'); return c.scrollBy({ left: arr.dataset.arr * c.clientWidth * .85, behavior: still.matches ? 'auto' : 'smooth' }); }
     if (artistClick(e)) return;
     const chip = e.target.closest('[data-chips] [data-f]');
@@ -764,6 +769,7 @@
     const f = rc?.linked ? await pages('/me/following?type=artist&limit=50', 'artists', 1000) : { all: [], r: { status: 200 } };
     const part = (x, kind, conv) => x.r.status === 200 ? x.all.map(conv).filter(Boolean) : lib.filter(y => y.kind === kind);   // a part that didn't load keeps what was there
     lib = [...part(p, 'playlist', plIt), ...part(a, 'album', x => x.album && { ...byLine(albumIt(x.album)), added: Date.parse(x.added_at) || 0 }), ...part(f, 'artist', artistIt), ...part(sh, 'show', x => x.show && { ...showIt(x.show), added: Date.parse(x.added_at) || 0 })];
+    const d = lib.find(x => x.uri === DAY), m = meta[DAY]; if (d && m) Object.assign(d, { name: m.name, art: m.art || d.art, full: m.full || d.full });   // the library calls it just "daylist"
     if ([p, a, f, sh].some(x => x.r.status !== 200)) libT = 0; keep('spLib', lib); refresh();
   }
   async function gotRecents(rc) { if (!rc) return; linked = rc.linked; topOk = rc.top; for (const [k, t] of Object.entries(rc.at || {})) if (!(rec[k] >= t)) rec[k] = t; keep('spRec', rec); await learn(); }

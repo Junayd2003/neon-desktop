@@ -1434,6 +1434,9 @@ const spArtist = async ({ id, name } = {}) => { if (!/^\w{22}$/.test(id) || !Str
   return { albums: [...(al || []), ...more].map(S.webAlbum), tracks: S.popular(tr?.map(S.webTrack) || []), facts: e ? { name: e.name, art: (e.image_url || '').replace('ab6761610000f178', 'ab6761610000e5eb'), bio: e.description || '', listeners: +S.val(e, 'monthly_listeners') || 0, followers: +S.val(e, 'followers') || 0, verified: S.val(e, 'is_verified') === 'true', genres: S.val(e, 'genres') || '' } : null }; };
 // the songs of a playlist the Web API keeps shut (daylist, Daily Mix...): the app's own command-line tool lists them, in its own words in case the Web API won't describe them either
 const spList = async uri => /^spotify:playlist:\w{22}$/.test(uri) ? (JSON.parse(await spCli('playlist', 'get', uri, '--limit', '500', '--format', 'json')).tracks || []).map(t => t.uri).filter(u => /^spotify:track:\w{22}$/.test(u)) : null;
+// the daylist's name of the moment ("90s r&b slow jams tuesday late night"): the Web API and the public embed can say just "daylist"; the app's own tool knows. Shaped like a Web API playlist
+const spDay = async () => { const uri = 'spotify:playlist:' + DAYLIST, [p, l] = await Promise.all([spCli('playlist', 'get', uri, '--limit', '1', '--format', 'json').then(JSON.parse), spLook([uri], 'duration').catch(() => [])]), art = l[0]?.image_url;
+  return p.name ? { name: p.name, description: p.description, uri, id: DAYLIST, images: art ? [{ url: art }] : [], owner: { id: 'spotify', display_name: 'Spotify' } } : null; };
 const spTracks = async uris => (await spLook((Array.isArray(uris) ? uris : []).filter(u => /^spotify:track:\w{22}$/.test(u)), 'duration')).map(require('./sp-social').webTrack);
 async function spQueue({ op, uri, i, to, at } = {}) {   // move: from i to `to`, where the song `at` is now
   if (op === 'list') { const j = JSON.parse(await spCli('queue', 'list', '--format', 'json')); return { now: j.currently_playing?.uri, list: (j.next_tracks || []).filter(t => /^spotify:(track|episode):/.test(t.uri)).map(t => ({ uri: t.uri, name: t.name, by: t.artist, queued: t.provider === 'queue' })) }; }
@@ -1716,6 +1719,7 @@ ipcMain.handle('call', async (e, name, a) => {
   if (name === 'sp-artist') return spArtist(a).catch(() => null);
   if (name === 'sp-songs') return spSongs(a).catch(() => null);
   if (name === 'sp-tracks') return spTracks(a).catch(() => []);
+  if (name === 'sp-day') return spDay().catch(() => null);
   if (name === 'sp-list') return spList(String(a)).catch(() => null);
   if (name === 'sp-queue') return spQueue(a).catch(() => false);
   if (name === 'art') return viewArt(String(a || ''));
