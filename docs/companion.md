@@ -54,7 +54,7 @@ local or cloud models through Ollama are optional extra providers, each signed i
 - **Modes**: the MODE button in the header (or ☰ > Modes & brightness) switches between normal, focus and game mode, one at a time. It also has a slider for the monitor's own brightness (`.bright 40`).
 - **Night Shift & bedtime** (MODE button): set bedtime and wake-up on a 24-hour dial like the iPhone's (10 PM to 7 AM to start with; drag a handle, or the band to move both). Between them the screen turns warmer, with less blue light;
   at bedtime he comes up over whatever is open, says it's time to sleep and goes to bed to Brahms' lullaby. Each part has its own switch, and warmth has a slider. Both start switched on.
-- **Vignette** (MODE button > Focus settings): darkens everything behind the chat while it's open, fading in. Focus mode always does this; the switch keeps it on the rest of the time too.
+- **Vignette** (MODE button): darkens everything behind the chat while it's open, fading in. Focus mode always does this; the switch keeps it on the rest of the time too.
 - **Focus mode**: `.focus`, `.focus 50` (minutes), `.focus off`, the MODE button (a crescent moon while it's on) or the tray. Turns on Windows' Do Not Disturb (alarms still ring), blocks the apps you choose
   and darkens everything behind the chat while the chat is open. "Focus settings & blocked apps" lists every app and game on the PC with a switch; games and Discord start switched on. A blocked app that's open is asked to close,
   so it can offer to save; a game that's already open is left alone. It survives a restart, and Do Not Disturb goes back to how it was. The rules are in `focus.js`.
