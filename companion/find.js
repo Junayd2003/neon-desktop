@@ -23,7 +23,7 @@ function plot(f) {
 
 const box = document.createElement('div'); box.id = 'find'; box.hidden = true; bubble.append(box);
 const ACT = [['Focus mode', () => cfg.focus ? 'on' : 'off', () => cc.call('mode', cfg.focus ? 'off' : 'focus')], ['Game mode', () => cfg.game === 'on' ? 'on' : 'off', () => cc.call('mode', cfg.game === 'on' ? 'off' : 'game')],
-  ['Vignette', () => cfg.vignette ? 'on' : 'off', () => cc.call('vignette', !cfg.vignette)], ['Study desk', () => 'PDFs', () => STUDY.open()], ['New chat', () => '', () => newTab()]];
+  ['Vignette', () => cfg.vignette ? 'on' : 'off', () => cc.call('vignette', !cfg.vignette)], ['New chat', () => '', () => newTab()]];
 let cal = null, on = false, list = [], sel = 0, n = 0, timer = 0, from = null, q, res, msg;
 function open() {
   if (on) return q.select(); closeMenu(); on = true; from = document.activeElement; bubble.classList.add('finding'); box.hidden = false;
@@ -43,22 +43,23 @@ function close(back = true) { if (!on) return; on = false; n++; clearTimeout(tim
 function look() {
   const t = q.value.trim(), c = t && calc(t), me = ++n, hit = x => (' ' + x.toLowerCase()).includes(' ' + t.toLowerCase()); clearTimeout(timer); msg.textContent = '';
   const first = [...(c ? [{ k: 'calc', n: c.plot ? 'Plot of ' + t : '= ' + num(c.f(0)), s: c.plot ? 'x from -10 to 10' : 'Enter keeps the answer', c }] : [])], acts = ACT.filter(a => hit(a[0])).map(a => ({ k: 'act', n: a[0], s: a[1](), go: a[2] }));
-  const last = t && !c ? [{ k: 'ask', n: 'Ask him: ' + t }, { k: 'web', n: 'Search the web: ' + t, s: 'opens your browser' }] : [];
+  const last = t && !c ? [{ k: 'ask', n: 'Ask him: ' + t }, { k: 'web', n: 'Search the web: ' + t, s: 'opens your browser' }, { k: 'save', n: 'Save as a note: ' + t, s: 'to your vault' }] : [];
   sel = 0; const keep = list.filter(x => x.id && t && x.n.toLowerCase().includes(t.toLowerCase())); draw([...first, ...(t ? [] : due()), ...keep, ...acts, ...(!t && cal?.on ? [{ k: 'link', n: 'Calendar', s: cal.at ? 'read at ' + new Date(cal.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) + ' · change' : 'change' }] : []), ...last]); if (!t && cal?.bad) msg.textContent = cal.bad;   // what still fits stays until the answer is in, so the list doesn't flicker
   if (!t) return; const ask = async () => { let l; try { l = await cc.call('find', t); } catch { l = null; } if (me !== n) return; const more = l?.more; l = l?.l; if (more) timer = setTimeout(ask, 600); if (!l) msg.textContent = 'Searching this PC failed. Try again.'; const was = list[sel]; draw([...first, ...(l || []), ...acts, ...last]); if (sel && was) { sel = Math.max(0, list.findIndex(x => x.n === was.n && x.k === was.k)); mark(); } if (more) msg.textContent = 'Still reading your files…'; else if (l) msg.textContent = ''; }; timer = setTimeout(ask, 60);
 }
 function draw(l) {
   list = l; const g = l[0]?.c?.plot ? plot(l[0].c.f) : '';
-  res.innerHTML = g + l.map((x, i) => `<div class="fr${x.off || x.late ? ' off' : ''}" id="fo${i}" data-i="${i}" role="option"><b>${{ app: 'APP', file: 'FILE', note: 'NOTE', act: 'SWITCH', calc: 'SUM', ask: 'ASK', web: 'WEB', link: 'SETUP' }[x.k] ?? esc(x.b)}</b><span>${esc(x.n)}</span><small>${esc(x.s || '')}</small></div>`).join(''); mark();
+  res.innerHTML = g + l.map((x, i) => `<div class="fr${x.off || x.late ? ' off' : ''}" id="fo${i}" data-i="${i}" role="option"><b>${{ app: 'APP', file: 'FILE', note: 'NOTE', act: 'SWITCH', calc: 'SUM', ask: 'ASK', web: 'WEB', link: 'SETUP', save: 'NOTE' }[x.k] ?? esc(x.b)}</b><span>${esc(x.n)}</span><small>${esc(x.s || '')}</small></div>`).join(''); mark();
 }
 function mark() { sel = Math.max(0, Math.min(sel, list.length - 1)); res.querySelectorAll('.fr').forEach((d, i) => { d.classList.toggle('sel', i === sel); d.setAttribute('aria-selected', i === sel); }); q.setAttribute('aria-activedescendant', list.length ? 'fo' + sel : ''); res.querySelector('.sel')?.scrollIntoView({ block: 'nearest' }); }
 async function pick(i) {
   const x = list[i], t = q.value.trim(); if (!x) return;
   if (x.k === 'calc') { if (!x.c.plot && x.n !== '= not defined') { q.value = x.n.slice(2); look(); } return; }
   if (x.k === 'link') return linkForm(); if (x.k === 'due') { if (x.url) { close(); cc.call('today', { op: 'open', url: x.url }); } return; }
+  if (x.k === 'save') { let v; try { v = await cc.call('note', t); } catch { v = { err: 'That could not be saved.' }; } if (!on) return; if (v.err) { msg.textContent = v.err; return; } q.value = ''; look(); msg.textContent = 'Saved to ' + v.ok; return; }
   if (x.k === 'act') { close(); return x.go(); }
   if (x.k === 'ask') { close(false); if (inp.value.trim()) { inp.value += ' ' + t; return inp.focus(); } inp.value = t; inp.focus(); return submit(); }   // a half-written message is never sent by accident
-  const me = n; let bad; try { bad = await cc.call('find-open', x.k === 'web' ? { web: t } : { id: x.id, study: x.k === 'file' && /\.pdf$/i.test(x.n) }); } catch { bad = 'That could not be opened.'; } if (me !== n || !on) return; if (bad) msg.textContent = bad; else close();
+  const me = n; let bad; try { bad = await cc.call('find-open', x.k === 'web' ? { web: t } : { id: x.id }); } catch { bad = 'That could not be opened.'; } if (me !== n || !on) return; if (bad) msg.textContent = bad; else close();
 }
 box.addEventListener('click', e => { const r = e.target.closest('.fr'); if (r) pick(+r.dataset.i); });
 // ahead of the chat's own keys (this file loads before cli.js)
@@ -70,5 +71,5 @@ addEventListener('keydown', e => {
   const d = { ArrowDown: 1, ArrowUp: -1 }[e.key]; if (d) { e.preventDefault(); sel = (sel + d + list.length) % (list.length || 1); mark(); } else if (e.key === 'Enter') { e.preventDefault(); pick(sel); } else if (e.key === 'Tab') e.preventDefault();
 }, true);
 tabsEl.addEventListener('click', e => { if (e.target.closest('.fnd')) { e.stopImmediatePropagation(); open(); } }, true);
-window.FIND_OPEN = () => on; return { open, close, isOpen: () => on, calc };
+return { open, close, isOpen: () => on, calc };
 })();
