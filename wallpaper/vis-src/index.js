@@ -18,6 +18,17 @@ const line = (data, w, h = 1) => { const t = new THREE.DataTexture(data, w, h, T
 // what stands in for the cover while there is none: a neon record
 function record() { const c = canvas(512, 512), x = c.getContext('2d'), ring = (r, s, w = 1) => { x.beginPath(); x.arc(256, 256, r, 0, 7); x.strokeStyle = s; x.lineWidth = w; x.stroke(); }; x.fillStyle = '#071838'; x.fillRect(0, 0, 512, 512); x.beginPath(); x.arc(256, 256, 226, 0, 7); x.fillStyle = '#020713'; x.fill(); for (let r = 96; r < 222; r += 6) ring(r, 'rgba(0,240,255,' + (.12 + .1 * Math.sin(r)) + ')'); ring(226, '#00f0ff', 4); x.beginPath(); x.arc(256, 256, 78, 0, 7); x.fillStyle = '#ff2e6a'; x.fill(); x.beginPath(); x.arc(256, 256, 11, 0, 7); x.fillStyle = '#020713'; x.fill(); return c; }
 
+// a cover's two strongest colours, at full brightness: what lights the scene where the cover is dark or grey. One colour only: the second is a paler one. None at all (black and white): soft white
+export function keys(im) {
+  const white = [[.8, .87, 1], [1, .93, .84]], n = 32, B = 24, bin = Array.from({ length: B }, () => [0, 0, 0, 0]); let d;
+  try { const x = canvas(n, n).getContext('2d', { willReadFrequently: true }); x.drawImage(im, 0, 0, n, n); d = x.getImageData(0, 0, n, n).data; } catch { return white; }
+  for (let i = 0; i < d.length; i += 4) { const c = [d[i] / 255, d[i + 1] / 255, d[i + 2] / 255], hi = Math.max(...c), lo = Math.min(...c), w = Math.max(0, (hi - lo) / (hi || 1) - .18) * Math.max(0, hi - .06); if (!w) continue;
+    const [r, g, b] = c, q = hi - lo, h = ((hi === r ? (g - b) / q : hi === g ? 2 + (b - r) / q : 4 + (r - g) / q) + 6) % 6, k = bin[Math.floor(h / 6 * B) % B]; k[3] += w; for (let j = 0; j < 3; j++) k[j] += c[j] * w; }
+  const near = i => [-1, 0, 1].map(j => bin[(i + j + B) % B]), sum = bin.map((_, i) => near(i).reduce((s, k) => s + k[3], 0)), top = ok => sum.reduce((a, v, i) => ok(i) && (a < 0 || v > sum[a]) ? i : a, -1);
+  const colour = i => { const c = [0, 1, 2].map(j => (near(i).reduce((s, k) => s + k[j], 0) / sum[i]) ** 2.2), m = Math.max(...c); return c.map(v => v / m); };
+  const a = top(() => true); if (sum[a] < n * n * .004) return white; const one = colour(a), b = top(i => Math.min((i - a + B) % B, (a - i + B) % B) >= 3); return [one, sum[b] > sum[a] * .15 ? colour(b) : one.map(v => v * .65 + .35)];
+}
+
 // MilkDrop: Butterchurn (MIT, github.com/jberg/butterchurn) runs the presets
 function milk() {
   const c = canvas(1280, 720), v = (butterchurn.default || butterchurn).createVisualizer(null, c, { width: 1280, height: 720, pixelRatio: 1, textureRatio: 1 }); let now = null;
@@ -34,23 +45,40 @@ function three({ clear = false } = {}) {
   const comp = new EffectComposer(r), bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), .75, .55, .22); comp.addPass(new RenderPass(scene, cam)); comp.addPass(bloom); comp.addPass(new OutputPass());
   let now = null, S = null, W = 2, H = 2, row = 0, rowT = 0; const at = { yaw: 0, pitch: 0, vy: 0, vp: 0 };   // where you've turned the scene to, and how fast it still turns
   const drop = () => { if (S) { scene.remove(S.group); S.group.traverse(o => { o.geometry?.dispose(); o.material?.dispose?.(); }); S = null; } };
+  const RPM = 1.25, ray = new THREE.Vector3(); let hand = null, pend = 0, loose = 0;   // how fast a record turns by itself (radians a second); hand: where it's held; loose: seconds since it was let go, while it still finds its speed
+  const under = (u, v) => { ray.set(u * 2 - 1, 1 - v * 2, .5).unproject(cam).sub(cam.position); const [y, R] = S.disc, t = (y - cam.position.y) / ray.y; if (!(t > 0)) return null; const x = cam.position.x + ray.x * t, z = cam.position.z + ray.z * t, w = Math.sin(U.uTime.value * .23) * .42, c = Math.cos(w), s = Math.sin(w), q = -(cam.position.x * s + cam.position.z * c) / (ray.x * s + ray.z * c), px = cam.position.x + ray.x * q, pz = cam.position.z + ray.z * q;
+    return { r: Math.hypot(x, z) / R, a: Math.atan2(z, x), hid: q > 0 && q < t && Math.abs(px * c - pz * s) < 2.7 && Math.abs(cam.position.y + ray.y * q - .35) < 2.7 }; };   // where the mouse is on the record, and whether the cover is in front of it there
+  let next = null, rpm = 0, key = null, keyWas = null;
+  const put = (im, turn) => { U.uWas.value?.dispose(); U.uWas.value = null; if (turn) U.uWas.value = U.uArt.value; else U.uArt.value?.dispose(); U.uTurn.value = turn ? 0 : 1;
+    im ||= record(); keyWas = turn ? [U.uK1.value.toArray(), U.uK2.value.toArray()] : null; key = keys(im);
+    const t = U.uArt.value = new THREE.Texture(im); t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4; t.needsUpdate = true; };
   const E = { c: r.domElement, U, cam, r,
     size(w, h) { W = w; H = h; const k = S?.scale || 1; w = Math.round(w * k); h = Math.round(h * k); r.setSize(w, h, false); comp.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); U.uPR.value = h / 720; U.uAspect.value = w / h; },
     show(id) {
-      if (now === id) return; now = id; drop(); E.size(W, H);
+      if (now === id) return; now = id; hand = null; loose = 0; drop(); E.size(W, H);
       const shape = /^holo-(.+)/.exec(id)?.[1]; S = shape ? hologram(U, shape) : (FLAT[id] || SCENES[id])(U); if (shape) U.uOpen.value = 0; at.yaw = at.pitch = at.vy = at.vp = 0; cam.fov = 52; scene.background = S.bg ? new THREE.Color(S.bg) : clear ? null : new THREE.Color(0); scene.add(S.group); cam.updateProjectionMatrix(); cam.position.set(0, 2, 14); cam.rotation.set(0, 0, 0); bloom.strength = S.bloom ?? .75; E.size(W, H);
     },
-    art(im) { U.uArt.value?.dispose(); const t = U.uArt.value = new THREE.Texture(im || record()); t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4; t.needsUpdate = true; },
+    // a scene with `swap` turns from the old cover into the new one. A song skipped meanwhile waits its turn (only the last one), and "no cover" waits 1.5 s: Windows often says so between two songs
+    art(im) { if (S?.swap && U.uArt.value) next = { im, wait: im ? 0 : 1.5 }; else { next = null; put(im); } },
+    grab(u, v) { const p = S?.disc && under(u, v); if (!p || p.r > 1 || p.hid) return false; hand = p; pend = 0; return true; },
+    drag(u, v) { const p = hand && S?.disc && under(u, v); if (!p) return; if (p.r > .06 && p.r < 4) pend += Math.atan2(Math.sin(p.a - hand.a), Math.cos(p.a - hand.a)); hand = p; },   // clockwise is forwards
+    drop() { if (hand) { hand = null; loose = .001; } },
+    get hand() { return hand || loose ? rpm / RPM : null; },   // how fast it's being turned (1 = as usual), or null: it runs by itself
     turn(dx, dy) { at.vy = -dx * .3; at.vp = dy * .3; at.yaw -= dx * .006; at.pitch += dy * .006; },
     step(dt, A) {
       for (let i = 0; i < N * 4; i++) { const p = i / 4, k = p | 0, f = p - k; spec[i] = 255 * (A.spec[k] * (1 - f) + (A.spec[k + 1] ?? A.spec[k]) * f); } specT.needsUpdate = true;
       U.uTime.value += dt; U.uBass.value = A.bass; U.uMid.value = A.mid; U.uTreble.value = A.treble; U.uBeat.value = A.pulse; U.uDrop.value = A.drop; U.uFlow.value = A.flow; U.uSwell.value = A.swell; waveB.set(A.wave); waveT.needsUpdate = true; if (U.uOpen && !clear) U.uOpen.value = Math.min(1, U.uOpen.value + dt / 1.1);
       rowT += dt; let n = Math.min(8, Math.floor(rowT / .024)); rowT -= n * .024; for (; n > 0; n--) { row = (row + 1) % 128; for (let i = 0; i < N; i++) hist[row * N + i] = 255 * A.spec[i]; histT.needsUpdate = true; } U.uRow.value = (row + .5) / 128;
+      if (hand) { rpm += (Math.max(-5 * RPM, Math.min(5 * RPM, pend / dt)) - rpm) * (1 - Math.exp(-dt * 16)); U.uSpin.value += pend; pend = 0; }
+      else { if (loose) { loose += dt; if (loose > 2 && Math.abs(rpm / RPM - 1) < .02 || loose > 8) loose = 0; } rpm += ((loose || A.level > .03 ? RPM : 0) - rpm) * (1 - Math.exp(-dt * (loose ? .95 : 1.2))); U.uSpin.value += dt * rpm; } U.uSpin.value %= 2 * Math.PI;   // the records: up to speed with the music, slowly to a stop without
+      if (U.uTurn.value < 1) { U.uTurn.value = S?.swap ? Math.min(1, U.uTurn.value + dt / S.swap) : 1; if (U.uTurn.value === 1) { U.uWas.value?.dispose(); U.uWas.value = null; } }
+      else if (next && (next.wait -= dt) <= 0) { const { im } = next; next = null; put(im, !!S?.swap); }
+      if (key) { const k = U.uTurn.value, e = k * k * (3 - 2 * k); [U.uK1, U.uK2].forEach((u, i) => u.value.setRGB(...key[i].map((v, j) => keyWas ? keyWas[i][j] * (1 - e) + v * e : v))); }
       if (!S) return; if (S.cam) S.cam(cam, U.uTime.value, A); else if (S.orbit) { const [d, h, v] = S.orbit, k = Math.exp(-dt * 2.2); at.yaw += dt * (v * (1 + A.level) + at.vy); at.pitch += dt * at.vp; at.vy *= k; at.vp *= k;
         const rest = Math.asin(h / Math.hypot(d, h)) + Math.sin(U.uTime.value * .13) * .04, p = Math.max(-1.45, Math.min(1.45, rest + at.pitch)), R = Math.hypot(d, h); at.pitch = p - rest; cam.position.set(Math.sin(at.yaw) * Math.cos(p) * R, Math.sin(p) * R, Math.cos(at.yaw) * Math.cos(p) * R); cam.lookAt(0, 0, 0); }
       cam.updateMatrixWorld(); U.uInvProj.value.copy(cam.projectionMatrixInverse); U.uCamWorld.value.copy(cam.matrixWorld); S.update?.(dt, A, U, cam); if (clear) r.render(scene, cam); else comp.render(dt);
     },
-    end() { drop(); U.uArt.value?.dispose(); comp.dispose(); r.dispose(); r.forceContextLoss(); } };
+    end() { drop(); U.uArt.value?.dispose(); U.uWas.value?.dispose(); comp.dispose(); r.dispose(); r.forceContextLoss(); } };
   return E;
 }
 
@@ -64,11 +92,15 @@ export function create({ w = 1280, h = 720 } = {}) {
     set(i) { i ??= null; if (i === id || i && !ALL.has(i)) return; const c = id && eng[kind(id)]?.c; if (c && !bad && fade > .5) { still = canvas(W, H); try { V.draw(still.getContext('2d'), 0, 0, W, H); } catch { still = null; } } id = i; bad = null; fade = still ? 0 : 1; },
     art(im) { im ||= null; if (im === pic) return; pic = im; eng.three?.art(pic); },   // the playing cover: a picture or canvas, null = none
     turn(dx, dy) { if (LIST.find(x => x.id === id)?.spin) eng.three?.turn(dx, dy); },   // pixels the mouse moved while it held the scene
+    // the record in a scene that has one, at (u, v) = 0 to 1 across the picture
+    grab: (u, v) => id && !MILK[id] && eng.three?.grab(u, v) || false, drag(u, v) { eng.three?.drag(u, v); }, drop() { eng.three?.drop(); }, get hand() { return eng.three?.hand ?? null; },
     step(dt, spec, wave) { A.hear(spec, wave, dt); fade = Math.min(1, fade + dt / .8); if (fade === 1) still = null; if (!id || bad) return; const k = kind(id); try { const e = get(k); e.show(id); e.step(dt, A); } catch (e) { bad = String(e?.message || e); console.log('[vis]', id, bad); } },
     draw(x, l, t, a, b) { const c = id && eng[kind(id)]?.c; if (c && !bad) { const s = CALM[id]; if (s) x.filter = `brightness(${s[0]}) saturate(${s[1]})`; x.drawImage(c, l, t, a, b); if (s) x.filter = 'none'; } if (still) { const g = x.globalAlpha; x.globalAlpha = g * (1 - fade * fade * (3 - 2 * fade)); x.drawImage(still, l, t, a, b); x.globalAlpha = g; } },
     end() { for (const k in eng) { eng[k].end(); delete eng[k]; } still = null; id = null; } };
   return V;
 }
+// tells the companion how the record is being turned, one message at a time. post(speed or null) may return a promise
+export function handOff(V, post) { let busy = false, was = null, at = 0; return () => { const h = V.hand, t = performance.now(); if (busy || h === null && was === null || t - at < 24) return; busy = true; was = h; at = t; Promise.resolve(post(h === null ? null : +h.toFixed(3))).catch(() => {}).then(() => { busy = false; }); }; }
 // keeps V's cover up to date in the companion's pages while a scene that shows it is on. ask: gives the cover's address
 const ARTY = new Set([...LIST.filter(x => x.art).map(x => x.id), ...HOLOS.filter(x => x.art).map(x => 'holo-' + x.id)]);
 export function covers(V, ask) { let url, id = null, at = 0; const T = setInterval(async () => { if (!ARTY.has(V.id)) { id = V.id; return; } if (V.id === id && Date.now() - at < 4000) return; id = V.id; at = Date.now(); const u = await Promise.resolve(ask()).catch(() => url) || null; if (u === url) return; url = u; if (!u) return V.art(null); const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => u === url && V.art(im); im.onerror = () => { if (u === url) url = undefined; }; im.src = u; }, 300); return () => clearInterval(T); }

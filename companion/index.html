@@ -1341,7 +1341,9 @@ menuEl.addEventListener('input', e => { if (e.target.id === 'fq') { fq = e.targe
 // the ☰ menu's switches: name, what it does, is it on, the settings once it's flipped
 const SWS = {
   avatar: ['Avatar', 'xxtremegoku himself. Off = plain boxes, and only messages you need', s => !s.noAvatar, s => ({ ...s, noAvatar: !s.noAvatar })],
-  float: ['Float in space', 'He drifts weightless about the wallpaper, with or without music, instead of changing poses. Click him for a push', s => !!s.float, s => ({ ...s, float: !s.float })] };
+  float: ['Float in space', 'He drifts weightless about the wallpaper, with or without music, instead of changing poses. Click him for a push', s => !!s.float, s => ({ ...s, float: !s.float })],
+  vinyl: ['Vinyl sound', 'With Cover Sculpture on, Spotify plays through the record: grab it and turn it. Clockwise is faster, anticlockwise backwards. The sound runs a few seconds behind Spotify', s => !!s.vinyl, s => ({ ...s, vinyl: !s.vinyl })],
+  tag: ['Credit tag', 'The //quanmadethis that drifts across the wallpaper, whichever visualiser is on', s => !s.noTag, s => ({ ...s, noTag: !s.noTag })] };
 const swRow = (k, s) => { const [n, t, get] = SWS[k], on = get(s); return `<div class="it" data-act="${k}" role="switch" aria-checked="${on}" title="${t}">${n} <span class="sw${on ? ' on' : ''}">${on ? 'ON' : 'OFF'}</span></div>`; };
 function renderMenu(m) {
   menuEl.classList.toggle('wide', mview === 'models' || mview === 'focus' || mview === 'night');
@@ -1366,7 +1368,7 @@ function renderMenu(m) {
     (changed ? `<div class="it go" data-act="confirm">CONFIRM · ${up(m.providers[p])}${pend.model ? ' · ' + esc(up((models.find(x => x[0] === pend.model) || [, pend.model])[1])) : ''}${restyle ? ' · ' + up(pend.style) + ' STYLE' : ''}</div>` : '') +
     '<div class="sep"></div>' +
     (G ? '<div class="it off">Models &amp; updates · off in game mode</div>' : `<div class="it" data-act="models">Models &amp; updates${(m.updates || []).length ? ` <span class="cnt">${m.updates.length}</span>` : ''}</div>`) +
-    '<div class="sep"></div>' + swRow('avatar', m.st) + (m.st.noAvatar ? '' : swRow('float', m.st)) +
+    '<div class="sep"></div>' + swRow('avatar', m.st) + (m.st.noAvatar ? '' : swRow('float', m.st)) + swRow('vinyl', m.st) + swRow('tag', m.st) +
     '<div class="it" data-act="restart">Restart</div><div class="it quit" data-act="quit">Quit</div>';
   placeMenu();
 }
@@ -1446,7 +1448,7 @@ function alertHim(src) {
   bangSound(); cc.act('alert', 5000); clearTimeout(alertT); alertT = setTimeout(endAlert, 5000);
 }
 function endAlert() { if (!alertOn) return; alertOn = false; clearTimeout(alertT); cameoUntil = 0; cameoEl.matches('.plain') ? plainOff() : cameoEl.className = ''; cc.act('alert', 0); }
-cc.on('alert-off', endAlert);
+cc.on('alert-off', endAlert); cc.on('bang', () => alertHim());
 function bangSound() {                           // the '!' chime: two soft rising sine notes, gentle attack, quiet, short tail
   ac.resume(); const t = ac.currentTime, lp = new BiquadFilterNode(ac, { type: 'lowpass', frequency: 3200 }); lp.connect(ac.destination);
   [[880, 0], [1318.5, .09]].forEach(([f, a]) => {

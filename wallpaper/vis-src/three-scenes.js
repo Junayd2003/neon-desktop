@@ -2,8 +2,8 @@
 import * as THREE from 'three';
 export const C = { a: '#2f6bff', b: '#ff2e6a', c: '#00f0ff' };
 export const uniforms = () => ({ uTime: { value: 0 }, uBass: { value: 0 }, uMid: { value: 0 }, uTreble: { value: 0 }, uBeat: { value: 0 }, uDrop: { value: 0 }, uFlow: { value: 0 }, uSwell: { value: 0 }, uAspect: { value: 1.78 }, uPR: { value: 1 },
-  uC1: { value: new THREE.Color(C.a) }, uC2: { value: new THREE.Color(C.b) }, uC3: { value: new THREE.Color(C.c) }, uInvProj: { value: new THREE.Matrix4() }, uCamWorld: { value: new THREE.Matrix4() }, uSpec: { value: null }, uHist: { value: null }, uWave: { value: null }, uArt: { value: null }, uRow: { value: 0 } });
-const HEAD = 'uniform float uTime,uBass,uMid,uTreble,uBeat,uDrop,uFlow,uSwell,uAspect,uRow,uPR; uniform vec3 uC1,uC2,uC3; uniform sampler2D uSpec,uHist,uWave,uArt;\n';
+  uC1: { value: new THREE.Color(C.a) }, uC2: { value: new THREE.Color(C.b) }, uC3: { value: new THREE.Color(C.c) }, uInvProj: { value: new THREE.Matrix4() }, uCamWorld: { value: new THREE.Matrix4() }, uSpec: { value: null }, uHist: { value: null }, uWave: { value: null }, uArt: { value: null }, uWas: { value: null }, uTurn: { value: 1 }, uSpin: { value: 0 }, uK1: { value: new THREE.Color(1, 1, 1) }, uK2: { value: new THREE.Color(1, 1, 1) }, uRow: { value: 0 } });
+const HEAD = 'uniform float uTime,uBass,uMid,uTreble,uBeat,uDrop,uFlow,uSwell,uAspect,uRow,uPR,uTurn,uSpin; uniform vec3 uC1,uC2,uC3,uK1,uK2; uniform sampler2D uSpec,uHist,uWave,uArt,uWas;\n';
 export const NOISE = `
 float hash(vec3 p){ p = fract(p*0.3183099+.1); p *= 17.0; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
 float noise(vec3 x){ vec3 i=floor(x), f=fract(x); f=f*f*(3.0-2.0*f);
@@ -14,10 +14,24 @@ float fbm(vec3 p){ float a=.5, s=0.; for(int i=0;i<5;i++){ s+=a*noise(p); p=p*2.
 vec3 stars(vec3 d){ vec3 c=vec3(0); for(int i=0;i<2;i++){ vec3 q=d*(180.0+float(i)*220.0); vec3 id=floor(q); float h=hash(id);
   if(h>0.985){ vec3 f=fract(q)-.5; c+=vec3(.8,.85,1.)*smoothstep(.12,.0,length(f))*(h-.985)*60.0; } } return c; }
 `;
-// the playing album's cover: art(where, how blurred), and tint(angle) = its colour over there, neon where the cover is grey or black
+// the playing album's cover: art(where, how blurred), and tint(angle) = its colour over there, the cover's own two strongest colours (uK1, uK2: keys() in index.js) where it is grey or black
 export const ART = `vec3 lin(vec3 c){ return c*c*(.3+.7*c); } vec3 art(vec2 u,float b){ return lin(texture2D(uArt,clamp(u,.002,.998),b).rgb); }
-  vec3 vivid(vec3 k,float t){ float m=max(k.r,max(k.g,k.b)), n=min(k.r,min(k.g,k.b)); return mix(mix(uC3,uC2,.5+.5*sin(t)),k/max(m,.02),smoothstep(.01,.07,m)*smoothstep(.15,.45,1.-n/max(m,.001))); } vec3 tint(float t){ return vivid(art(.5+.32*vec2(sin(t),cos(t)),5.),t); }\n`;
+  vec3 vivid(vec3 k,float t){ float m=max(k.r,max(k.g,k.b)), n=min(k.r,min(k.g,k.b)); return mix(mix(uK1,uK2,.5+.5*sin(t)),k/max(m,.02),smoothstep(.01,.07,m)*smoothstep(.15,.45,1.-n/max(m,.001))); } vec3 tint(float t){ return vivid(art(.5+.32*vec2(sin(t),cos(t)),5.),t); }\n`;
 export const ARTV = ART.replace('texture2D(uArt,clamp(u,.002,.998),b)', 'textureLod(uArt,u,b)');   // the same for a vertex shader
+// for a scene with `swap`: uWas is the last song's cover, uTurn runs 0 to 1 while the new one takes over. artNow and tintNow are on their way from one to the other
+const swap = s => s + s.match(/vec3 art\(.*?\}/)[0].replace('art(', 'artWas(').replace('uArt', 'uWas') + ` vec3 artNow(vec2 u,float b){ return mix(artWas(u,b),art(u,b),smoothstep(0.,1.,uTurn)); }
+  vec3 tintNow(float t){ return mix(vivid(artWas(.5+.32*vec2(sin(t),cos(t)),5.),t),tint(t),smoothstep(0.,1.,uTurn)); }
+  // bright covers: dim(colour, from, top) = how much to turn it down so its brightness levels off under top; anything darker than from is left alone. avg: a cover's average colour, from 9 spots of a small copy (the smallest copy leaves out the edges)
+  float dim(vec3 k,float a,float b){ float l=dot(k,vec3(.2126,.7152,.0722)); return l<=a?1.:(a+(b-a)*(1.-exp((a-l)/(b-a))))/l; } vec3 avg(sampler2D m){ vec3 c=vec3(0.); for(int i=0;i<9;i++) c+=textureLod(m,(vec2(i%3,i/3)*2.+1.)/6.,7.).rgb/9.; return c; } vec3 mean(sampler2D m){ return lin(avg(m)); }
+  // how much light a cover gives off: a black one with some colour in it little, one with no dark in it all of it
+  // the light round the cover at v (from its middle, in its plane)
+  vec3 haloAt(vec2 v){ vec2 e=clamp(v,-2.7,2.7); float d=length(v-e); vec3 k=artNow(.5+e/5.4*.7,6.); k=mix(k,vivid(k,atan(v.x,v.y))*.5,.45); k*=dim(k,.22,.32); return k*(exp(-d*2.6)*1.15+exp(-d*.85)*.42)*smoothstep(4.6,2.6,d); }
+  // how much of the cover's light reaches w: the record (radius 3.5, at -2.6) is solid, so under it is its shadow, with a soft edge that widens with depth
+  float lit(vec3 w){ float d=-2.6-w.y, r=length(w.xz); return d<0.?1.:1.-mix(smoothstep(0.,1.8,d),1.,smoothstep(3.6,2.8,r))*smoothstep(6.+5.*d,3.2+.8*d,r); }
+  // the glow is a flat sheet: seen from its edge it would be a hard line, so it fades as it turns away. v: towards the camera, n: the way the sheet faces
+  float facing(vec3 v, vec3 n){ return smoothstep(.03,.5,abs(dot(normalize(v),n))); }
+  float glows(sampler2D m){ vec3 c=avg(m); return mix(.22,1.,smoothstep(.08,.75,max(c.r,max(c.g,c.b)))); } float power(){ return mix(glows(uWas),glows(uArt),smoothstep(0.,1.,uTurn)); }\n`;
+const SWAP = swap(ART), SWAPV = swap(ARTV);
 const add = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending };
 const shader = (U, vertexShader, fragmentShader, more) => new THREE.ShaderMaterial({ uniforms: U, vertexShader: HEAD + vertexShader, fragmentShader: HEAD + fragmentShader, ...add, ...more });
 const DOT = 'varying vec3 vCol; varying float vA; void main(){ vec2 c=gl_PointCoord-.5; float a=smoothstep(.5,.0,length(c)); gl_FragColor=vec4(vCol*a*a*vA,1.); }';
@@ -30,25 +44,43 @@ function rayQuad(U, frag) {
 }
 export const flatQuad = (U, frag) => loose(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), shader(U, 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }', 'varying vec2 vUv; ' + frag, { depthTest: false })));
 // scale: drawn at this part of the size and enlarged, for scenes that are heavy on the graphics card (measured: at full size these took 19 ms a picture)
+// swap: seconds a new song's cover takes to replace the old one (none: at once)
+// disc: [height, radius] of a record you can grab
 // each: { group, orbit: [distance, height, speed] = the camera circles it and you can drag it round, update(dt, A, U, camera) }
 export const SCENES = {
   // the cover, cut into tiles that the music pushes out from the middle, with its own colours as dust and rings of bars around it
   relief(U) {
     const n = 26, at = new Float32Array(n * n * 2); for (let i = 0; i < n * n; i++) at.set([i % n, Math.floor(i / n)], i * 2);
     const box = new THREE.BoxGeometry(1, 1, 1); box.setAttribute('aAt', new THREE.InstancedBufferAttribute(at, 2));
-    const tiles = loose(new THREE.InstancedMesh(box, shader(U, `attribute vec2 aAt; varying vec2 vU; varying vec3 vN; varying float vOut; void main(){ vec2 g=(aAt+.5)/${n}.; float r=length(g-.5)*1.4, v=texture2D(uHist,vec2(.04+r*.55,fract(uRow-r*.3))).r; vOut=v*v*(1.1-r*.35)+uBeat*.12*(1.-r); vU=g+position.xy/${n}.; vN=normal;
-      gl_Position=projectionMatrix*modelViewMatrix*vec4((g-.5)*5.4+position.xy*5.4/${n}.*.985,position.z*.5+vOut*1.1*step(0.,position.z)-.1,1.); }`, `varying vec2 vU; varying vec3 vN; varying float vOut; ${ART} void main(){ vec3 c=art(vU,0.); c*=vN.z>.5?.74+vOut*.16:vN.z<-.5?.8:.3+vOut*.5; gl_FragColor=vec4(c,1.); }`, { transparent: false, depthWrite: true, blending: THREE.NormalBlending }), n * n));
+    const tiles = loose(new THREE.InstancedMesh(box, shader(U, `attribute vec2 aAt; varying vec2 vU; varying vec3 vN; varying float vOut,vNew; void main(){ vec2 g=(aAt+.5)/${n}.; float r=length(g-.5)*1.4, v=texture2D(uHist,vec2(.04+r*.55,fract(uRow-r*.3))).r; vOut=v*v*(1.1-r*.35)+uBeat*.12*(1.-r); vU=g+position.xy/${n}.; vN=normal;
+      float p=smoothstep(0.,1.,clamp(uTurn*1.9-r*.9,0.,1.)), up=sin(p*3.14159), w=3.14159*(p<.5?p:p-1.); vNew=smoothstep(.35,.65,p);   // a new song: each tile lifts and flips, the middle first. It changes picture while it is edge-on
+      vec3 q=vec3(position.xy*5.4/${n}.*.985,(position.z*.5+vOut*1.1*step(0.,position.z)-.1)*(1.-.8*up)); q.xz=vec2(q.x*cos(w)+q.z*sin(w),q.z*cos(w)-q.x*sin(w)); q.z+=up*.7;
+      gl_Position=projectionMatrix*modelViewMatrix*vec4(vec3((g-.5)*5.4,0.)+q,1.); }`, `varying vec2 vU; varying vec3 vN; varying float vOut,vNew; ${SWAP} void main(){ vec3 c=mix(artWas(vU,0.)*dim(mean(uWas),.35,.7),art(vU,0.)*dim(mean(uArt),.35,.7),vNew); c*=vN.z>.5?.74+vOut*.16:vN.z<-.5?.8:.3+vOut*.5; gl_FragColor=vec4(c,1.); }`, { transparent: false, depthWrite: true, blending: THREE.NormalBlending }), n * n));
     const m = 5200, pos = new Float32Array(m * 3), k = new Float32Array(m); for (let i = 0; i < m; i++) { const a = Math.random() * 6.2832; pos.set([a, 4.3 + Math.random() ** 1.6 * 6, (Math.random() - .5) * 2], i * 3); k[i] = Math.random(); }
-    const dust = loose(new THREE.Points(geo([['position', pos, 3], ['aK', k, 1]]), shader(U, `attribute float aK; varying vec3 vCol; varying float vA; ${ARTV} void main(){ float a=position.x+uFlow*.5/sqrt(position.y), lv=texture2D(uSpec,vec2(fract(aK*7.)*.9+.03,.5)).r, r=position.y+lv*.5; vec4 mv=modelViewMatrix*vec4(cos(a)*r,position.z*(.18+uSwell*.5)*(.4+r*.12),sin(a)*r,1.); gl_Position=projectionMatrix*mv;
-      gl_PointSize=uPR*(28.+lv*46.)/-mv.z*(.6+aK*.9); vCol=tint(aK*6.28); vA=.3+lv*1.5; }`, DOT)));
+    const dust = loose(new THREE.Points(geo([['position', pos, 3], ['aK', k, 1]]), shader(U, `attribute float aK; varying vec3 vCol; varying float vA; ${SWAPV} void main(){ float a=position.x+uFlow*.5/sqrt(position.y), lv=texture2D(uSpec,vec2(fract(aK*7.)*.9+.03,.5)).r, r=position.y+lv*.5; vec4 mv=modelViewMatrix*vec4(cos(a)*r,position.z*(.18+uSwell*.5)*(.4+r*.12),sin(a)*r,1.); gl_Position=projectionMatrix*mv;
+      gl_PointSize=uPR*(28.+lv*46.)/-mv.z*(.6+aK*.9); vCol=tintNow(aK*6.28); float far=(r-4.)*.42; vA=(.3+lv*1.5)*(.05+1.35/(1.+far*far*far))*power(); }`, DOT)));
     const q = 160, bars = new Float32Array(q * 6), e = new Float32Array(q * 2); for (let i = 0; i < q; i++) { const a = i / q * 6.2832; for (let j = 0; j < 2; j++) { bars.set([Math.cos(a), i / q, Math.sin(a)], (i * 2 + j) * 3); e[i * 2 + j] = j; } }
-    const ring = loose(new THREE.LineSegments(geo([['position', bars, 3], ['aE', e, 1]]), shader(U, `attribute float aE; varying vec3 vCol; ${ARTV} void main(){ float f=abs(position.y*2.-1.), lv=texture2D(uSpec,vec2(f*.8+.02,.5)).r; vec3 p=vec3(position.x,0.,position.z)*4.25; p.y+=aE*(.05+lv*1.3)-.02; gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.); vCol=tint(position.y*6.28)*(.35+lv*1.4)*(1.-aE*.5); }`, 'varying vec3 vCol; void main(){ gl_FragColor=vec4(vCol,1.); }')));
+    const ring = loose(new THREE.LineSegments(geo([['position', bars, 3], ['aE', e, 1]]), shader(U, `attribute float aE; varying vec3 vCol; ${SWAPV} void main(){ float f=abs(position.y*2.-1.), lv=texture2D(uSpec,vec2(f*.8+.02,.5)).r; vec3 p=vec3(position.x,0.,position.z)*4.25; p.y+=aE*(.05+lv*1.3)-.02; gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.); vCol=tintNow(position.y*6.28)*(.35+lv*1.4)*(1.-aE*.5)*power(); }`, 'varying vec3 vCol; void main(){ gl_FragColor=vec4(vCol,1.); }')));
     // the glow: light in the colours of the cover's edge, on a sheet behind the tiles, so it never lands on the picture
-    const halo = loose(new THREE.Mesh(new THREE.PlaneGeometry(15, 15), shader(U, 'varying vec2 vP; void main(){ vP=position.xy; gl_Position=projectionMatrix*modelViewMatrix*vec4(position.xy,-.45,1.); }', `varying vec2 vP; ${ARTV} void main(){ vec2 e=clamp(vP,-2.7,2.7), o=vP-e; float d=length(o); vec3 k=art(.5+e/5.4*.7,6.); k=mix(k,vivid(k,atan(vP.x,vP.y))*.5,.45); gl_FragColor=vec4(k*(exp(-d*2.6)*1.15+exp(-d*.85)*.42)*(.62+uSwell*.55+uBeat*.3)*smoothstep(4.6,2.6,d),1.); }`, { side: THREE.DoubleSide }))); tiles.add(halo);
-    // the light in the room belongs to the scene, not the screen: its colours pass by as you turn, and its bright side wanders slowly
-    const back = rayQuad(U, `${ART} void main(){ vec3 rd=viewRay(), L=normalize(vec3(sin(uTime*.11)*.9,.2+.35*sin(uTime*.07),-1.)); float k=.5+.5*dot(rd,L); gl_FragColor=vec4(art(.5+rd.xy*.4,7.)*(.06+uSwell*.08)*(.55+.6*k*k*k),1.); }`); back.renderOrder = -1; back.material.transparent = false;   // drawn before the cover: as a see-through layer it would come after it and add its light on top
-    ring.position.y = -1.9; dust.rotation.z = .1;
-    const group = new THREE.Group(); group.add(back, tiles, dust, ring); return { orbit: [10, 1.3, 0], bloom: .06, group, update: (dt, A) => { const t = U.uTime.value; tiles.rotation.set(Math.sin(t * .17) * .06, Math.sin(t * .23) * .42, 0); ring.rotation.y += dt * (.1 + A.bass * .3); } };
+    const halo = loose(new THREE.Mesh(new THREE.PlaneGeometry(15, 15), shader(U, 'varying vec2 vP; varying vec3 vW,vN; void main(){ vP=position.xy; vN=mat3(modelMatrix)*vec3(0.,0.,1.); vW=(modelMatrix*vec4(position.xy,-.45,1.)).xyz; gl_Position=projectionMatrix*modelViewMatrix*vec4(position.xy,-.45,1.); }', `varying vec2 vP; varying vec3 vW,vN; ${SWAPV} void main(){ gl_FragColor=vec4(haloAt(vP)*lit(vW)*facing(cameraPosition-vW,normalize(vN))*(.62+uSwell*.55+uBeat*.3)*power(),1.); }`, { side: THREE.DoubleSide }))); tiles.add(halo);
+    // the space around it is a void: black, but for thin haze that catches the cover's light near it and loses it with distance. It belongs to the scene, not the screen, so it passes by as you turn
+    const back = rayQuad(U, `${SWAPV} void main(){ vec3 rd=viewRay(), p=cameraPosition-rd*dot(cameraPosition,rd)-vec3(0.,.35,0.); float d=length(p-clamp(p,vec3(-2.7,-2.7,-.3),vec3(2.7,2.7,.3))), haze=fbm3(p*.42+vec3(uTime*.03,-uTime*.02,uTime*.025)); vec3 c=artNow(.5+clamp(p.xy/5.4,-.5,.5)*.7,6.);
+      gl_FragColor=vec4(c*dim(c,.22,.32)*power()*lit(p+vec3(0.,.35,0.))*exp(-d*.62)*(.25+1.1*smoothstep(.25,.75,haze))*(.2+uSwell*.22),1.); }`); back.renderOrder = -1; back.material.transparent = false;   // drawn before the cover: as a see-through layer it would come after it and add its light on top
+    // the record it stands over: the cover is its label, and the cover's light runs along the grooves and mirrors in them. uSpin: index.js, it slows down when the music stops
+    const vinyl = loose(new THREE.Mesh(new THREE.CircleGeometry(1, 128), shader(U, 'varying vec3 vP; void main(){ vP=vec3(position.x*3.5,-2.6,-position.y*3.5); gl_Position=projectionMatrix*modelViewMatrix*vec4(vP,1.); }', `varying vec3 vP; ${SWAPV} void main(){ vec2 p=vP.xz/3.5; float r=length(p), s=sin(uSpin), o=cos(uSpin), a=atan(p.x,p.y); vec2 q=vec2(o*p.x+s*p.y,o*p.y-s*p.x);
+      vec3 V=normalize(cameraPosition-vP), H=normalize(normalize(vec3(0.,.35,0.)-vP)+V), T=vec3(-p.y,0.,p.x)/max(r,.001); vec3 avgC=artNow(.5+vec2(p.x,-.3)*.6,6.); avgC*=dim(avgC,.22,.32);
+      float x=r*330., line=mix(.5+.5*sin(x),.5,smoothstep(.8,2.6,fwidth(x))), track=smoothstep(.004,.009,abs(fract(r*7.3)-.5)/7.3), groove=smoothstep(.39,.42,r)*smoothstep(.985,.97,r)*track, v=texture2D(uHist,vec2(.04+r*.5,fract(uRow-r*.3))).r, th=dot(T,H);
+      vec3 c=vec3(.006)+(avgC*(.05+pow(max(0.,1.-th*th),90.)*.95)*(.35+.65*line)+tintNow(a)*v*v*.16*line)*groove*power()+avgC*smoothstep(.02,.0,abs(r-.985))*.35*power();
+      float w=sin(uTime*.23)*.42, cw=cos(w), sw=sin(w); vec3 R=-V; R.y=-R.y; float tz=vP.z+2.95*sin(sin(uTime*.17)*.06); vec2 P2=vec2(cw*vP.x-sw*tz,sw*vP.x+cw*tz), R2=vec2(cw*R.x-sw*R.z,sw*R.x+cw*R.z); float t=-P2.y/R2.y; vec2 h=vec2(P2.x+R2.x*t,vP.y-.35+R.y*t)/5.4; vec2 e=smoothstep(1.05,0.,abs(h));   // a blurred mirror image that fades out: a hard end would look like a shadow
+      vec3 m=artNow(.5+clamp(h,-.45,.45),5.); c+=m*dim(m,.35,.7)*e.x*e.y*.2*smoothstep(0.,.6,t)*(.5+.5*groove);
+      // the glow behind the cover lands on the record: as bright as the glow itself where they meet, then scattered forward over the grooves, softer and wider the further it gets
+      // the side the camera is on meets the sheet at its full brightness; the far side is seen through the sheet, so there it starts from nothing
+      float z=(P2.y+.45)*sign(sw*cameraPosition.x+cw*cameraPosition.z), near=abs(z), fall=1./(1.+near*.55+near*near*.4)*(z<0.?1.-facing(cameraPosition-vP,vec3(sw,0.,cw))*exp(-near*1.6):1.); vec3 g=vec3(0.); for(int i=-3;i<=3;i++) g+=haloAt(vec2(P2.x+float(i)*(.1+near*.5),vP.y-.35))*(4.-abs(float(i)))/16.;
+      g*=(.62+uSwell*.55+uBeat*.3)*power()*fall; c+=g*mix(1.,.62+.38*line,smoothstep(0.,.6,near))*smoothstep(1.,.96,r);
+      vec3 l=artNow(.5+vec2(q.x,-q.y)/.72,1.); l=l*dim(l,.35,.7)*(.6+uSwell*.12)+g*.3; c=mix(c,l,smoothstep(.362,.356,r)); c*=smoothstep(.016,.021,r); if(cameraPosition.y<vP.y) c=vec3(.006);   // its underside: the light is all on the other side
+      gl_FragColor=vec4(c,1.); }`, { transparent: false, depthWrite: true, blending: THREE.NormalBlending, side: THREE.DoubleSide })));
+    tiles.position.y = .35; ring.position.y = -2.6; ring.scale.set(.92, 1, .92); dust.rotation.z = .1;
+    const group = new THREE.Group(); group.add(back, tiles, vinyl, dust, ring); return { orbit: [10, 1.3, 0], swap: 2.4, disc: [-2.6, 3.5], bloom: .06, group, update: (dt, A) => { const t = U.uTime.value; tiles.rotation.set(Math.sin(t * .17) * .06, Math.sin(t * .23) * .42, 0); ring.rotation.y += dt * (.1 + A.bass * .3); } };
   },
   // light is bent the way a real one bends it. The bass runs outward through the disk; shooting stars pass behind and are bent too
   blackhole(U) {

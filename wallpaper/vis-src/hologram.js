@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { NOISE, ARTV } from './three-scenes.js';
 const glow = { transparent: true, depthWrite: false, depthTest: false, premultipliedAlpha: true, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor };
-const HEAD = 'uniform float uTime,uBass,uMid,uTreble,uBeat,uFlow,uSwell,uPR,uOpen,uRow,uLin; uniform vec3 uC1,uC2,uC3; uniform sampler2D uSpec,uHist,uArt; float lv(float f){ return texture2D(uSpec,vec2(clamp(f,0.,1.)*.92+.03,.5)).r; }\n', OUT = 'gl_FragColor=vec4(c,min(1.,max(c.r,max(c.g,c.b))));';
+const HEAD = 'uniform float uTime,uBass,uMid,uTreble,uBeat,uFlow,uSwell,uPR,uOpen,uRow,uLin,uSpin; uniform vec3 uC1,uC2,uC3,uK1,uK2; uniform sampler2D uSpec,uHist,uArt; float lv(float f){ return texture2D(uSpec,vec2(clamp(f,0.,1.)*.92+.03,.5)).r; }\n', OUT = 'gl_FragColor=vec4(c,min(1.,max(c.r,max(c.g,c.b))));';
 const FAR = 'vF=.35+.9*smoothstep(-2.4,2.4,mv.z+9.); gl_Position=projectionMatrix*mv;', LINE = `varying vec3 vC; varying float vF; void main(){ vec3 c=vC*vF; ${OUT} }`, V = 'varying vec3 vC; varying float vF; ';   // the near side is brighter than the far side
 const strip = (n, m) => { const pos = [], idx = []; for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) { pos.push(i / n, j, 0); idx.push(j * n + i, j * n + (i + 1) % n); } return [pos, idx]; };   // m closed lines of n points
 
@@ -18,6 +18,17 @@ const SHAPES = {
     m.side = THREE.DoubleSide; m.blendDst = m.blendDstAlpha = THREE.OneMinusSrcAlphaFactor;   // solid: the picture itself, not light added to what is behind it
     const face = new THREE.Mesh(new THREE.PlaneGeometry(2 * S, 2 * S), m); face.renderOrder = -1; let t = 0;
     return [[face, frames, bars], (dt, A, spin) => { t += dt * (.5 + A.mid * .35); spin.rotation.y = t - .42 * Math.sin(2 * t); }];
+  },
+  // a record with the playing cover as its label. The song runs outward through the grooves and lifts them; it slows down when the music stops
+  vinyl(L, mat) {
+    const [pos, idx] = strip(180, 15), R = '2.1', grooves = L(pos, idx, mat(`${V} ${ARTV} void main(){ float a=position.x*6.28318, k=(position.y+.5)/15., r=.46+k*.53, v=texture2D(uHist,vec2(.04+k*.6,fract(uRow-k*.5))).r, o=smoothstep(k*.4,k*.4+.6,uOpen); vec2 p=vec2(cos(a),sin(a))*r*${R}*o;
+      vec4 mv=modelViewMatrix*vec4(p.x,mix(-2.3,p.y,o),(.03+v*v*.42)*o,1.); vC=tint(1.5708-a)*(.1+v*v*1.15+uBeat*.06)*o; ${FAR} }`, LINE));
+    const m = mat(`varying vec2 vU; void main(){ vU=uv*2.-1.; vec2 p=position.xy*uOpen; gl_Position=projectionMatrix*modelViewMatrix*vec4(p.x,mix(-2.3,p.y,uOpen),0.,1.); }`, `varying vec2 vU; ${ARTV} void main(){ float r=length(vU), a=atan(vU.y,vU.x), s=sin(uSpin), w=cos(uSpin), x=r*260.; vec2 q=vec2(w*vU.x-s*vU.y,s*vU.x+w*vU.y);
+      float line=mix(.5+.5*sin(x),.5,smoothstep(.8,2.6,fwidth(x))), sheen=pow(abs(cos(a-.75)),22.)+.6*pow(abs(cos(a+.95)),40.); vec3 k=tint(1.5708-a), c=vec3(.012,.014,.02)+k*(.05+sheen*.34)*(.45+.55*line)*smoothstep(.42,.46,r)*smoothstep(1.,.97,r)+k*smoothstep(.018,.0,abs(r-.985))*.7;
+      vec3 l=texture2D(uArt,.5+q/.82,-.5).rgb; l=mix(l,l*l*(.3+.7*l),uLin)*.92; float in1=smoothstep(.41,.402,r); c=mix(c,l,in1); c+=k*smoothstep(.012,.0,abs(r-.415))*.5; float o=smoothstep(0.,.3,uOpen)*smoothstep(1.,.99,r)*smoothstep(.022,.03,r); gl_FragColor=vec4(c*o,o*mix(.82,1.,in1)); }`);
+    m.blendDst = m.blendDstAlpha = THREE.OneMinusSrcAlphaFactor; m.side = THREE.DoubleSide;
+    const disc = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 4.2), m); disc.renderOrder = -1; let t = 0;
+    return [[disc, grooves], (dt, A, spin) => { t += dt; spin.rotation.set(-.62 + Math.sin(t * .31) * .1, Math.sin(t * .43) * .45, 0); }];
   },
   // rings, one per level of the music (bass at the bottom), round a beating core
   globe(L, mat) {
@@ -52,12 +63,6 @@ const SHAPES = {
     const pos = [], w = [], idx = [], n = 96, M = 26; for (let j = 0; j < M; j++) for (let i = 0; i < n; i++) { const p = (j + .5) / M * Math.PI, a = i / n * 2 * Math.PI, x = Math.sin(p) * Math.cos(a), z = Math.cos(p), y = Math.sin(p) * Math.sin(a), d = far(x, y, z); pos.push(x * d, y * d + .15, z * d); w.push(j / (M - 1), i / n, 0, 0); idx.push(j * n + i, j * n + (i + 1) % n); }
     return [[L(pos, idx, mat(`attribute vec4 aW; ${V} void main(){ float l=lv(abs(aW.x*2.-1.)*.9), b=uBass*.16+uBeat*.13; vec3 p=position*1.78*(.92+b+l*.09); p.y-=.15; float o=smoothstep((position.y+1.)*.3,(position.y+1.)*.3+.35,uOpen); vec4 mv=modelViewMatrix*vec4(p.x*o,mix(-2.3,p.y,o),p.z*o,1.); float run=pow(1.-fract(aW.y-uFlow*.16+aW.x*.5),7.); vC=mix(uC2,uC2*.55+vec3(.5,.25,.35),l*.8)*(.34+l*1.05+uBeat*.55)*o+uC3*run*(.22+uMid*.9)*o; ${FAR} }`, LINE), g => g.setAttribute('aW', new THREE.Float32BufferAttribute(w, 4)))]];
   },
-  // seven threads wound into a knot; the sound runs along them
-  knot(L, mat) {
-    const [pos, idx] = strip(360, 7);
-    return [[L(pos, idx, mat(`${V} vec3 kn(float t){ float r=1.32+.56*cos(t*3.); return vec3(r*cos(t*2.),r*sin(t*2.),.82*sin(t*3.)); } void main(){ float t=position.x*6.28318, l=lv(abs(fract(position.x*2.+uFlow*.03)*2.-1.)), a=position.y*.8976+t*4.+uFlow*.5; vec3 c=kn(t), d=normalize(kn(t+.01)-c), n=normalize(cross(d,vec3(0.,0.,1.))+1e-4), b=cross(d,n); vec3 p=c+(n*cos(a)+b*sin(a))*(.13+l*.36+uBeat*.05);
-      float o=smoothstep(position.x*.6,position.x*.6+.4,uOpen); vec4 mv=modelViewMatrix*vec4(p*(.95+uBass*.12)*o,1.); vC=mix(uC3,uC2,smoothstep(.15,.75,l+.12*sin(t*3.)))*(.24+l*1.35+uBeat*.18)*o; ${FAR} }`, LINE))]];
-  },
 };
 
 export function hologram(U, kind = 'globe') {
@@ -69,5 +74,5 @@ export function hologram(U, kind = 'globe') {
       else { float u=fract(position.y+uTime*.09*(.6+position.x)), b=position.x*40.; p=vec3(cos(b)*(1.+u*1.4),-2.3+u*4.6,sin(b)*(1.+u*1.4)); vA=smoothstep(0.,.18,u)*smoothstep(1.,.55,u)*(.35+uTreble*1.2); vR=step(.8,position.x); }
       vec4 mv=modelViewMatrix*vec4(p*smoothstep(.5,1.,uOpen),1.); gl_Position=projectionMatrix*mv; gl_PointSize=uPR*46./-mv.z*(.6+vA); }`, `varying float vA,vR; void main(){ float d=smoothstep(.5,.0,length(gl_PointCoord-.5)); vec3 c=mix(uC3,uC2,vR)*d*vA*smoothstep(.5,1.,uOpen); ${OUT} }`));
   spin.add(...parts); group.add(spin, sparks); for (const o of [...parts, sparks]) o.frustumCulled = false; group.rotation.x = .1;
-  return { group, bloom: kind === 'cover' ? .15 : .7, cam: cam => { cam.position.set(0, .9, 9); if (cam.fov !== 42) { cam.fov = 42; cam.updateProjectionMatrix(); } cam.lookAt(0, 0, 0); }, update: (dt, A) => { spin.rotation.y += dt * (.35 + A.mid * .9); tick?.(dt, A, spin); } };
+  return { group, bloom: /cover|vinyl/.test(kind) ? .15 : .7, cam: cam => { cam.position.set(0, .9, 9); if (cam.fov !== 42) { cam.fov = 42; cam.updateProjectionMatrix(); } cam.lookAt(0, 0, 0); }, update: (dt, A) => { spin.rotation.y += dt * (.35 + A.mid * .9); tick?.(dt, A, spin); } };
 }

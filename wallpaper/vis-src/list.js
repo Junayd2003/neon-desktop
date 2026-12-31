@@ -7,7 +7,7 @@ export const LIST = [
   { id: 'relief', name: 'Cover Sculpture', dim: 3, by: me, spin: true, art: true }, { id: 'blackhole', name: 'Black Hole', dim: 3, by: 'xDi8blox, reworked', spin: true }, { id: 'nebula', name: 'Nebula', dim: 3, by: 'xDi8blox, reworked', spin: true }, { id: 'sphere', name: 'Pulse Sphere', dim: 3, by: 'after S. Sutar', spin: true },
   { id: 'warp', name: 'Hyperspace', dim: 3, by: 'xDi8blox' },
 ];
-export const HOLOS = [{ id: 'cover', name: 'Cover Pulse', art: true }, { id: 'globe', name: 'Globe' }, { id: 'helix', name: 'Helix' }, { id: 'bars', name: 'Equaliser' }, { id: 'tesseract', name: 'Tesseract' }, { id: 'heart', name: 'Heart' }, { id: 'knot', name: 'Knot' }];
+export const HOLOS = [{ id: 'cover', name: 'Cover Pulse', art: true }, { id: 'vinyl', name: 'Vinyl', art: true }, { id: 'globe', name: 'Globe' }, { id: 'helix', name: 'Helix' }, { id: 'bars', name: 'Equaliser' }, { id: 'tesseract', name: 'Tesseract' }, { id: 'heart', name: 'Heart' }];
 // calm: a preset that is too loud as it comes: [brightness, colour, speed]
 export const PICKS = { milk: { mandala: 'Phat+fiShbRaiN+Eo.S_Mandala_Chasers_remix', magma: "TonyMilkdrop - Magellan's Nebula [Flexi - you enter first + multiverse]", magmab: "TonyMilkdrop - Magellan's Nebula [Flexi - fancy + $this shall not retain]", jelly: 'flexi - jelly fish mandala', passage: 'Cope - Passage (mandala mix)', fractal: 'Rovastar + Loadus + Geiss - Tone-mapped FractalDrop 7c',
   acid: 'Flexi - smashing fractals [acid etching mix]' } };

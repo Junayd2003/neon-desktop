@@ -787,6 +787,8 @@ app.whenReady().then(() => {
     install: () => installApp(a.v), pull: () => pullModel(a.v), updone: () => updateAll(a.v),
     model: () => st.provider === 'claude' ? setSetting('model', a.v) : (st.pmodel[st.provider] = a.v, setSetting('pmodel', st.pmodel)), style: () => setSetting('style', a.v),
     update: () => updateAll(), bigwin: () => setBigWin(a.v === 'web'), avatar: avatarFlip, float: () => { st.float = !st.float; save(); push(); send('settings', st); },   // weightless on the wallpaper (walkman.js)
+    vinyl: () => { st.vinyl = !st.vinyl; vin.at = 0; save(); push(); send('settings', st); },
+    tag: () => { st.noTag = !st.noTag; save(); push(); send('settings', st); },   // the //quanmadethis on the wallpaper
     alert: () => {                                         // the '!' pop-up: Esc dismisses it, so hold Esc globally for its 5 s only
       if (artWin) return;                                  // Esc belongs to the artwork while that's open; the pop-up goes by itself
       clearTimeout(alertEscT); globalShortcut.unregister('Escape');
@@ -848,7 +850,7 @@ function startHook() {
       { windowsHide: true, timeout: 120e3 }, () => startHook()); }
   if (!mt(exe)) return;
   hook = spawn(exe, [], { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] }); let buf = '';
-  hook.stdout.on('data', d => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { const l = buf.slice(0, i).trim(); buf = buf.slice(i + 1); /^(FG|KEY|FULL|GAME|DESK|HIM)\b/.test(l) ? onForeground(l) : onHook(l.split('\t')); } });
+  hook.stdout.on('data', d => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { const l = buf.slice(0, i).trim(); buf = buf.slice(i + 1); /^(FG|KEY|FULL|GAME|DESK|HIM|SKIP)\b/.test(l) ? onForeground(l) : onHook(l.split('\t')); } });
   hookGame(); hook.on('error', () => {}); hook.on('exit', () => { hook = null; if (!quitting) setTimeout(startHook, 3000); });
 }
 const hookGame = () => hook?.stdin.write(`game ${+gameMode()}\n`);   // game mode: Alt + cursor is off, the game gets its clicks
@@ -1195,11 +1197,11 @@ const clients = new Set(); let comp = { mood: 'idle', mouth: false };
 // The chat always has him while it is open (comp.copy); st.vis.solo: the hologram runs without him
 const withHolo = () => !!holoWin && !st.vis.solo && !st.noAvatar;
 const stage = () => ({ away: st.noAvatar ? 'off' : withHolo() ? 'holo' : '', stay: !!holoWin && !withHolo(), hold: visMenu || !!fullWin || withHolo() ? true : holoWin ? 'click' : false });
-const push = extra => { const m = 'data: ' + JSON.stringify({ ...comp, cover: !!st.cover, vis: visWall(), eq: st.vis.eq && !/^(cover|relief)$/.test(visWall()), ...stage(), lyOn: !!st.lyrics, lyStyle: st.lyrics, lyBox: st.vis.lyBox, lyCol: st.vis.lyCol, lyGlow: st.vis.lyGlow, float: !!st.float, ly: lyAt(), ...extra }) + '\n\n'; for (const c of clients) c.write(m); };
+const push = extra => { vinSync(); const m = 'data: ' + JSON.stringify({ ...comp, cover: !!st.cover, vis: visWall(), eq: st.vis.eq && !/^(cover|relief)$/.test(visWall()), ...stage(), lyOn: !!st.lyrics, lyStyle: st.lyrics, lyBox: st.vis.lyBox, lyCol: st.vis.lyCol, lyGlow: st.vis.lyGlow, float: !!st.float, tag: !st.noTag, ly: lyAt(), ...extra }) + '\n\n'; for (const c of clients) c.write(m); };
 // ---- the music visualiser (vis.js, built from wallpaper/vis-src). st.vis = { id: the last one picked (null: none yet), on: it is on the wallpaper, lyBox: where the lyrics window is, eq: the wallpaper's EQ bars,
 // shape: the hologram's, solo: he waits on the wallpaper instead of standing by it, cover: the album cover was on until the visualiser took the wallpaper }. Full screen: vis.html. Hologram: holo.html
 const visWall = () => st.vis.on ? st.vis.id : null, visCover = was => { const is = !!visWall(); if (is && !was && st.cover) { st.cover = false; st.vis.cover = true; } else if (was && !is && st.vis.cover) { st.cover = true; st.vis.cover = false; } else return; send('settings', st); };   // a visualiser starts without the cover; it can be switched on again over it
-{ const v = st.vis || {}, gone = /^(cells|graffiti|witchcraft|spiral|heaven|cubetrace|city|galaxy|supernova|ridge|tunnel|ferro|burst|aurora|liquid|rain|rings)$/.test(v.id); st.vis = { id: null, eq: true, shape: 'globe', cover: false, solo: false, ...v, ...(gone && { id: null }) }; st.vis.on = !!st.vis.id && v.on !== false && v.wall !== false; delete st.vis.wall; if (st.lyrics === true || /^(word|karaoke)$/.test(st.lyrics)) st.lyrics = 'road'; if (v.on === undefined && visWall() && st.cover) { st.cover = false; st.vis.cover = true; } }
+{ const v = st.vis || {}, gone = /^(cells|graffiti|witchcraft|spiral|heaven|cubetrace|city|galaxy|supernova|ridge|tunnel|ferro|burst|aurora|liquid|rain|rings)$/.test(v.id); st.vis = { id: null, eq: true, shape: 'globe', cover: false, solo: false, ...v, ...(gone && { id: null }) }; st.vis.on = !!st.vis.id && v.on !== false && v.wall !== false; delete st.vis.wall; if (st.vis.shape === 'knot') st.vis.shape = 'globe'; if (st.lyrics === true || /^(word|karaoke)$/.test(st.lyrics)) st.lyrics = 'road'; if (v.on === undefined && visWall() && st.cover) { st.cover = false; st.vis.cover = true; } }
 let fullWin = null, holoWin = null, visMenu = false, awake = 0;   // any of the three open, or a visualiser on the wallpaper: he doesn't teleport (walkman.js)
 const hears = wc => [win, fullWin, holoWin].some(w => w && !w.isDestroyed() && w.webContents === wc);   // pages that may measure the PC's sound
 let hudSet = [null, 0];   // Rainmeter writes its file a moment after it was asked
@@ -1277,7 +1279,7 @@ const hudOn = () => { try { const b = fs.readFileSync(path.join(process.env.APPD
 const hudFlip = on => { hudSet = [on, Date.now()]; execFile(RAIN, on ? ['!ActivateConfig', 'NeonHUD', 'NeonHUD.ini'] : ['!DeactivateConfig', 'NeonHUD'], { windowsHide: true }, () => {}); };
 // ---- lyrics on the wallpaper (off by default): words from lyrics.js, the clock from Spotify. Every look at the player (nowPlaying) sets the clock again
 const ly = { uri: null, lines: null, pos: 0, at: 0, playing: false }; let lyT = 0;
-const lyAt = () => st.lyrics && ly.lines && ly.playing ? Math.round(ly.pos + Date.now() - ly.at) : null;   // ms into the song, or null = show nothing
+const lyAt = () => st.lyrics && ly.lines && ly.playing ? Math.round(ly.pos + Date.now() - ly.at - vin.lag * 1000) : null;   // ms into the song, or null = show nothing
 function lyNote(at) {
   const n = lastNp; if (!st.lyrics || !n) return; Object.assign(ly, { pos: n.pos, at, playing: n.playing });
   if (n.uri === ly.uri) return; const uri = ly.uri = n.uri; ly.lines = null; push({ lyrics: null });
@@ -1317,6 +1319,7 @@ function startBridge() {
       let body = ''; req.on('data', d => { if (body.length < 1000) body += d; });
       return req.on('end', () => { try { const { model: m, tab } = JSON.parse(body), t = tabs.get(+tab); if (!MODELS[m]) throw 0; if (t && +tab !== tabNow) t.model = m; else setSetting('model', m); res.end('ok'); } catch { res.end('bad'); } });
     }
+    if (req.url === '/bang' && req.method === 'POST') { req.resume(); res.end(); if (!st.app) { win.showInactive(); send('bang'); } return; }   // Node-only: work done outside him is finished, he pops up with his '!'
     if (req.url === '/screenshot' && req.method === 'POST') {     // screenshot tool (approve-mcp.js): JPEG, max 1600 px wide
       req.resume();
       return capture().then(img => res.end((img.getSize().width > 1600 ? img.resize({ width: 1600 }) : img).toJPEG(80).toString('base64')))
@@ -1328,9 +1331,9 @@ function startBridge() {
     }
     if (req.url === '/vis' && req.method === 'POST') {            // ◂ ▸ and Full screen on the wallpaper: another scene, or this one over the whole screen, only while one is running there. Or the lyrics window was dragged somewhere
       let body = ''; req.on('data', d => { if (body.length < 200) body += d; });
-      return req.on('end', () => { res.end(); try { const { id, ly: at, full } = JSON.parse(body); if (at) visSet({ lyBox: at }); else if (visWall()) visSet(full === true ? { full } : { id }); } catch {} });
+      return req.on('end', () => { res.end(); try { const { id, ly: at, full, spin, play, song } = JSON.parse(body); if (spin !== undefined) vinHand(spin); else if (song) vinSong(String(song)); else if (typeof play === 'boolean') vinSay(play ? 'play' : 'pause'); else if (at) visSet({ lyBox: at }); else if (visWall()) visSet(full === true ? { full } : { id }); } catch {} });
     }
-    if (req.url === '/track' && req.method === 'POST') { req.resume(); res.end(); clearTimeout(lyT); lyT = setTimeout(lyTick, 500); return; }   // song changed, paused or resumed: Spotify's servers need a moment to know
+    if (req.url === '/track' && req.method === 'POST') { req.resume(); res.end(); if (vin.run && !st.lyrics) setTimeout(nowPlaying, 500); clearTimeout(lyT); lyT = setTimeout(lyTick, 500); return; }   // song changed, paused or resumed: Spotify's servers need a moment to know
     if (req.url === '/beat' && req.method === 'POST') { req.resume(); res.end(); if (st.app) send('beat'); return; }   // music beat from the wallpaper   // music beat from the wallpaper
     if (req.url === '/box' && req.method === 'POST') {
       let body = ''; req.on('data', d => { if (body.length < 4096) body += d; });
@@ -1356,6 +1359,7 @@ function onForeground(l) {
   const [tag, pid, cls, hwnd] = l.split(' ');
   if (tag === 'DESK') return deskClick(+pid, +cls, +hwnd);
   if (tag === 'HIM') { if (st.app || st.noAvatar) return; win.show(); win.focus(); win.webContents.focus(); send('open'); if (!win.isFocused()) hook?.stdin.write(`front ${win.getNativeWindowHandle().readUInt32LE(0)}\n`); return; }
+  if (tag === 'SKIP') return vinSkip('lift');   // the keyboard talks to Spotify directly
   if (tag === 'KEY') return VOICE && send('ptt', pid === '1');   // push-to-talk: hold Right Alt (AltGr) anywhere
   if (tag === 'FULL') { if (+pid !== process.pid) { busy.full = cls === '1'; if (busy.full) busy.fullPid = pid; gameCheck(); } return; }   // our own full-screen overlay doesn't count
   // a known app/game just came up: he pops up over it, waves, says his line. Never focus: the app keeps the keyboard
@@ -1399,7 +1403,7 @@ const spApi = async (method, p) => fetch('https://api.spotify.com/v1' + p, { met
 let lastNp = null;
 async function nowPlaying() {
   try {
-    const t0 = Date.now();
+    const t0 = Date.now(), was = lastNp;
     const r = await spApi('GET', '/me/player?additional_types=track,episode');   // not /currently-playing: this one also has shuffle_state
     const at = (t0 + Date.now()) / 2, d = r.status === 200 ? await r.json() : null, it = d && d.item;
     lastNp = it ? { title: it.name, artist: it.artists?.map(a => a.name).join(', ') || it.show?.name || '', art: (it.album || it).images?.at(-1)?.url, big: (it.album || it).images?.[0]?.url,
@@ -1407,7 +1411,7 @@ async function nowPlaying() {
       ctx: ctxUri(d.context), album: it.album?.name, albumId: it.album?.id, artistId: it.artists?.[0]?.id, artistName: it.artists?.[0]?.name, arts: it.artists?.filter(a => a.id).map(a => ({ id: a.id, name: a.name })),
       local: d.device?.type === 'Computer' && d.device.name?.toLowerCase() === os.hostname().toLowerCase() } : null;
     if (lastNp?.playing && lastNp.ctx) stamp(lastNp.ctx);
-    lyNote(at); send('np', lastNp); return lastNp;
+    if (lastNp) lastNp.at = at; if (was && lastNp && was.uri !== lastNp.uri) vin.prev = at - vin.skip < 6000 ? null : was; lyNote(at); vinMix(); send('np', npHeard()); return lastNp;
   } catch { send('np', null); return null; }
 }
 // ---- Recents: when each album / playlist / artist was last played, for Your Library's order. Spotify only hands out the last 50 songs, so what's seen is kept here
@@ -1478,6 +1482,39 @@ async function built(name, refs = []) {        // tools/<name>.cs -> .exe, again
   if (mt(src) > mt(exe)) await new Promise(r => execFile(path.join(process.env.WINDIR || 'C:\\Windows', 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe'), ['-nologo', '-target:winexe', ...refs, '-out:' + exe, src], { windowsHide: true, timeout: 60e3 }, r));
   return mt(exe) ? exe : null;
 }
+// "Vinyl sound" (☰, off by default): while Cover Sculpture is on, Spotify plays through the record (tools/vinyl.exe), so turning it with the mouse speeds the song up, slows it down or runs it backwards.
+// It plays a few seconds behind Spotify (vin.lag), so a song picked by hand has to skip what is still buffered; one that simply ended must not
+const vin = { run: null, at: 0, lag: 0, busy: false, skip: 0, song: 0, mix: false }, vinSay = s => { vin.run?.stdin.write(s + '\n'); };
+async function vinSync() {
+  const want = !!st.vinyl && visWall() === 'relief' && !quitting;
+  if (!want) { if (vin.run) { vin.run.stdin.end(); vin.run = null; vin.lag = 0; } return; }
+  if (vin.run || vin.busy || Date.now() - vin.at < 15e3) return; vin.busy = true; vin.at = Date.now();
+  try { const exe = await built('vinyl'); if (!lastNp) await nowPlaying(); if (!exe || !st.vinyl || visWall() !== 'relief' || quitting) return; const f = vin.run = spawn(exe, ['run', 'Spotify', ...((vin.mix = vinMixed()) ? ['mix'] : [])], { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] }); f.on('error', () => {}); f.stdin.on('error', () => {});
+    f.on('exit', () => { if (vin.run === f) { vin.run = null; vin.lag = 0; } }); f.stdout.on('data', d => { const m = /lag (-?[\d.]+)\s*$/.exec(String(d)); if (m && vin.run === f) vin.lag = Math.max(0, +m[1]); }); nowPlaying(); } finally { vin.busy = false; }
+}
+const vinHand = r => { if (r === null) vinSay('free'); else if (Number.isFinite(r)) vinSay('hand ' + Math.max(-5, Math.min(5, r))); };
+const vinSkip = (how = 'skip') => { if (how === 'lift' && Date.now() - vin.song < 1000) return; vin.skip = Date.now(); vin.prev = null; if (vin.run) { vin.lag = .6; vinSay(how); } };
+// The wallpaper hears of a new song at once (Windows tells it). Asked for just now, or long before the last one was due to end (somebody picked it in Spotify): the record goes straight to it. Not when a Mix may be playing: that changes songs early by itself
+function vinSong(title) {
+  const now = Date.now(), n = lastNp; if (n?.title.slice(0, 90) === title) return; vin.song = now; const early = n?.playing && now < n.at + n.dur - n.pos - 13e3 && !vin.mix && (!PL.test(n.ctx) || mixKnown.has(n.ctx)); if (now - vin.skip < 4000 || early) vinSkip();
+  const was = n?.uri; (async () => { for (const ms of [250, 500, 900, 1500]) { await new Promise(z => setTimeout(z, ms)); const s = await nowPlaying(); if (s && s.uri !== was) return; } })();   // Spotify's servers can still name the old song for a moment
+}
+// what the Spotify panel shows is what you hear: the record is vin.lag behind, so for that long after a change it is still the song before
+function npHeard() {
+  const n = lastNp, l = vin.run && !vin.mix ? vin.lag * 1000 : 0; if (!n?.playing || !l) return n; const pos = n.pos - l; if (pos >= 0 || !vin.prev) return { ...n, pos: Math.max(0, pos) };
+  clearTimeout(vin.turn); vin.turn = setTimeout(nowPlaying, 100 - pos); return { ...vin.prev, playing: true, pos: Math.max(0, vin.prev.dur + pos) };
+}
+// A playlist with Spotify's Mix on blends its songs itself: then Spotify is heard directly, and the record only while it is held. Whether Mix is on only shows on the playlist's page, so that is looked up
+// (unseen, and only while the Spotify app is out of sight) when a playlist starts and every 10 minutes at most; what was last seen is kept in st.mixOn. Not seen yet = off
+const mixKnown = new Set(), mixAt = new Map(), vinMixed = () => !!(lastNp?.ctx ? st.mixOn?.[lastNp.ctx] : lastNp ? false : vin.mix);
+const mixNote = (uri, on) => { mixKnown.add(uri); if (!!st.mixOn?.[uri] !== on) { st.mixOn = { ...st.mixOn }; if (on) st.mixOn[uri] = 1; else delete st.mixOn[uri]; save(); } mixAt.set(uri, Date.now()); vinMix(); };
+function vinMix() {
+  if (!vin.run) return; const m = vinMixed(); if (m !== vin.mix) { vin.mix = m; vinSay('mix ' + (m ? 'on' : 'off')); }
+  const u = lastNp?.playing && lastNp.ctx; if (!PL.test(u) || Date.now() - (mixAt.get(u) || 0) < 6e5) return; mixAt.set(u, Date.now());
+  (async () => { const n = await spApi('GET', `/playlists/${u.split(':')[2]}?fields=name`).then(r => r.ok ? r.json() : null).catch(() => null) || await spOembed(u).catch(() => null);
+    if (!await mixState({ uri: u, name: n?.name }).catch(() => null)) mixAt.set(u, Date.now() - 54e4); })();   // couldn't look: again in a minute
+}
+if (fs.existsSync(path.join(os.tmpdir(), 'neon-vinyl.txt'))) built('vinyl').then(exe => exe && !vin.run && execFile(exe, ['restore'], { windowsHide: true }, () => {}));   // the PC went down while Spotify was turned low
 async function startFader() {
   const exe = await built('spfade'); if (!exe) return null;
   const f = spawn(exe, [], { windowsHide: true, stdio: ['pipe', 'ignore', 'ignore'] }); f.on('error', () => {}); f.stdin.on('error', () => {}); return f;
@@ -1516,7 +1553,7 @@ function realMix({ uri, on } = {}) {
 const spMixTool = (args, idle) => ghosted(async () => { const exe = await built('sptrans', uiaRefs); return exe ? new Promise(res => execFile(exe, args, { windowsHide: true, timeout: 45e3, encoding: 'utf8' }, (e, o = '') => res(o.trim() || 'stuck'))) : 'stuck'; }, idle);
 const PL = /^spotify:playlist:\w{22}$/, spLines = o => o.split('\n').map(l => l.split('\t'));
 async function mixState({ uri, name } = {}) {    // is it on, and which transition follows each song: { on, rows: [[song, style]] } | { none } | null = couldn't look now
-  if (!PL.test(uri) || !name || gameMode() || busy.full) return null; const o = await spMixTool([uri, String(name)], true); if (o === 'none') return { none: true };
+  if (!PL.test(uri) || !name || gameMode() || busy.full) return null; const o = await spMixTool([uri, String(name)], true); if (o === 'none') { mixNote(uri, false); return { none: true }; } if (/^(on|off)\b/.test(o)) mixNote(uri, o.startsWith('on'));
   return /^(on|off)\b/.test(o) ? { on: o.startsWith('on'), rows: spLines(o).slice(1) } : null;
 }
 async function mixEdit({ uri, a, b, set, menus } = {}) {   // one transition's settings, after changing one if set = [setting, choice]: { at, now, choices }, or a word that says what went wrong
@@ -1627,6 +1664,7 @@ async function spCall({ m = 'GET', p, body } = {}) {
   const kind = spKind(m, p), shut = spShut.get(kind); if (shut > Date.now()) return { status: 429, until: shut };
   const go = async q => { const r = await fetch('https://api.spotify.com/v1' + q, { method: m, headers: { Authorization: 'Bearer ' + await spToken(), 'Content-Type': 'application/json' }, body: body && JSON.stringify(body), signal: AbortSignal.timeout(20e3) });
     const t = await r.text(); let j = null; try { j = JSON.parse(t); } catch {}
+    if (r.ok && (/^\/me\/player\/(next|previous|seek)/.test(q) || body && q.startsWith('/me/player/play'))) vinSkip(/seek/.test(q) ? 'skip' : 'lift');
     const wait = r.status === 429 ? +r.headers.get('retry-after') || 0 : 0; if (wait > 60) spShut.set(kind, Date.now() + wait * 1000); return { status: r.status, json: j, ...(wait && { until: Date.now() + wait * 1000 }) }; };
   let r = await go(p);
   if (r.status === 404 && m === 'PUT' && p.startsWith('/me/player/play')) {
@@ -1800,7 +1838,7 @@ async function spControl(a) {
     shuffle: ['PUT', '/me/player/shuffle?state=' + !lastNp?.shuffle], ...Object.fromEntries(['off', 'context', 'track'].map(m => ['repeat-' + m, ['PUT', '/me/player/repeat?state=' + m]])) }[a];
   if (!ep) return;
   if (a === 'play') return spCall({ m: 'PUT', p: '/me/player/play' }).catch(() => ({ status: 0 }));   // no device -> spCall starts the Spotify app (unseen) and resumes there
-  const status = await spApi(...ep).then(r => r.status, () => 0);
+  const status = await spApi(...ep).then(r => r.status, () => 0); if (status < 300 && status && (a === 'next' || a === 'prev')) vinSkip('lift');
   setTimeout(nowPlaying, 400);
   if (a === 'shuffle') setTimeout(nowPlaying, 1500);   // Spotify reports a shuffle flip late (0.4 s still shows the old state); the panel's queue refresh keys off this
   return { status };
@@ -1935,6 +1973,7 @@ ipcMain.handle('call', async (e, name, a) => {
   if (name === 'health') return pcWin && e.sender !== pcWin.webContents && /^(start|stop|rate)$/.test(a?.op) ? '' : health.call(a);   // while it has a window, only that one runs it
   if (name === 'pc-win') return pcAct(a);
   if (name === 'vis') return visSet(a);
+  if (name === 'spin') return vinHand(a);
   if (name === 'vis-art') return nowPlaying().then(n => n?.big || null, () => null);   // the playing cover, for the scenes made around it
   if (name === 'vis-menu') { visMenu = a === true; push(); return; }
   if (name === 'vis-close') { const w = [fullWin, holoWin].find(w => w && !w.isDestroyed() && w.webContents === e.sender); w?.destroy(); return true; }
@@ -1951,7 +1990,7 @@ ipcMain.handle('call', async (e, name, a) => {
   if (name === 'sp-mixes') return spMixes();
   if (name === 'sp-watch') return a === 'get' ? spWatch().get() : a === 'seen' ? spWatch().markSeen() : spWatch().check(a === 'now');
   if (name === 'sp-oembed') return spOembed(String(a)).catch(() => null);
-  if (name === 'sp-mix-real') return realMix(a);
+  if (name === 'sp-mix-real') return realMix(a).then(r => { if (r === 'on' || r === 'off') mixNote(a.uri, r === 'on'); return r; });
   if (name === 'sp-mix-state') return mixState(a).catch(() => null);
   if (name === 'sp-mix-edit') return mixEdit(a).catch(() => 'stuck');
   if (name === 'sp-tempo') return spTempo(a).catch(() => null);
@@ -2017,7 +2056,7 @@ Write one short, playful message the user might send next: a fun twist on this e
   if (name === 'fork') { forks.set(a.tab, a.at && a.sid ? { sid: a.sid, at: a.at } : null); return true; }
 });
 let quitting = false;
-app.on('will-quit', () => { quitting = true; globalShortcut.unregisterAll(); cancel(); hook?.kill(); health.stop(); focusProc?.stdin.end(); scr?.stdin.end(); coolBack();
+app.on('will-quit', () => { quitting = true; vin.run?.stdin.end(); globalShortcut.unregisterAll(); cancel(); hook?.kill(); health.stop(); focusProc?.stdin.end(); scr?.stdin.end(); coolBack();
   stopWarm();
   // sync: on Restart the new copy must find port 8765 free
   for (const p of [voiceProc, ollamaProc]) if (p) try { require('child_process').execFileSync('taskkill', ['/pid', String(p.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }); } catch {} });
