@@ -11,6 +11,11 @@ body::after{content:"";position:fixed;inset:0;pointer-events:none;
 #vbar{position:fixed;left:50%;top:24px;transform:translateX(-50%);display:flex;align-items:center;gap:10px;padding:6px 10px;font:13px 'Segoe UI',sans-serif;color:#dff6fb;background:rgba(6,18,46,.8);border:1px solid rgba(0,240,255,.35);opacity:0;transition:opacity .3s;pointer-events:none;user-select:none}
 body.vis #vbar.on{opacity:1;pointer-events:auto}#vbar b{min-width:130px;text-align:center;font-weight:normal}#vbar i{padding:4px 10px;font-style:normal;color:#00F0FF;cursor:pointer}#vbar i:hover{color:#020713;background:#00F0FF}body.vis::after{opacity:0}
 </style></head><body><canvas id="v"></canvas><canvas id="c"></canvas><div id="vbar"><i data-d="-1">◂</i><b></b><i data-d="1">▸</i><i data-full>Full screen</i></div>
+<script>
+// see-through apps (companion): the wallpaper moves behind them, but the mouse belongs to the apps. First in line, so nothing after this hears of it
+window.visLock=on=>{if(on&&!window.locked)dispatchEvent(new MouseEvent('mouseup'));window.locked=on;};   // lets go of whatever is held
+for(const n of['mousedown','mousemove','mouseup','click','dblclick','wheel','contextmenu'])addEventListener(n,e=>{if(window.locked)e.stopImmediatePropagation();},true);
+</script>
 <script src="walkman.js"></script>
 <script>
 const c=document.getElementById('c'),x=c.getContext('2d');

@@ -351,11 +351,11 @@ function songLine() { const t = songTitle.length > 26 ? songTitle.slice(0, 25) +
 const IN_WALL = !window.cc;                            // window.cc exists only in the companion's own page
 let comp = { mood: 'idle', mouth: false, t: -1e9 }, teleportReq = false, everLinked = false, handBack = false;   // handBack: the chat just stopped drawing him on top
 if (IN_WALL && !/still/.test(Q)) try { const es = new EventSource('http://127.0.0.1:8766/events');
-  es.addEventListener('hand', e => far(e.data));
+  es.addEventListener('hand', e => window.locked || far(e.data));
   es.addEventListener('spin', e => window.NeonVis?.needle(JSON.parse(e.data)));   // where the record's needle is, while you hold it
   es.addEventListener('mid', e => { const [X, Y] = e.data.split(' ').map(Number); if (cur?.pose !== 'float') return; const now = performance.now(); hand = null; fl.wild = false; fl.jump = { X, Y, t: now + 200 }; gEnd = now + 500; });   // the chat is about to open there: he glitches out where he is, and in over there
-  es.addEventListener('zoom', e => window.visZoom?.(+e.data));
-  es.onmessage = e => { const d = JSON.parse(e.data); window.coverOn = !!d.cover; window.visId = d.vis || null; window.eqOn = d.eq !== false; window.NeonVis?.spinAt(d.turn); if (window.tagOn !== (d.tag !== false)) { window.tagOn = d.tag !== false; try { localStorage.tag = window.tagOn ? 'on' : 'off'; } catch {} } window.lyMsg?.(d); window.spArt = d.art || null; window.artPick?.(); if (d.teleport) teleportReq = true;
+  es.addEventListener('zoom', e => window.locked || window.visZoom?.(+e.data)); es.onerror = () => window.visLock?.(false);
+  es.onmessage = e => { const d = JSON.parse(e.data); window.coverOn = !!d.cover; window.visId = d.vis || null; window.eqOn = d.eq !== false; window.NeonVis?.spinAt(d.turn); if (window.tagOn !== (d.tag !== false)) { window.tagOn = d.tag !== false; try { localStorage.tag = window.tagOn ? 'on' : 'off'; } catch {} } window.lyMsg?.(d); window.visLock?.(!!d.lock); window.spArt = d.art || null; window.artPick?.(); if (d.teleport) teleportReq = true;
     if (d.quips) quipPool = d.quips.slice(); if (d.tips) tips = d.tips; if (d.style) chillStyle = d.style; if (d.quip && st !== 'off' && !comp.engaged) quip(d.quip, 6500);
     if (!everLinked) { everLinked = true; quip(greeting(), 6000); }
     if (comp.copy && !d.copy) handBack = true;
@@ -395,7 +395,7 @@ let box = null, clicked = false;
 // While he floats, holding the left button down drags him instead, and letting go throws him; a press that doesn't move is still a click
 // The companion's mouse helper says where the button is (far: true): Wallpaper Engine leaves out presses, moves and releases. Without the companion its own events have to do
 let hand = null;   // { dx, dy: where on him he's held, x, y: the mouse, x0, y0: where it went down, moved, log: [time, x, y] of the last moves, far, t: last heard of, seen: the page has said the button is down }
-const loose = () => cur?.pose === 'float' && st === 'jam' && !comp.copy && !comp.engaged && comp.hold !== true;
+const loose = () => !window.locked && cur?.pose === 'float' && st === 'jam' && !comp.copy && !comp.engaged && comp.hold !== true;
 const take = (x, y, far) => { hand = { dx: Math.max(0, Math.min(SW * cur.S, x - cur.X)), dy: Math.max(-SH * cur.S, Math.min(0, y - cur.feet)), x, y, x0: x, y0: y, moved: false, far, seen: false, log: [], t: performance.now() }; };
 const pull = (x, y) => { const t = performance.now(), h = hand; h.t = t; if (x === h.x && y === h.y) return; h.x = x; h.y = y; h.log.push([t, x, y]); if (h.log.length > 40) h.log.shift(); if (Math.hypot(x - h.x0, y - h.y0) > 6) h.moved = true; };
 const letGo = () => { const h = hand; hand = null; if (!h) return; if (!h.moved) return clicked = true; const now = performance.now(), l = h.log.filter(p => now - p[0] < 140), a = l[0], b = l[l.length - 1]; fl.vx = fl.vy = 0;   // as fast as the hand was over the last moment; held still before letting go: just put down

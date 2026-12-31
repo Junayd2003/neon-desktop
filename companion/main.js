@@ -781,7 +781,7 @@ app.whenReady().then(() => {
     if (act === 'close') { cancel(id); tabs.delete(id); return; }
     tabNow = id; save(); prewarm();
   });
-  clearSync();
+  clearSync(); if (st.clear) weSync();
   ipcMain.on('np', () => nowPlaying());
   ipcMain.on('menu-act', (_, a) => ({
     chat: () => { win.focus(); openChat(); }, look: lookAtScreen, provider: () => setProvider(a.v), login: () => login(APPS[a.v] ? a.v : a.p || st.provider), logout: () => logout(a.p || st.provider),
@@ -789,7 +789,7 @@ app.whenReady().then(() => {
     model: () => st.provider === 'claude' ? setSetting('model', a.v) : (st.pmodel[st.provider] = a.v, setSetting('pmodel', st.pmodel)), style: () => setSetting('style', a.v),
     update: () => updateAll(), bigwin: () => setBigWin(a.v === 'web'), avatar: avatarFlip, float: () => { st.float = !st.float; save(); push(); send('settings', st); },   // weightless on the wallpaper (walkman.js)
     vinyl: () => { st.vinyl = !st.vinyl; vin.at = 0; save(); push(); send('settings', st); },
-    clear: () => { st.clear = !st.clear; save(); clearSync(); send('settings', st); },
+    clear: () => { st.clear = !st.clear; save(); clearSync(); weSync(); push(); send('settings', st); },
     tag: () => { st.noTag = !st.noTag; save(); push(); send('settings', st); },   // the //quanmadethis on the wallpaper
     alert: () => {                                         // the '!' pop-up: Esc dismisses it, so hold Esc globally for its 5 s only
       if (artWin) return;                                  // Esc belongs to the artwork while that's open; the pop-up goes by itself
@@ -1214,7 +1214,7 @@ const withHolo = () => !!holoWin && !st.vis.solo && !st.noAvatar;
 const stage = () => ({ away: st.noAvatar ? 'off' : withHolo() ? 'holo' : '', stay: !!holoWin && !withHolo(), hold: visMenu || !!fullWin || withHolo() ? true : holoWin ? 'click' : false });
 // the cover on the wallpaper: the one Spotify itself is on, whatever the record is doing. null = Spotify isn't playing on this PC: the wallpaper takes the one Windows shows
 const artUrl = () => lastNp?.local && (lastNp.playing || vin.rest) && lastNp.big || null;
-const push = extra => { vinSync(); vin.art = artUrl(); const m = 'data: ' + JSON.stringify({ ...comp, cover: !!st.cover, vis: visWall(), eq: st.vis.eq && !/^(cover|relief)$/.test(visWall()), ...stage(), lyOn: !!st.lyrics, lyStyle: st.lyrics, lyBox: st.vis.lyBox, lyCol: st.vis.lyCol, lyGlow: st.vis.lyGlow, float: !!st.float, tag: !st.noTag, art: vin.art, turn: vin.real, ly: lyAt(), lyTurn: !!vin.blur, ...extra }) + '\n\n'; for (const c of clients) c.write(m); };
+const push = extra => { vinSync(); vin.art = artUrl(); const m = 'data: ' + JSON.stringify({ ...comp, cover: !!st.cover, vis: visWall(), eq: st.vis.eq && !/^(cover|relief)$/.test(visWall()), ...stage(), lyOn: !!st.lyrics, lyStyle: st.lyrics, lyBox: st.vis.lyBox, lyCol: st.vis.lyCol, lyGlow: st.vis.lyGlow, float: !!st.float, tag: !st.noTag, art: vin.art, turn: vin.real, ly: lyAt(), lyTurn: !!vin.blur, lock: !!st.clear, ...extra }) + '\n\n'; for (const c of clients) c.write(m); };
 // ---- the music visualiser (vis.js, built from wallpaper/vis-src). st.vis = { id: the last one picked (null: none yet), on: it is on the wallpaper, lyBox: where the lyrics window is, eq: the wallpaper's EQ bars,
 // shape: the hologram's, solo: he waits on the wallpaper instead of standing by it, cover: the album cover was on until the visualiser took the wallpaper }. Full screen: vis.html. Hologram: holo.html
 const visWall = () => st.vis.on ? st.vis.id : null, visCover = was => { const is = !!visWall(); if (is && !was && st.cover) { st.cover = false; st.vis.cover = true; } else if (was && !is && st.vis.cover) { st.cover = true; st.vis.cover = false; } else return; send('settings', st); };   // a visualiser starts without the cover; it can be switched on again over it
@@ -1374,6 +1374,7 @@ const cameoSeen = new Set();   // apps he has already greeted since the companio
 // lines come from tools/althook.exe (startHook)
 function onForeground(l) {
   const [tag, pid, cls, hwnd] = l.split(' ');
+  if (st.clear && /^(DESK|HAND|WHEEL)$/.test(tag)) return;   // see-through apps: the wallpaper is only to look at
   if (tag === 'DESK') return deskClick(+pid, +cls, +hwnd);
   if (tag === 'HIM') { if (st.app || st.noAvatar) return; win.show(); win.focus(); win.webContents.focus(); openChat(); if (!win.isFocused()) hook?.stdin.write(`front ${win.getNativeWindowHandle().readUInt32LE(0)}\n`); return; }
   if (tag === 'HAND') { const b = screen.getPrimaryDisplay().bounds, p = screen.screenToDipPoint({ x: +cls, y: +hwnd }), k = wallW / b.width; for (const c of clients) c.write(`event: hand\ndata: ${pid} ${Math.round((p.x - b.x) * k)} ${Math.round((p.y - b.y) * k)}\n\n`); return; }   // he's being dragged
@@ -1503,11 +1504,19 @@ async function built(name, refs = []) {        // tools/<name>.cs -> .exe, again
   if (mt(src) > mt(exe)) await new Promise(r => execFile(path.join(process.env.WINDIR || 'C:\\Windows', 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe'), ['-nologo', '-target:winexe', ...refs, '-out:' + exe, src], { windowsHide: true, timeout: 60e3 }, r));
   return mt(exe) ? exe : null;
 }
-// "See-through apps" (☰, off by default): every app window at 45%, so the wallpaper shows (tools/clear.exe). Closing its stdin puts them all back, also when the companion goes away
+// "See-through apps" (☰, off by default): every app window at st.clearAt % (45), so the wallpaper shows (tools/clear.exe). The wallpaper keeps moving behind maximised windows (tools/we-run.ps1; st.weMax = Wallpaper Engine's own setting, put back afterwards) and ignores the mouse (push `lock`). Closing its stdin puts them all back, also when the companion goes away
 const clr = { run: null, busy: false };
+const clearAt = v => { st.clearAt = Math.max(15, Math.min(100, Math.round(v))); clr.run?.stdin.write(st.clearAt + '\n'); clearTimeout(clr.saveT); clr.saveT = setTimeout(save, 500); return st.clearAt; };
+function weSync() {   // a moment later: flipped back at once = nothing to do
+  clearTimeout(clr.weT); clr.weT = setTimeout(() => { if (clr.we) return weSync(); const on = !!st.clear, to = on ? 'run' : st.weMax; if (!to) return; clr.we = true;
+    execFile('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'tools', 'we-run.ps1'), to], { windowsHide: true, timeout: 30e3 }, (e, o) => {
+      clr.we = false; const was = String(o || '').trim(); if (!e && was) { if (on) st.weMax ||= was; else delete st.weMax; save(); }
+      if (!!st.clear !== on) weSync(); });
+  }, 700);
+}
 async function clearSync() {
   if (!st.clear || quitting) { clr.run?.stdin.end(); clr.run = null; return; } if (clr.run || clr.busy) return; clr.busy = true;
-  try { const exe = await built('clear'); if (!exe || !st.clear || quitting) return; const t = Date.now(), f = clr.run = spawn(exe, ['45', String(process.pid)], { windowsHide: true, stdio: ['pipe', 'ignore', 'ignore'] }); f.on('error', () => {}); f.stdin.on('error', () => {});
+  try { const exe = await built('clear'); if (!exe || !st.clear || quitting) return; const t = Date.now(), f = clr.run = spawn(exe, [String(st.clearAt || 45), String(process.pid)], { windowsHide: true, stdio: ['pipe', 'ignore', 'ignore'] }); f.on('error', () => {}); f.stdin.on('error', () => {});
     f.on('exit', () => { if (clr.run !== f) return; clr.run = null; setTimeout(clearSync, Date.now() - t > 5000 ? 500 : 30e3); }); } finally { clr.busy = false; }
 }
 // "Vinyl sound" (☰, off by default): while Cover Sculpture is on, Spotify plays through the record (tools/vinyl.exe), so turning it with the mouse speeds the song up, slows it down or runs it backwards.
@@ -2151,6 +2160,7 @@ ipcMain.handle('call', async (e, name, a) => {
   if (name === 'focus-apps') return focusPick(a);
   if (name === 'night') return nightSet(a);
   if (name === 'vignette') { st.vignette = !!a; save(); send('settings', st); focusDim(); return st.vignette; }
+  if (name === 'clear-at') return typeof a === 'number' && Number.isFinite(a) ? clearAt(a) : null;
   if (name === 'bright') return typeof a === 'number' ? brightSet(a) : bright();
   if (name === 'sp-eq') return setEq(a);
   if (name === 'sp-eq-now') return eqNow();
