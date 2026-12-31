@@ -1212,7 +1212,7 @@ const withHolo = () => !!holoWin && !st.vis.solo && !st.noAvatar;
 const stage = () => ({ away: st.noAvatar ? 'off' : withHolo() ? 'holo' : '', stay: !!holoWin && !withHolo(), hold: visMenu || !!fullWin || withHolo() ? true : holoWin ? 'click' : false });
 // the cover on the wallpaper: the one Spotify itself is on, whatever the record is doing. null = Spotify isn't playing on this PC: the wallpaper takes the one Windows shows
 const artUrl = () => lastNp?.local && (lastNp.playing || vin.rest) && lastNp.big || null;
-const push = extra => { vinSync(); vin.art = artUrl(); const m = 'data: ' + JSON.stringify({ ...comp, cover: !!st.cover, vis: visWall(), eq: st.vis.eq && !/^(cover|relief)$/.test(visWall()), ...stage(), lyOn: !!st.lyrics, lyStyle: st.lyrics, lyBox: st.vis.lyBox, lyCol: st.vis.lyCol, lyGlow: st.vis.lyGlow, float: !!st.float, tag: !st.noTag, art: vin.art, turn: vin.real, ly: lyAt(), ...extra }) + '\n\n'; for (const c of clients) c.write(m); };
+const push = extra => { vinSync(); vin.art = artUrl(); const m = 'data: ' + JSON.stringify({ ...comp, cover: !!st.cover, vis: visWall(), eq: st.vis.eq && !/^(cover|relief)$/.test(visWall()), ...stage(), lyOn: !!st.lyrics, lyStyle: st.lyrics, lyBox: st.vis.lyBox, lyCol: st.vis.lyCol, lyGlow: st.vis.lyGlow, float: !!st.float, tag: !st.noTag, art: vin.art, turn: vin.real, ly: lyAt(), lyTurn: !!vin.blur, ...extra }) + '\n\n'; for (const c of clients) c.write(m); };
 // ---- the music visualiser (vis.js, built from wallpaper/vis-src). st.vis = { id: the last one picked (null: none yet), on: it is on the wallpaper, lyBox: where the lyrics window is, eq: the wallpaper's EQ bars,
 // shape: the hologram's, solo: he waits on the wallpaper instead of standing by it, cover: the album cover was on until the visualiser took the wallpaper }. Full screen: vis.html. Hologram: holo.html
 const visWall = () => st.vis.on ? st.vis.id : null, visCover = was => { const is = !!visWall(); if (is && !was && st.cover) { st.cover = false; st.vis.cover = true; } else if (was && !is && st.vis.cover) { st.cover = true; st.vis.cover = false; } else return; send('settings', st); };   // a visualiser starts without the cover; it can be switched on again over it
@@ -1294,9 +1294,9 @@ const hudOn = () => { try { const b = fs.readFileSync(path.join(process.env.APPD
 const hudFlip = on => { hudSet = [on, Date.now()]; execFile(RAIN, on ? ['!ActivateConfig', 'NeonHUD', 'NeonHUD.ini'] : ['!DeactivateConfig', 'NeonHUD'], { windowsHide: true }, () => {}); };
 // ---- lyrics on the wallpaper (off by default): words from lyrics.js, the clock from Spotify. Every look at the player (nowPlaying) sets the clock again
 const ly = { uri: null, lines: null, pos: 0, at: 0, playing: false }; let lyT = 0;
-const lyAt = () => { if (!st.lyrics || !ly.lines || !(ly.playing || vin.rest)) return null; const h = vin.run && npHeard(); return Math.round(h ? h.uri === ly.uri ? h.pos : 0 : ly.pos + Date.now() - ly.at); };   // ms into the song, or null = show nothing
+const lyAt = () => { if (!st.lyrics || !ly.lines || !(ly.playing || vin.rest)) return null; const h = vin.run && npHeard(); if (h && h.uri !== ly.uri && !vin.blur) return null; return Math.round(h ? h.pos : ly.pos + Date.now() - ly.at); };   // ms into the song, or null = show nothing
 function lyNote(at) {
-  const n = lastNp; if (!st.lyrics || !n) return; Object.assign(ly, { pos: n.pos, at, playing: n.playing });
+  if (vin.held || vin.going) return; const n = npHeard(); if (!st.lyrics || !n) return; Object.assign(ly, { pos: n.pos, at, playing: n.playing });
   if (n.uri === ly.uri) return; const uri = ly.uri = n.uri; ly.lines = null; push({ lyrics: null });
   require('./lyrics').find(n).then(l => { if (ly.uri === uri) { ly.lines = l; push({ lyrics: l }); } }, () => setTimeout(() => { if (ly.uri === uri) ly.uri = null; }, 30e3));   // site unreachable: again in 30 s
 }
@@ -1566,19 +1566,21 @@ function vinSpan() {   // how far the needle may go: from the start of the song 
 }
 function vinGrab() {
   const n = lastNp; if (!vin.run || !n?.local || !vin.nd.mark(vin.nd.r)) return false; vin.held = true; if (!vin.going) { vin.m0 = vin.nd.start(vin.nd.r); vin.was = n.playing || vin.rest; vin.went = false; const e = vin.nd.end; e.next = null; e.last = false; } vin.hm = vinAt();
-  vin.touch = true; vinMixSay(); vin.span = null; vinSpan(); return true;
+  vin.touch = true; vinMixSay(); vin.span = null; vinSpan(); vinBlur(); return true;
 }
 const vinHand = r => { if (r === null) return vinFree(); if (!Number.isFinite(r) || !vin.held && !vinGrab()) return; vinSay('hand ' + Math.max(-9, Math.min(9, r))); };
 const vinFree = () => { if (!vin.held) return; vinSay('free'); const t = vin.freeT = {}; setTimeout(() => { if (vin.held && vin.freeT === t) vinLand(); }, 700); };   // no answer: it was let go before the record had it
-function vinLand() { if (!vin.held) return; vin.held = false; vin.freeT = null; vinShow({ rate: 0, done: true }); if (vin.drain) vinMixSay(); vinStill(); setTimeout(nowPlaying, 300); }
+function vinLand() { if (!vin.held) return; vin.held = false; vin.freeT = null; vinShow({ rate: 0, done: true }); if (vin.drain) vinMixSay(); vinStill(); setTimeout(vinBlur, 60); setTimeout(nowPlaying, 300); }
+// the lyrics: out of focus and still while the record is turned, until the sound of the new place is there. Then they find their line again (also of another song)
+const vinBlur = () => { const b = !!(vin.run && (vin.held || vin.going)); if (b === !!vin.blur) return; vin.blur = b; if (!b) lyNote(Date.now()); push(); send('turning', b); };
 const vinStill = () => { if (vin.held || vin.going || vin.was || !vin.went) return; vin.went = false; spApi('PUT', '/me/player/pause', true).then(() => { vinSay('pause'); setTimeout(nowPlaying, 400); }, () => {}); };   // it was paused before you turned it
-const vinOff = () => { vin.job = (vin.job || 0) + 1; vin.going = false; vin.goN = null; vin.joined?.(); };   // something else was asked for meanwhile
+const vinOff = () => { vin.job = (vin.job || 0) + 1; vin.going = false; vin.goN = null; vin.joined?.(); setTimeout(vinBlur, 0); };   // something else was asked for meanwhile
 const vinSettle = async (uri, was) => { for (let i = 0; i < 9; i++) { await new Promise(z => setTimeout(z, 120)); const n = await nowPlaying(); if (n && n.uri !== uri || n && was > 4000 && n.pos < 3000) return n; } return null; };   // or it went to the start of the same song (it was at `was`)
 // one song on or back in Spotify. Back can first go to the start of the same song
 async function vinStep(way) { const u = lastNp?.uri; for (let i = 0; i < (way < 0 ? 2 : 1); i++) { const was = i ? 0 : lastNp?.pos + (lastNp?.playing ? Date.now() - lastNp.at : 0); if (!(await spApi('POST', '/me/player/' + (way < 0 ? 'previous' : 'next')).catch(() => null))?.ok) return null; const n = await vinSettle(u, was); if (n && n.uri !== u) return n; } return null; }
 async function vinSongTo(n, L = vin.nd.songs(vin.m0)) { for (let i = 0; i < 8; i++) { if (lastNp?.uri === n.uri) return true; const a = L.findIndex(s => s.uri === lastNp?.uri), b = L.findIndex(s => s.uri === n.uri); if (a < 0 || b < 0 || !await vinStep(b - a)) return false; } return false; }
 async function vinGo(back) {
-  if (vin.going || !vin.run || !vin.m0 || vin.mix) return; vin.going = vin.went = true; const job = vin.job = (vin.job || 0) + 1, ok = () => job === vin.job && vin.run, m0 = vin.m0, halt = () => spApi('PUT', '/me/player/pause', true).catch(() => null); let done = false;
+  if (vin.going || !vin.run || !vin.m0 || vin.mix) return; vin.going = vin.went = true; vinBlur(); const job = vin.job = (vin.job || 0) + 1, ok = () => job === vin.job && vin.run, m0 = vin.m0, halt = () => spApi('PUT', '/me/player/pause', true).catch(() => null); let done = false;
   vinSay('away'); vin.rest = true; try {
     if (vinAt().before > 0 && !m0.prev && !m0.none) {   // past the start: which song came before? Spotify knows
       const P = await vinSongTo(m0.n) && ok() ? await vinStep(-1) : null; if (!ok()) return; if (P) m0.prev = P; else m0.none = true; vinSpan(); }
@@ -1594,7 +1596,7 @@ async function vinGo(back) {
     const heard = new Promise(z => { vin.joined = () => { vin.joined = null; done = true; z(); }; setTimeout(z, 4000); }); vinSay(order);
     if (!(await spApi('PUT', '/me/player/seek?position_ms=' + Math.round(pos)).catch(() => null))?.ok) return; await quiet; if (!ok()) return;
     if ((await spApi('PUT', '/me/player/play', true).catch(() => null))?.ok) await heard;
-  } finally { if (job === vin.job) { vin.going = false; vin.goN = vin.joined = null; vin.landT = Date.now(); vin.rest = false; if (!done) { vin.nd?.cut(); vinSay('lost'); spApi('PUT', '/me/player/play', true).catch(() => {}); } vinSay('rest off'); vinStill(); setTimeout(nowPlaying, 1600); } }
+  } finally { if (job === vin.job) { vin.going = false; vin.goN = vin.joined = null; vin.landT = Date.now(); vin.rest = false; if (!done) { vin.nd?.cut(); vinSay('lost'); spApi('PUT', '/me/player/play', true).catch(() => {}); } vinSay('rest off'); vinStill(); vinBlur(); setTimeout(nowPlaying, 1600); } }
 }
 // the needle can be in another song than the bar is for (it was dragged over its end): how much further that one is, in seconds
 const vinFar = n => { const p = vinAt(); if (p.n.uri === n.uri) return 0; const L = vin.nd.songs(vin.m0), a = L.findIndex(s => s.uri === p.n.uri), b = L.findIndex(s => s.uri === n.uri); return a < 0 || b < 0 ? 0 : b > a ? L.slice(a, b).reduce((t, s) => t + s.dur, 0) / 1000 : -L.slice(b, a).reduce((t, s) => t + s.dur, 0) / 1000; };
@@ -2127,7 +2129,7 @@ ipcMain.handle('call', async (e, name, a) => {
   if (name === 'sp-tracks') return spTracks(a).catch(() => []);
   if (name === 'sp-info') return spInfo(a).catch(() => ({}));
   if (name === 'sp-heard') return spHeard(String(a)).catch(() => null);
-  if (name === 'sp-lyrics') return lastNp ? require('./lyrics').find(lastNp).then(lines => ({ uri: lastNp.uri, lines }), () => null) : null;
+  if (name === 'sp-lyrics') { const n = npHeard(); return n ? require('./lyrics').find(n).then(lines => ({ uri: n.uri, lines }), () => null) : null; }
   if (name === 'sp-day') return spDay().catch(() => null);
   if (name === 'sp-list') return spList(String(a)).catch(() => null);
   if (name === 'sp-queue') return spQueue(a).catch(() => false);
