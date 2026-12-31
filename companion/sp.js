@@ -47,7 +47,7 @@
       <div class="spctr"><div class="spctl"><a data-c="shuffle" class="spsh" title="Shuffle">${I.shuf}</a><a data-c="prev" title="Previous">${I.prev}</a>
         <a data-c="toggle" class="sppp" title="Play">${I.play}</a><a data-c="next" title="Next">${I.next}</a><a data-c="repeat" class="sprep" title="Enable repeat">${I.rep}</a><a data-c="app" title="Open in the Spotify app">${I.out}</a></div>
         <div class="spprog"><span class="t0">0:00</span><div class="spseek"><i></i><input type="range" class="npseek" step="any" value="0" aria-label="Song position"></div><span class="t1">0:00</span></div></div>
-      <div class="spvol"><a class="speqbtn" title="Equalizer">${I.eq}</a><a class="spnap" title="Sleep timer">${I.moon}</a><a class="splyb" title="Lyrics">${I.mic}</a><a class="spqbtn" title="Queue">${I.queue}</a><a class="spdev" title="Connect to a device">${I.dev}</a><a class="spmute" title="Mute">${I.vol}</a><input type="range" min="0" max="100" value="50" title="Volume" aria-label="Volume"></div>
+      <div class="spvol"><span class="npbpm" role="slider" tabindex="0" aria-label="Beats per minute"><b></b><span>BPM</span></span><a class="speqbtn" title="Equalizer">${I.eq}</a><a class="spnap" title="Sleep timer">${I.moon}</a><a class="splyb" title="Lyrics">${I.mic}</a><a class="spqbtn" title="Queue">${I.queue}</a><a class="spdev" title="Connect to a device">${I.dev}</a><a class="spmute" title="Mute">${I.vol}</a><input type="range" min="0" max="100" value="50" title="Volume" aria-label="Volume"></div>
     </footer>`;
   document.getElementById('bubble').appendChild(el);
   const $ = s => el.querySelector(s), view = $('.spview'), msg = $('.spmsg'), libList = $('.spliblist'), qList = $('.spqlist'), q = $('.spq');
@@ -509,7 +509,7 @@
 
   // ---- Mix: Spotify's own, and only where Spotify has it: playlists you can edit, with Spotify songs in them. The Web API has no door to it, so its switch and
   // the settings of each transition are worked in the Spotify app, unseen (main.js, tools/spmix.ps1 and sptrans.cs). inMix: the playlists it's on for
-  const inMix = store('spReal', {}), orders = store('spOrder', {}), noMix = new Set(), asked = new Set(), tempo = {};   // tempo: uri -> { bpm, key } as Spotify has them, 0 = it has none
+  const inMix = store('spReal', {}), orders = store('spOrder', {}), noMix = new Set(), asked = new Set(), tempo = songTempo;   // tempo (shared with the BPM box, index.html): uri -> { bpm, key } as Spotify has them, 0 = it has none
   const styles = new Map(), pairOf = (k, a, b) => k + ' ' + a + ' ' + b;                                               // the transition between two songs: Auto, Fade, ...
   const orderName = (o, it) => MIX.ORDERS[(o || '').replace('-', '')]?.[0] || (it.kind === 'liked' ? 'Recently added' : 'Custom order');
   const mine = it => it.kind === 'playlist' && !!it.own && it.own === meId, opt = (name, about) => `<span>${name}<i>${about}</i></span>`;
@@ -884,7 +884,7 @@
   $('.splove').addEventListener('click', () => np?.uri && setLove(np.uri, !loveKnown.get(np.uri)));
   npFail = r => open() ? say(why(r)) : volSay(r.text || 'Spotify refused that', 2500);
   seekBar($('.npseek'), r => say(why(r || {})));   // shared with the strip (index.html)
-  const vol = $('.spvol input'); let volT = 0, volAt = 0, volWas = 50;
+  const vol = $('.spvol > input'); let volT = 0, volAt = 0, volWas = 50;
   const volDraw = () => { vol.style.setProperty('--v', vol.value + '%'); const b = $('.spmute'), m = +vol.value === 0; if (b._m !== m) { b._m = m; b.innerHTML = m ? I.mute : I.vol; b.title = m ? 'Unmute' : 'Mute'; } };
   const setVol = v => { vol.value = v; volAt = Date.now(); volDraw(); clearTimeout(volT); volT = setTimeout(async () => { const r = await api('PUT', '/me/player/volume?volume_percent=' + Math.round(vol.value), undefined, $('.spmute')); if (!good(r)) { volAt = 0; cc.np(); say(why(r)); } }, 150); };
   vol.addEventListener('input', () => setVol(vol.value)); volDraw();
@@ -892,7 +892,7 @@
   // equalizer (eq.js): its page here, the short list on a right-click of the volume; its messages go to the panel's own line while that's open
   const goEq = () => { if (cur?.type !== 'eq') go({ type: 'eq' }); }; EQ.open = () => { if (!open()) cc.app('spotify'); goEq(); }; EQ.sayWith(t => open() && (say(t), true));
   EQ.watch(k => { const b = $('.speqbtn'), on = !!k && k !== 'off'; b.classList.toggle('on', on); b.title = 'Equalizer: ' + EQ.label(k); });
-  $('.speqbtn').addEventListener('click', goEq); for (const s of ['.spmute', '.spvol input', '.speqbtn']) $(s).addEventListener('contextmenu', e => { e.preventDefault(); EQ.menu(e.currentTarget); });
+  $('.speqbtn').addEventListener('click', goEq); for (const s of ['.spmute', '.spvol > input', '.speqbtn']) $(s).addEventListener('contextmenu', e => { e.preventDefault(); EQ.menu(e.currentTarget); });
   $('.spvol').addEventListener('wheel', e => { e.preventDefault(); setVol(+vol.value - Math.sign(e.deltaY) * 5); }, { passive: false });
   $('.spdev').addEventListener('click', async e => { const btn = e.currentTarget, r = await api('GET', '/me/player/devices'); if (r.status !== 200) return say(why(r));
     const ds = r.json.devices || []; if (!ds.length) return say(L('No decks online. Open Spotify somewhere.', 'No devices found. Open Spotify on a device.'));
@@ -973,6 +973,7 @@
     clearTimeout(endT); if (d?.playing && open()) endT = setTimeout(() => cc.np(), Math.max(300, d.dur - d.pos + 350));   // look the moment the song should have changed
     markNow(); askLove(); spTick(); drawNfo(); if (moved && recOn) setTimeout(loadRecs, 1500); if (cur?.type === 'lyrics' && d?.uri !== lySong) lyView(); lySong = d?.uri;
   });
+  bpmBox($('.npbpm'));                           // shared with the strip (index.html)
   let pctWas = 0, lySong = '';
   const spTick = () => { if (!open() || !np) return;
     const pct = npPct(performance.now()), bar = $('.spseek i'); bar.classList.toggle('jump', npHold != null || !np.playing || Math.abs(pct - pctWas) > 1.5); pctWas = pct;   // glides between ticks, jumps when you seek

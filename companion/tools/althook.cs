@@ -4,7 +4,7 @@
 // stdin: "front <hwnd>" = bring that window forward, "copy" = Ctrl+C now (reports "C"), "paste <hwnd>" = bring that window forward and Ctrl+V (reports "V"),
 //   "game 1|0" = game mode: both Alt gestures off, clicks go straight to the game.
 // It also reports, for game mode, desktop mode and push-to-talk (polling, no keyboard hook):
-//   "FG <pid> <class> <hwnd>" foreground window changed, "FULL <pid> 0|1" it fills the screen, "KEY 1|0" Right Alt down / up, "SKIP" the keyboard's next or previous track key,
+//   "FG <pid> <class> <hwnd>" foreground window changed, "FULL <pid> 0|1" it fills the screen, "KEY 1|0" Right Alt down / up, "SKIP 1|0" the keyboard's next / previous track key,
 //   "HIM" right-click on him or just beside him, wherever the desktop shows (the click is swallowed; "him <l> <t> <r> <b>" on stdin says where he is, "him" = nowhere),
 //   "DESK <x> <y> <hwnd>" Ctrl+left-click on the desktop (the wallpaper's cover),
 //   "GAME <key>" once per app run when a known app comes to the front (games: once their window fills the screen)
@@ -72,7 +72,7 @@ static class AltHook {
     string last = "", lastFull = "", name = ""; bool key = false, skip = false; IntPtr seen = IntPtr.Zero; uint namePid = 0; var greeted = new Dictionary<string, string>();
     for (int i = 0; ; i++, Thread.Sleep(50)) try {
       bool d = (GetAsyncKeyState(0xA5) & 0x8000) != 0;           // VK_RMENU = Right Alt / AltGr
-      bool nx = GetAsyncKeyState(0xB0) != 0, pv = GetAsyncKeyState(0xB1) != 0; if ((nx || pv) && !skip) Out("SKIP"); skip = nx || pv;   // != 0: also a tap between two looks
+      bool nx = GetAsyncKeyState(0xB0) != 0, pv = GetAsyncKeyState(0xB1) != 0; if ((nx || pv) && !skip) Out("SKIP " + (nx ? 1 : 0)); skip = nx || pv;   // != 0: also a tap between two looks
       if (d != key) { key = d; Out("KEY " + (d ? 1 : 0)); }
       IntPtr h = GetForegroundWindow(); if (h == seen && i % 5 != 0) continue; seen = h;   // a switch of window is noticed at once: closing the chat gives the keys back to exactly that one
       var sb = new StringBuilder(256); GetClassName(h, sb, 256); string cls = sb.ToString();

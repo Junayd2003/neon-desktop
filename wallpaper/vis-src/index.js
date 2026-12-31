@@ -63,14 +63,14 @@ function three({ clear = false } = {}) {
     grab(u, v) { const p = S?.disc && under(u, v); if (!p || p.r > 1 || p.hid) return false; hand = p; pend = 0; return true; },
     drag(u, v) { const p = hand && S?.disc && under(u, v); if (!p) return; if (p.r > .06 && p.r < 4) pend += Math.atan2(Math.sin(p.a - hand.a), Math.cos(p.a - hand.a)); hand = p; },   // clockwise is forwards
     drop() { if (hand) { hand = null; loose = .001; } },
-    get hand() { return hand || loose ? rpm / RPM : null; },   // how fast it's being turned (1 = as usual), or null: it runs by itself
+    get hand() { return hand || loose ? rpm / RPM / turnAt : null; },   // how fast it's being turned (1 = as usual), or null: it runs by itself
     turn(dx, dy) { at.vy = -dx * .3; at.vp = dy * .3; at.yaw -= dx * .006; at.pitch += dy * .006; },
     step(dt, A) {
       for (let i = 0; i < N * 4; i++) { const p = i / 4, k = p | 0, f = p - k; spec[i] = 255 * (A.spec[k] * (1 - f) + (A.spec[k + 1] ?? A.spec[k]) * f); } specT.needsUpdate = true;
       U.uTime.value += dt; U.uBass.value = A.bass; U.uMid.value = A.mid; U.uTreble.value = A.treble; U.uBeat.value = A.pulse; U.uDrop.value = A.drop; U.uFlow.value = A.flow; U.uSwell.value = A.swell; waveB.set(A.wave); waveT.needsUpdate = true; if (U.uOpen && !clear) U.uOpen.value = Math.min(1, U.uOpen.value + dt / 1.1);
       rowT += dt; let n = Math.min(8, Math.floor(rowT / .024)); rowT -= n * .024; for (; n > 0; n--) { row = (row + 1) % 128; for (let i = 0; i < N; i++) hist[row * N + i] = 255 * A.spec[i]; histT.needsUpdate = true; } U.uRow.value = (row + .5) / 128;
       if (hand) { rpm += (Math.max(-5 * RPM, Math.min(5 * RPM, pend / dt)) - rpm) * (1 - Math.exp(-dt * 16)); U.uSpin.value += pend; pend = 0; }
-      else { if (loose) { loose += dt; if (loose > 2 && Math.abs(rpm / RPM - 1) < .02 || loose > 8) loose = 0; } rpm += ((loose || A.level > .03 ? RPM : 0) - rpm) * (1 - Math.exp(-dt * (loose ? .95 : 1.2))); U.uSpin.value += dt * rpm; } U.uSpin.value %= 2 * Math.PI;   // the records: up to speed with the music, slowly to a stop without
+      else { if (loose) { loose += dt; if (loose > 2 && Math.abs(rpm / RPM / turnAt - 1) < .02 || loose > 8) loose = 0; } rpm += ((loose || A.level > .03 ? RPM * turnAt : 0) - rpm) * (1 - Math.exp(-dt * (loose ? .95 : 1.2))); U.uSpin.value += dt * rpm; } U.uSpin.value %= 2 * Math.PI;   // the records: up to speed with the music, slowly to a stop without
       if (U.uTurn.value < 1) { U.uTurn.value = S?.swap ? Math.min(1, U.uTurn.value + dt / S.swap) : 1; if (U.uTurn.value === 1) { U.uWas.value?.dispose(); U.uWas.value = null; } }
       else if (next && (next.wait -= dt) <= 0) { const { im } = next; next = null; put(im, !!S?.swap); }
       if (key) { const k = U.uTurn.value, e = k * k * (3 - 2 * k); [U.uK1, U.uK2].forEach((u, i) => u.value.setRGB(...key[i].map((v, j) => keyWas ? keyWas[i][j] * (1 - e) + v * e : v))); }
@@ -99,6 +99,7 @@ export function create({ w = 1280, h = 720 } = {}) {
     end() { for (const k in eng) { eng[k].end(); delete eng[k]; } still = null; id = null; } };
   return V;
 }
+let turnAt = 1; export const spinAt = r => { turnAt = r > 0 ? r : 1; };   // the records turn as fast as the song plays (the companion's BPM setter)
 // tells the companion how the record is being turned, one message at a time. post(speed or null) may return a promise
 export function handOff(V, post) { let busy = false, was = null, at = 0; return () => { const h = V.hand, t = performance.now(); if (busy || h === null && was === null || t - at < 24) return; busy = true; was = h; at = t; Promise.resolve(post(h === null ? null : +h.toFixed(3))).catch(() => {}).then(() => { busy = false; }); }; }
 // keeps V's cover up to date in the companion's pages while a scene that shows it is on. ask: gives the cover's address
