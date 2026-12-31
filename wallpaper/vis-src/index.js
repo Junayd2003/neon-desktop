@@ -43,7 +43,7 @@ function three({ clear = false } = {}) {
   const spec = new Uint8Array(N * 4), specT = line(spec, N * 4), hist = new Uint8Array(N * 128), histT = line(hist, N, 128), waveB = new Uint8Array(1024), waveT = line(waveB, 1024); U.uSpec.value = specT; U.uHist.value = histT; U.uWave.value = waveT; U.uLin = { value: clear ? 0 : 1 };   // 1: the picture still goes from linear light to the screen's colours (OutputPass)
   r.setPixelRatio(1);
   const comp = new EffectComposer(r), bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), .75, .55, .22); comp.addPass(new RenderPass(scene, cam)); comp.addPass(bloom); comp.addPass(new OutputPass());
-  let now = null, S = null, W = 2, H = 2, row = 0, rowT = 0; const at = { yaw: 0, pitch: 0, vy: 0, vp: 0 };   // where you've turned the scene to, and how fast it still turns
+  let now = null, S = null, W = 2, H = 2, row = 0, rowT = 0; const at = { yaw: 0, pitch: 0, vy: 0, vp: 0, far: 1, z: 1 };   // where you've turned the scene to, and how fast it still turns; far: how far out you've scrolled (1 = as made), z: on its way there
   const drop = () => { if (S) { scene.remove(S.group); S.group.traverse(o => { o.geometry?.dispose(); o.material?.dispose?.(); }); S = null; } };
   const RPM = 1.25, ray = new THREE.Vector3(); let hand = null, pend = 0, loose = 0;   // how fast a record turns by itself (radians a second); hand: where it's held; loose: seconds since it was let go, while it still finds its speed
   const under = (u, v) => { ray.set(u * 2 - 1, 1 - v * 2, .5).unproject(cam).sub(cam.position); const [y, R] = S.disc, t = (y - cam.position.y) / ray.y; if (!(t > 0)) return null; const x = cam.position.x + ray.x * t, z = cam.position.z + ray.z * t, w = Math.sin(U.uTime.value * .23) * .42, c = Math.cos(w), s = Math.sin(w), q = -(cam.position.x * s + cam.position.z * c) / (ray.x * s + ray.z * c), px = cam.position.x + ray.x * q, pz = cam.position.z + ray.z * q;
@@ -56,7 +56,7 @@ function three({ clear = false } = {}) {
     size(w, h) { W = w; H = h; const k = S?.scale || 1; w = Math.round(w * k); h = Math.round(h * k); r.setSize(w, h, false); comp.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); U.uPR.value = h / 720; U.uAspect.value = w / h; },
     show(id) {
       if (now === id) return; now = id; hand = null; loose = 0; drop(); E.size(W, H);
-      const shape = /^holo-(.+)/.exec(id)?.[1]; S = shape ? hologram(U, shape) : (FLAT[id] || SCENES[id])(U); if (shape) U.uOpen.value = 0; at.yaw = at.pitch = at.vy = at.vp = 0; cam.fov = 52; scene.background = S.bg ? new THREE.Color(S.bg) : clear ? null : new THREE.Color(0); scene.add(S.group); cam.updateProjectionMatrix(); cam.position.set(0, 2, 14); cam.rotation.set(0, 0, 0); bloom.strength = S.bloom ?? .75; E.size(W, H);
+      const shape = /^holo-(.+)/.exec(id)?.[1]; S = shape ? hologram(U, shape) : (FLAT[id] || SCENES[id])(U); if (shape) U.uOpen.value = 0; at.yaw = at.pitch = at.vy = at.vp = 0; cam.fov = 52; scene.background = S.bg ? new THREE.Color(S.bg) : clear ? null : new THREE.Color(0); scene.add(S.group); cam.updateProjectionMatrix(); cam.position.set(0, 2, 14); cam.rotation.set(0, 0, 0); bloom.strength = S.bloom ?? .75; for (const t of [comp.renderTarget1, comp.renderTarget2]) if (t.samples !== (S.edges || 0)) { t.samples = S.edges || 0; t.dispose(); } E.size(W, H);
     },
     // a scene with `swap` turns from the old cover into the new one. A song skipped meanwhile waits its turn (only the last one), and "no cover" waits 1.5 s: Windows often says so between two songs
     art(im) { if (S?.swap && U.uArt.value) next = { im, wait: im ? 0 : 1.5 }; else { next = null; put(im); } },
@@ -65,7 +65,9 @@ function three({ clear = false } = {}) {
     drop() { if (hand) { hand = null; loose = .001; } },
     get hand() { return hand || loose ? rpm / RPM / turnAt : null; },   // how fast it's being turned (1 = as usual), or null: it runs by itself
     turn(dx, dy) { at.vy = -dx * .3; at.vp = dy * .3; at.yaw -= dx * .006; at.pitch += dy * .006; },
+    zoom(d) { at.far = Math.max(1, Math.min(S?.most ?? 2.2, at.far * Math.exp(d / 1200))); },
     step(dt, A) {
+      at.z += (Math.min(at.far, S?.most ?? 2.2) - at.z) * (1 - Math.exp(-dt * 7));
       for (let i = 0; i < N * 4; i++) { const p = i / 4, k = p | 0, f = p - k; spec[i] = 255 * (A.spec[k] * (1 - f) + (A.spec[k + 1] ?? A.spec[k]) * f); } specT.needsUpdate = true;
       U.uTime.value += dt; U.uBass.value = A.bass; U.uMid.value = A.mid; U.uTreble.value = A.treble; U.uBeat.value = A.pulse; U.uDrop.value = A.drop; U.uFlow.value = A.flow; U.uSwell.value = A.swell; waveB.set(A.wave); waveT.needsUpdate = true; if (U.uOpen && !clear) U.uOpen.value = Math.min(1, U.uOpen.value + dt / 1.1);
       rowT += dt; let n = Math.min(8, Math.floor(rowT / .024)); rowT -= n * .024; for (; n > 0; n--) { row = (row + 1) % 128; for (let i = 0; i < N; i++) hist[row * N + i] = 255 * A.spec[i]; histT.needsUpdate = true; } U.uRow.value = (row + .5) / 128;
@@ -75,7 +77,8 @@ function three({ clear = false } = {}) {
       else if (next && (next.wait -= dt) <= 0) { const { im } = next; next = null; put(im, !!S?.swap); }
       if (key) { const k = U.uTurn.value, e = k * k * (3 - 2 * k); [U.uK1, U.uK2].forEach((u, i) => u.value.setRGB(...key[i].map((v, j) => keyWas ? keyWas[i][j] * (1 - e) + v * e : v))); }
       if (!S) return; if (S.cam) S.cam(cam, U.uTime.value, A); else if (S.orbit) { const [d, h, v] = S.orbit, k = Math.exp(-dt * 2.2); at.yaw += dt * (v * (1 + A.level) + at.vy); at.pitch += dt * at.vp; at.vy *= k; at.vp *= k;
-        const rest = Math.asin(h / Math.hypot(d, h)) + Math.sin(U.uTime.value * .13) * .04, p = Math.max(-1.45, Math.min(1.45, rest + at.pitch)), R = Math.hypot(d, h); at.pitch = p - rest; cam.position.set(Math.sin(at.yaw) * Math.cos(p) * R, Math.sin(p) * R, Math.cos(at.yaw) * Math.cos(p) * R); cam.lookAt(0, 0, 0); }
+        const rest = Math.asin(h / Math.hypot(d, h)) + Math.sin(U.uTime.value * .13) * .04, p = Math.max(-1.45, Math.min(1.45, rest + at.pitch)), R = Math.hypot(d, h) * at.z; at.pitch = p - rest; cam.position.set(Math.sin(at.yaw) * Math.cos(p) * R, Math.sin(p) * R, Math.cos(at.yaw) * Math.cos(p) * R); cam.lookAt(0, 0, 0); }
+      if (S.rides) { const f = 52 + (at.z - 1) * 34; if (Math.abs(cam.fov - f) > .01) { cam.fov = f; cam.updateProjectionMatrix(); } }   // it comes along with the camera: a wider lens instead
       cam.updateMatrixWorld(); U.uInvProj.value.copy(cam.projectionMatrixInverse); U.uCamWorld.value.copy(cam.matrixWorld); S.update?.(dt, A, U, cam); if (clear) r.render(scene, cam); else comp.render(dt);
     },
     end() { drop(); U.uArt.value?.dispose(); U.uWas.value?.dispose(); comp.dispose(); r.dispose(); r.forceContextLoss(); } };
@@ -92,6 +95,7 @@ export function create({ w = 1280, h = 720 } = {}) {
     set(i) { i ??= null; if (i === id || i && !ALL.has(i)) return; const c = id && eng[kind(id)]?.c; if (c && !bad && fade > .5) { still = canvas(W, H); try { V.draw(still.getContext('2d'), 0, 0, W, H); } catch { still = null; } } id = i; bad = null; fade = still ? 0 : 1; },
     art(im) { im ||= null; if (im === pic) return; pic = im; eng.three?.art(pic); },   // the playing cover: a picture or canvas, null = none
     turn(dx, dy) { if (LIST.find(x => x.id === id)?.spin) eng.three?.turn(dx, dy); },   // pixels the mouse moved while it held the scene
+    zoom(d) { if (LIST.find(x => x.id === id)?.dim === 3) eng.three?.zoom(d); },   // the scroll wheel: 120 a notch, + = further away
     // the record in a scene that has one, at (u, v) = 0 to 1 across the picture
     grab: (u, v) => id && !MILK[id] && eng.three?.grab(u, v) || false, drag(u, v) { eng.three?.drag(u, v); }, drop() { eng.three?.drop(); }, get hand() { return eng.three?.hand ?? null; },
     step(dt, spec, wave) { A.hear(spec, wave, dt); fade = Math.min(1, fade + dt / .8); if (fade === 1) still = null; if (!id || bad) return; const k = kind(id); try { const e = get(k); e.show(id); e.step(dt, A); } catch (e) { bad = String(e?.message || e); console.log('[vis]', id, bad); } },

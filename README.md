@@ -8,7 +8,7 @@ A full Windows 11 setup: a wallpaper that plays along with your music, a guy who
 and glass, cursors, sounds and a terminal to match. I designed and built it with agentic workflows, mainly for fun on my own PC.
 If you like it, take it.
 
-**[Install](#install)** · **[Visualisers](#music-visualisers)** · **[Hologram](#hologram)** · **[Lyrics](#lyrics)** · **[Companion](#the-companion-xxtremegoku)** · **[Everything else](#everything-else)**
+**[Install](#install)** · **[Visualisers](#music-visualisers)** · **[Vinyl](#play-it-like-a-record)** · **[Hologram](#hologram)** · **[Lyrics](#lyrics)** · **[Companion](#the-companion-xxtremegoku)** · **[Everything else](#everything-else)**
 
 ## Install
 
@@ -41,7 +41,7 @@ Drawn live in code, no video loop. That's *Nightcall* by Kavinsky at the top.
 
 ## Music visualisers
 16 of them, 11 flat and 5 in 3D, moving to whatever your PC is playing. Put one on the wallpaper or fill the screen with it.
-Your sound is only measured, never recorded or sent anywhere.
+Scroll to zoom out of the 3D ones. Your sound is only measured, never saved or sent anywhere.
 
 Two are built around the cover of the song that's on, and take their colours from it:
 
@@ -65,6 +65,19 @@ Everything for it is in one menu. Picking one only previews it until you switch 
   <img src="docs/companion/visualiser.png" width="400" alt="The visualiser menu: preview, 2D and 3D lists, and the wallpaper switches">
   <img src="docs/companion/visualiser-3d.png" width="400" alt="The 3D list, with the album cover one on its own">
 </p>
+
+## Play it like a record
+Cover Sculpture stands on a spinning vinyl with the album cover as its label. Switch on **Vinyl sound** in the companion's ☰ menu and
+Spotify really plays through it:
+
+- **Grab it**: spin it clockwise to speed the song up, anticlockwise to play it backwards. Let go and it coasts back to normal.
+- **Set the BPM**: scroll or drag the number in the Spotify hub or the chat. The pitch goes with it, and the record turns to match. Double-click to go back.
+- **Sounds like one**: a bit of warmth and surface crackle.
+- **Knows about Mix**: in a playlist with Spotify's Mix on, it stays out of the way until you grab the record or change the BPM.
+
+It needs the Spotify app playing on the same PC. Slower lasts as long as you like. Faster is limited, because Spotify only sends music in real time:
+once the record catches up, the song goes back to its normal pace and only the higher pitch stays. The last 87 seconds are kept in memory for
+playing backwards, and never saved to disk.
 
 ## Hologram
 He walks up, puts a projector down and throws your music into the air, on top of whatever you're doing. Seven shapes, and one of

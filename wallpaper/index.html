@@ -73,6 +73,7 @@ if(window.wallpaperRegisterMediaThumbnailListener)wallpaperRegisterMediaThumbnai
 let vis=null,visA=0,visT=0,visJs=0,eqA=1;const visSpec=new Float32Array(64),vc=document.getElementById('v'),vx=vc.getContext('2d');
 // press and drag on it to turn the scenes that turn (black hole, nebula, sphere)
 // and move the mouse to the top middle for the scene's name, ◂ ▸ and Full screen, which the companion opens (the desktop keeps the arrow keys)
+window.visZoom=d=>{vis&&vis.zoom(d);};   // the scroll wheel, from the companion (walkman.js): Wallpaper Engine doesn't pass it on
 let hold=null,btnSeen=false,barT=0;const vbar=document.getElementById('vbar');
 function barShow(){const v=window.NeonVis&&NeonVis.list.find(v=>v.id===window.visId);if(!v)return;vbar.children[1].textContent=v.name;vbar.classList.add('on');clearTimeout(barT);barT=setTimeout(()=>vbar.classList.remove('on'),2500);}
 addEventListener('mousedown',e=>{if(e.button!==0)return;const b=lyRect;if(b&&e.clientX>b[0]&&e.clientX<b[2]&&e.clientY>b[1]&&e.clientY<b[3]){lyDrag=[e.clientX-b[0],e.clientY-b[1]];btnSeen=false;return;}if(!window.visId||!vis)return;const d=e.target.closest&&e.target.closest('#vbar i');

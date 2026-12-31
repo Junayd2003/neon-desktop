@@ -6,6 +6,7 @@
 // It also reports, for game mode, desktop mode and push-to-talk (polling, no keyboard hook):
 //   "FG <pid> <class> <hwnd>" foreground window changed, "FULL <pid> 0|1" it fills the screen, "KEY 1|0" Right Alt down / up, "SKIP 1|0" the keyboard's next / previous track key,
 //   "HIM" right-click on him or just beside him, wherever the desktop shows (the click is swallowed; "him <l> <t> <r> <b>" on stdin says where he is, "him" = nowhere),
+//   "WHEEL <120 a notch, + = up>" scrolled over the desktop (the 3D wallpapers' zoom),
 //   "DESK <x> <y> <hwnd>" Ctrl+left-click on the desktop (the wallpaper's cover),
 //   "GAME <key>" once per app run when a known app comes to the front (games: once their window fills the screen)
 // Exits when the companion closes its stdin. Build: csc /target:winexe /r:UIAutomationClient.dll /r:UIAutomationTypes.dll /r:WindowsBase.dll althook.cs
@@ -57,6 +58,7 @@ static class AltHook {
         if (msg == 0x205 && eatUp) { eatUp = false; return (IntPtr)1; }
         if (msg == 0x201 && (GetAsyncKeyState(0x11) & 0x8000) != 0) { var p = m.pt; ThreadPool.QueueUserWorkItem(_ => { var h = Top(p); var c = new StringBuilder(64); GetClassName(h, c, 64);
           if (c.ToString() == "Progman" || c.ToString() == "WorkerW") Out("DESK " + p.x + " " + p.y + " " + h.ToInt64()); }); }
+        if (msg == 0x20A && !game && (GetAsyncKeyState(0x11) & 0x8000) == 0) { var p = m.pt; int by = (short)(m.data >> 16); ThreadPool.QueueUserWorkItem(_ => { if (Desk(p)) Out("WHEEL " + by); }); }   // Ctrl+scroll sizes the desktop's icons
         if (msg == 0x201) { drag = !game && Alt(); down = m.pt; if (drag) Mask(); }
         if (msg == 0x202 && drag) { drag = false; var a = down; var b = m.pt;
           if (Math.Abs(a.x - b.x) + Math.Abs(a.y - b.y) > 8) { var h = Top(b);

@@ -886,7 +886,7 @@
   seekBar($('.npseek'), r => say(why(r || {})));   // shared with the strip (index.html)
   const vol = $('.spvol > input'); let volT = 0, volAt = 0, volWas = 50;
   const volDraw = () => { vol.style.setProperty('--v', vol.value + '%'); const b = $('.spmute'), m = +vol.value === 0; if (b._m !== m) { b._m = m; b.innerHTML = m ? I.mute : I.vol; b.title = m ? 'Unmute' : 'Mute'; } };
-  const setVol = v => { vol.value = v; volAt = Date.now(); volDraw(); clearTimeout(volT); volT = setTimeout(async () => { const r = await api('PUT', '/me/player/volume?volume_percent=' + Math.round(vol.value), undefined, $('.spmute')); if (!good(r)) { volAt = 0; cc.np(); say(why(r)); } }, 150); };
+  const setVol = v => { vol.value = v; volAt = Date.now(); volDraw(); const live = np?.spun === 'on'; if (live && volT) return; clearTimeout(volT); volT = setTimeout(async () => { volT = 0; const r = await api('PUT', '/me/player/volume?volume_percent=' + Math.round(vol.value), undefined, $('.spmute')); if (!good(r)) { volAt = 0; cc.np(); say(why(r)); } }, live ? 30 : 150); };   // the record follows the slider, Spotify's servers get it when you stop
   vol.addEventListener('input', () => setVol(vol.value)); volDraw();
   $('.spmute').addEventListener('click', () => { if (+vol.value) { volWas = vol.value; setVol(0); } else setVol(volWas); });
   // equalizer (eq.js): its page here, the short list on a right-click of the volume; its messages go to the panel's own line while that's open

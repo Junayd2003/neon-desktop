@@ -2,7 +2,7 @@
 // backwards too, with a little warmth and surface noise. Nothing is written to disk. It runs a few seconds behind Spotify: that is the music a faster record can run into.
 // Spotify itself is turned down to a thousandth meanwhile (32-bit float sound: nothing is lost) and put back at the end. Its own volume is kept in %TEMP%\neon-vinyl.txt, for "vinyl.exe restore" after a crash.
 // "run <program> mix", or "mix on" / "mix off" while running: Spotify is blending the songs itself, so it is left alone and heard directly. The record only listens, and takes over while it is held (mode 2).
-// stdin: "hand <speed>" (1 = normal, -1 = backwards), "free", "pause", "play", "lift" (another song was asked for: needle up until it comes, 1.2 s at most), "skip" (here it is: drop what is buffered). "base <speed>" = the speed it turns at by itself, .5 to 1.5 (above 1 it uses up what is buffered, so now and then it goes back a few beats, to where the music matches best, and blends over: Plan), "rest on|off" = Spotify is paused so a slow record can catch up: play on, keep the silence off the record. End of stdin = fade out, put Spotify back, leave. stdout: "lag <seconds>"
+// stdin: "hand <speed>" (1 = normal, -1 = backwards), "free", "pause", "play", "lift" (another song was asked for: needle up until it comes, 1.2 s at most), "skip" (here it is: drop what is buffered). "base <speed>" = the speed it turns at by itself, .5 to 1.5 (above 1 it uses up what is buffered; from then on only the pitch stays up: Slip), "vol <gain>" = louder or quieter than what Spotify delivers, at once (only while everything plays through the record), "rest on|off" = Spotify is paused so a slow record can catch up: play on, keep the silence off the record. End of stdin = fade out, put Spotify back, leave. stdout: "lag <seconds>"
 // Build: csc /target:winexe vinyl.cs. Test: vinyl.test.cs ("probe" writes what a program plays to a file)
 using System; using System.Collections.Generic; using System.Diagnostics; using System.Globalization; using System.IO; using System.Runtime.InteropServices; using System.Threading;
 public static class Vinyl {
@@ -27,7 +27,7 @@ public static class Vinyl {
   [DllImport("ntdll.dll")] static extern int NtQueryInformationProcess(IntPtr h, int c, IntPtr[] info, int len, out int got);
 
   const int SR = 48000, SIZE = 1 << 22, MASK = SIZE - 1; const float QUIET = .001f; static Guid none = Guid.Empty; static string app = "Spotify"; static readonly string NOTE = Path.Combine(Path.GetTempPath(), "neon-vinyl.txt");
-  static readonly float[] ringL = new float[SIZE], ringR = new float[SIZE]; static long write; static volatile bool paused, ending, silentEnd, mix, cut, rest; static double cruise = 1; static volatile int mode;   // mode 0: everything plays through the record; 1: Spotify itself is heard; 2: like 1, with the record in someone's hand
+  static readonly float[] ringL = new float[SIZE], ringR = new float[SIZE]; static long write; static volatile bool paused, ending, silentEnd, mix, cut, rest; static double cruise = 1, loud = 1, loudNow = 1; static volatile bool swift; static volatile int mode;   // mode 0: everything plays through the record; 1: Spotify itself is heard; 2: like 1, with the record in someone's hand
   static bool post = true; static readonly AutoResetEvent poke = new AutoResetEvent(false); static bool Held() { lock (gate) return handAt >= 0 && Stopwatch.GetTimestamp() - handAt < Stopwatch.Frequency * .4; }   // post: turning Spotify down also turns down what we hear of it
   static volatile string order; static double hand; static long handAt = -1; static readonly object gate = new object();
   static volatile float back = 1f / QUIET, heard; static float own = 1f;
@@ -73,43 +73,38 @@ public static class Vinyl {
     l = (float)(sl / sw); r = (float)(sr / sw);
   }
 
-  // how far back (in samples) the music sounds most like it does at `at`: 1.2 to 8 s. 0 = not enough of this song yet. Takes some ms, so it runs beside the sound (want -> found)
-  static volatile bool want; static double wantAt, found;
-  static double Plan(double at) {
-    const int D = 24, N = SR / D; long end = (long)at; int far = (int)Math.Min(8.0 * N, (end - from) / (double)D - N - 50), near = N * 6 / 5; if (far < near) return 0;
-    var x = new float[far + N]; long s0 = end - (long)x.Length * D; for (int i = 0; i < x.Length; i++) { float v = 0; for (int j = 0; j < D; j++) { int q = (int)((s0 + i * D + j) & MASK); v += ringL[q] + ringR[q]; } x[i] = v; }
-    double e = 0, own = 1e-9, best = -9; int b = near; for (int i = 0; i < N; i++) { own += x[far + i] * x[far + i]; e += x[far - near + i] * x[far - near + i]; }
-    for (int d = near; d <= far; d++) { double c = 0; int o = far - d; for (int i = 0; i < N; i++) c += x[far + i] * x[o + i]; double k = c / Math.Sqrt(own * Math.Max(e, 1e-9)) + .012 * d / N; if (k > best) { best = k; b = d; }   // a little rather far than near: fewer jumps
-      if (o > 0) e += x[o - 1] * x[o - 1] - x[o + N - 1] * x[o + N - 1]; }
-    best = -1e9; int fine = b * D; for (int d = b * D - D; d <= b * D + D; d++) { double c = 0; for (int i = 1; i <= 7200; i += 2) c += ringL[(int)((end - i) & MASK)] * ringL[(int)((end - i - d) & MASK)]; if (c > best) { best = c; fine = d; } }
-    return fine;
+  // a faster record that has used up what was buffered keeps its pitch, at the song's own pace: every few hundredths of a second it slips back by one of the sound's own waves. Never more than 45 ms, so no word or beat comes twice
+  static double Slip(double at) {
+    long a = (long)at; const int W = 480, S = 4; double best = -9; int b = SR / 40;
+    for (int step = S, lo = SR * 12 / 1000, hi = SR * 45 / 1000; step > 0; step -= S - 1) { best = -9; int d0 = lo, d1 = hi; for (int d = d0; d <= d1; d += step) { double c = 0, e = 1e-9; for (int i = -W; i < W; i += S) { int p = (int)((a + i) & MASK), q = (int)((a + i - d) & MASK); double x = ringL[p] + ringR[p], y = ringL[q] + ringR[q]; c += x * y; e += y * y; } c /= Math.Sqrt(e); if (c > best) { best = c; b = d; } } lo = b - S; hi = b + S; }
+    return b;
   }
 
   // ---- the record
-  static double read, rate, lagS, old, blend; static bool hopped; static long from, upTill, planAt; static int state; static double gain, gainTo = 1, fill = 2.5, wob, env, lpL, lpR, dcL, dcR, pop, popLp, hiss; static readonly Random rnd = new Random(); static long clock;   // state 0: the needle is down, waiting for music; 1: playing; 2: lifting for a skip
+  static double read, rate, lagS, old, blend; static bool hopped; static long from, upTill; static double fade = .04; static int state; static double gain, gainTo = 1, fill = 2.5, wob, env, lpL, lpR, dcL, dcR, pop, popLp, hiss; static readonly Random rnd = new Random(); static long clock;   // state 0: the needle is down, waiting for music; 1: playing; 2: lifting for a skip
   static void Fill(float[] o, int n) {
-    string cmd = Interlocked.Exchange(ref order, null); int md = mode; if (md == 0 && cmd != null) { upTill = cmd == "lift" ? clock + SR * 6 / 5 : 0; if (state == 1) state = 2; else if (state == 0) from = -1; } bool held; double h, own1; lock (gate) { h = hand; held = handAt >= 0 && Stopwatch.GetTimestamp() - handAt < Stopwatch.Frequency * .4; if (mode == 0) own1 = cruise; else own1 = 1; }
-    long w = Interlocked.Read(ref write); if (md == 1 && gain <= 0) { state = 1; rate = 1; read = Math.Max(0, w - SR / 4); hopped = false; blend = 0; }   // ready to take over where Spotify is
+    string cmd = Interlocked.Exchange(ref order, null); int md = mode; if (md == 0 && cmd != null) { upTill = cmd == "lift" ? clock + SR * 6 / 5 : 0; if (state == 1) state = 2; else if (state == 0) from = -1; } bool held; double h, own1, vol; lock (gate) { h = hand; vol = loud; held = handAt >= 0 && Stopwatch.GetTimestamp() - handAt < Stopwatch.Frequency * .4; if (mode == 0) own1 = cruise; else own1 = 1; }
+    long w = Interlocked.Read(ref write); if (md == 1 && gain <= 0) { state = 1; rate = 1; read = Math.Max(0, w - SR * 3 / 20); hopped = false; blend = 0; }   // ready to take over where Spotify is
     double ahead = (w - 40 - read) / SR, behind = (read - Math.Max(0, w - SIZE + SR * 2)) / SR;
     if (state == 0 && from < 0) { from = Math.Max(0, w - SR / 4); read = from; ahead = (w - 40 - read) / SR; }   // the news of the song comes a little after its sound
     if (state == 0 && upTill > clock) { if (ahead > fill) { read = w - 40 - fill * SR; from = (long)read; ahead = fill; } }
     else if (state == 0 && ahead >= fill) { state = 1; rate = 0; }
     if (md == 0) { if (!held) hopped = false; else if (ahead >= 1.5) hopped = true; } double hop = Math.Min(3, Math.Min((read - from) / SR - .1, behind - .5));
-    if (state == 1 && held && h > 1.1 && ahead < (md == 2 ? .3 : 1.5) && hop > .5 && !hopped) { hopped = true; old = read; blend = 1; read -= hop * SR; ahead += hop; behind -= hop; }   // faster than live needs music to run into: the needle goes back up to 3 s (never into the song before a skip), once per grab
-    if (md == 0 && state == 1 && !held && !paused && own1 > 1) { double low = .25 + (own1 - 1) / 1.5, back = Volatile.Read(ref found);
-      if (ahead < low + 1 && back == 0 && !want && clock > planAt) { planAt = clock + SR / 2; wantAt = read; want = true; }
-      if (ahead < low && back > 0 && read - back > from) { old = read; blend = 1; read -= back; ahead += back / SR; behind -= back / SR; Volatile.Write(ref found, 0); } } else if (!want) Volatile.Write(ref found, 0);
+    if (state == 1 && held && h > 1.1 && ahead < (md == 2 ? .3 : 1.5) && hop > .5 && !hopped) { hopped = true; old = read; blend = 1; fade = .04; read -= hop * SR; ahead += hop; behind -= hop; }   // faster than live needs music to run into: the needle goes back up to 3 s (never into the song before a skip), once per grab
+    bool slip = md == 0 && state == 1 && !held && !paused && own1 > 1 && ahead < .5 && read - from > SR * .06;
+    if (slip && ahead < .15 && blend <= 0) { double d = Slip(read); old = read; blend = 1; fade = .015; read -= d; ahead += d / SR; behind -= d / SR; }
     double trim = md == 2 || own1 != 1 ? 0 : ahead > 7 ? .006 : ahead < 6 ? -.006 : 0, goal = state == 0 ? 0 : held ? h * own1 : paused ? 0 : own1 + trim, soft = 1 - Math.Exp(-1.0 / (SR * (state != 1 ? .06 : held ? .035 : paused ? .22 : .32)));   // a tenth of a semitone slow until there are 6 s to run into
     for (int i = 0; i < n; i++) {
-      if (state == 2) { gain -= 1.0 / (SR * .18); if (gain <= 0) { gain = 0; state = 0; fill = .6; read = from = Math.Max(0, w - SR / 4); rate = 0; goal = 0; ahead = .25; } } else { double g = 1.0 / (SR * (md == 0 ? .2 : .05)); gain += Math.Max(-g, Math.Min(g, gainTo - gain)); }
-      rate += (goal - rate) * soft; double hi = ahead < .1 ? Math.Max(0, (ahead - .03) / .07) : 1 + (ahead - .1) * 1.5, lo = -Math.Max(0, behind - .5) * 1.5; if (rate > hi) rate = hi; if (rate < lo) rate = lo;   // eases off before the music it has runs out, at both ends
+      if (state == 2) { gain -= 1.0 / (SR * .18); if (gain <= 0) { gain = 0; state = 0; fill = .6; read = from = Math.Max(0, w - SR / 4); rate = 0; goal = 0; ahead = .25; } } else { if (swift && gain >= gainTo) swift = false; double g = 1.0 / (SR * (md == 0 && !swift ? .2 : .05)); gain += Math.Max(-g, Math.Min(g, gainTo - gain)); }
+      rate += (goal - rate) * soft; double hi = slip && ahead > .05 ? 9 : ahead < .1 ? Math.Max(0, (ahead - .03) / .07) : 1 + (ahead - .1) * 1.5, lo = -Math.Max(0, behind - .5) * 1.5; if (rate > hi) rate = hi; if (rate < lo) rate = lo;   // eases off before the music it has runs out, at both ends
       wob += 1.0 / SR; double sp = rate * (1 + .0006 * Math.Sin(wob * 3.49) + .00015 * Math.Sin(wob * 39)); float l = 0, r = 0; double turn = Math.Abs(rate);
-      if (state != 0) { if (turn > 1e-4) { Read(read, sp, out l, out r); if (blend > 0) { float ol, or; Read(old, sp, out ol, out or); l += (float)((ol - l) * blend); r += (float)((or - r) * blend); old += sp; blend -= 1.0 / (SR * .04); } } read += sp; ahead -= sp / SR; behind += sp / SR; }
+      if (state != 0) { if (turn > 1e-4) { Read(read, sp, out l, out r); if (blend > 0) { float ol, or; Read(old, sp, out ol, out or); l += (float)((ol - l) * blend); r += (float)((or - r) * blend); old += sp; blend -= 1.0 / (SR * fade); } } read += sp; ahead -= sp / SR; behind += sp / SR; }
       double pick = Math.Min(1, turn / .3); pick = pick * (2 - pick);   // a needle hears movement: the slower, the quieter
       dcL += (l - dcL) * .002; dcR += (r - dcR) * .002; double a = (l - dcL * (1 - pick)) * pick, b = (r - dcR * (1 - pick)) * pick; env = Math.Max(Math.Abs(a) + Math.Abs(b), env * .99998);
       lpL += (a - lpL) * .6; lpR += (b - lpR) * .6; a = lpL + (a - lpL) * .55; b = lpR + (b - lpR) * .55;   // warmth: a softer top, and peaks that round off
+      loudNow += ((md == 0 ? vol : 1) - loudNow) * .0015; a *= loudNow; b *= loudNow;
       a = own * Warm(a / own); b = own * Warm(b / own);   // and so it can never be louder than Spotify at its own volume
-      double dust = state == 0 ? .8 : env > .002 ? Math.Min(1, turn) : 0; if (dust > 0 && rnd.NextDouble() < 5.0 * dust / SR) { double z = rnd.NextDouble(); pop += (rnd.Next(2) * 2 - 1) * (.006 + .05 * z * z * z * z); } popLp += (pop - popLp) * .35; pop *= .86; hiss += ((rnd.NextDouble() - .5) * .006 - hiss) * .25; double s = popLp + hiss * .35 * dust;
+      double dust = state == 0 ? .8 : env > .002 ? Math.Min(1, turn) : 0; if (dust > 0 && rnd.NextDouble() < 5.0 * dust / SR) { double z = rnd.NextDouble(); pop += (rnd.Next(2) * 2 - 1) * (.006 + .05 * z * z * z * z); } popLp += (pop - popLp) * .35; pop *= .86; hiss += ((rnd.NextDouble() - .5) * .006 - hiss) * .25; double s = (popLp + hiss * .35 * dust) * Math.Min(1, loudNow);
       o[i * 2] = (float)((a + s * own) * gain); o[i * 2 + 1] = (float)((b + s * own * .8) * gain); }
     lagS = md == 1 ? 0 : ahead; clock += n;
   }
@@ -129,7 +124,7 @@ public static class Vinyl {
   // ---- mix: Spotify's own sound, until the record is grabbed
   static List<IVol> vols = new List<IVol>();
   static void Watch() { vols = Volumes(); foreach (var v in vols) { float now; if (v.GetMasterVolume(out now) == 0 && now > .01f && (now != own || !File.Exists(NOTE))) { own = now; File.WriteAllText(NOTE, own.ToString("R", CultureInfo.InvariantCulture)); } } }   // noted beforehand, so grabbing never waits for the disk
-  static void Take(ref bool ready) { Volatile.Write(ref ready, false); foreach (var v in vols) { float now; if (v.GetMasterVolume(out now) == 0 && now > own * QUIET) v.SetMasterVolume(own * QUIET, ref none); } mode = 2; gainTo = 1;
+  static void Take(ref bool ready, int to) { Volatile.Write(ref ready, false); foreach (var v in vols) { float now; if (v.GetMasterVolume(out now) == 0 && now > own * QUIET) v.SetMasterVolume(own * QUIET, ref none); } swift = true; mode = to; gainTo = 1;
     for (int i = 0; i < 12; i++) { heard = 0; Thread.Sleep(20); if (heard < QUIET * 3) break; } back = post ? 1f / QUIET : own; cut = true; Volatile.Write(ref ready, true); }
   static void Give(ref bool ready) { gainTo = 0; Thread.Sleep(mode == 0 ? 230 : 80); Volatile.Write(ref ready, false); Restore(); Thread.Sleep(60); back = post ? 1f : own; mode = 1; cut = true; Watch(); Volatile.Write(ref ready, vols.Count > 0); }
 
@@ -139,19 +134,18 @@ public static class Vinyl {
     if (a.Length > 3 && a[0] == "probe") { var end = Stopwatch.StartNew(); double secs = double.Parse(a[2], inv); using (var f = new BinaryWriter(File.Create(a[3]))) { var t = new Thread(() => Capture(Root(), (b, n) => { for (int i = 0; i < n * 2; i++) f.Write(b[i]); })); t.Start(); while (end.Elapsed.TotalSeconds < secs) Thread.Sleep(20); silentEnd = true; t.Join(); } return; }
     using (var one = new Mutex(false, "NeonVinyl")) { try { if (!one.WaitOne(3000)) return; } catch (AbandonedMutexException) { }
       Restore();   // left low by a crash
-      var rd = new Thread(() => { string l; while ((l = Console.In.ReadLine()) != null) { var p = l.Trim().Split(' '); double v; if (p[0] == "hand" && p.Length == 2 && double.TryParse(p[1], NumberStyles.Float, inv, out v) && Math.Abs(v) <= 8) { bool first; lock (gate) { first = handAt < 0; hand = v; handAt = Stopwatch.GetTimestamp(); } if (first) poke.Set(); } else if (p[0] == "free") lock (gate) handAt = -1; else if (p[0] == "pause") paused = true; else if (p[0] == "play") paused = false; else if (p[0] == "skip" || p[0] == "lift") order = p[0]; else if (p[0] == "rest" && p.Length == 2) rest = p[1] == "on"; else if (p[0] == "base" && p.Length == 2 && double.TryParse(p[1], NumberStyles.Float, inv, out v) && v >= .5 && v <= 1.5) lock (gate) cruise = v; else if (p[0] == "mix" && p.Length == 2) { mix = p[1] == "on"; poke.Set(); } } ending = true; }); rd.IsBackground = true; rd.Start();
-      var plan = new Thread(() => { while (!silentEnd) { if (want) { double f = 0; try { f = Plan(wantAt); } catch { } Volatile.Write(ref found, f); want = false; } Thread.Sleep(15); } }); plan.IsBackground = true; plan.Start();
+      var rd = new Thread(() => { string l; while ((l = Console.In.ReadLine()) != null) { var p = l.Trim().Split(' '); double v; if (p[0] == "hand" && p.Length == 2 && double.TryParse(p[1], NumberStyles.Float, inv, out v) && Math.Abs(v) <= 8) { bool first; lock (gate) { first = handAt < 0; hand = v; handAt = Stopwatch.GetTimestamp(); } if (first) poke.Set(); } else if (p[0] == "free") lock (gate) handAt = -1; else if (p[0] == "pause") paused = true; else if (p[0] == "play") paused = false; else if (p[0] == "skip" || p[0] == "lift") order = p[0]; else if (p[0] == "rest" && p.Length == 2) rest = p[1] == "on"; else if (p[0] == "vol" && p.Length == 2 && double.TryParse(p[1], NumberStyles.Float, inv, out v) && v >= 0 && v <= 1000) lock (gate) loud = v; else if (p[0] == "base" && p.Length == 2 && double.TryParse(p[1], NumberStyles.Float, inv, out v) && v >= .5 && v <= 1.5) lock (gate) cruise = v; else if (p[0] == "mix" && p.Length == 2) { mix = p[1] == "on"; poke.Set(); } } ending = true; }); rd.IsBackground = true; rd.Start();
       Thread play = null, cap = null; bool ready = false;
       try { while (!ending) {
           int pid = Root(); if (pid != 0 && (cap == null || !cap.IsAlive)) { int id = pid; cap = new Thread(() => { try { Capture(id, (b, n) => { float m = heard; for (int i = 0; i < n * 2; i++) m = Math.Max(m, Math.Abs(b[i])); heard = m; if (Volatile.Read(ref ready)) Keep(b, n); }); } catch { } }); cap.IsBackground = true; cap.Start(); Thread.Sleep(300); }
           bool on = pid != 0 && cap != null && cap.IsAlive;
           if (mix) { if (on && mode == 0) Give(ref ready); else if (on && mode == 1) { Watch(); Volatile.Write(ref ready, vols.Count > 0); } }
-          else if (mode != 0 && ready) Volatile.Write(ref ready, false);   // back to playing everything through the record
+          else if (on && mode == 1 && ready && vols.Count > 0) Take(ref ready, 0); else if (mode == 2) mode = 0;   // back to playing everything through the record
           if (mix) { } else if (on && !ready) {   // take over only once music is heard, and see what turning Spotify down does to what we hear: that decides how much to turn it up again
             heard = 0; Thread.Sleep(400); float was = heard; if (was > .0005f && Hush()) { Thread.Sleep(250); heard = 0; Thread.Sleep(400); post = heard < was * .05f; back = post ? 1f / QUIET : own; cut = true; Volatile.Write(ref ready, true); if (mode != 0) { mode = 0; order = "skip"; gainTo = 1; } } }
           else if (ready && on && Hush()) order = "skip";
           if (play == null && ready) { read = Interlocked.Read(ref write); play = new Thread(Play); play.IsBackground = true; play.Priority = ThreadPriority.Highest; play.Start(); }
-          for (int i = 0; i < 20 && !ending && (mix ? mode != 0 : mode == 0 || i < 4); i++) { if (mix && mode == 1 && ready && Held()) Take(ref ready); else if (mode == 2 && !Held()) Give(ref ready); if (poke.WaitOne(mode == 2 ? 20 : 50) && !mix && mode != 0) break; } }
+          for (int i = 0; i < 20 && !ending && (mix ? mode != 0 : mode == 0 || i < 4); i++) { if (mix && mode == 1 && ready && Held()) Take(ref ready, 2); else if (mode == 2 && !Held()) Give(ref ready); if (poke.WaitOne(mode == 2 ? 20 : 50) && !mix && mode != 0) break; } }
         if (play != null) play.Join(1500); }
       finally { silentEnd = true; Restore(); } }
   }
