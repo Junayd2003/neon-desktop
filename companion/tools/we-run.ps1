@@ -7,6 +7,9 @@ $rx = '("playbackmaximized"\s*:\s*")(\w+)(")'; $was = [regex]::Match([IO.File]::
 if ($was -ne $To) {
     Stop-Process -Id $p.Id -Force; $p.WaitForExit(5000) | Out-Null   # it would write its old settings back
     try { [IO.File]::WriteAllText("$f.neon", [regex]::Replace([IO.File]::ReadAllText($f), $rx, "`${1}$To`${3}"), (New-Object Text.UTF8Encoding $false)); [IO.File]::Replace("$f.neon", $f, [NullString]::Value) }
-    finally { Start-Process $exe '-silent' }   # without it, Wallpaper Engine opens its own window
+    finally {
+        Set-ItemProperty 'HKCU:\Software\WallpaperEngine' faultyShutdown 0 -ErrorAction SilentlyContinue   # it was stopped by us, it didn't crash: else it asks what to do ("Safe Start") and shows no wallpaper
+        Start-Process $exe '-silent'   # without it, Wallpaper Engine opens its own window
+    }
 }
 $was

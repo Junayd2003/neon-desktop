@@ -21,7 +21,8 @@ while ($true) {
     if ($now -and $now -ne $last) {
         Start-Sleep -Seconds 2  # let the new device settle (Bluetooth takes a moment)
         if (Get-Process wallpaper64 -ErrorAction SilentlyContinue) {
-            Stop-Process -Name wallpaper64 -Force
+            Stop-Process -Name wallpaper64 -Force -PassThru | Wait-Process -Timeout 5 -ErrorAction SilentlyContinue
+            Set-ItemProperty 'HKCU:\Software\WallpaperEngine' faultyShutdown 0 -ErrorAction SilentlyContinue   # it didn't crash: no "Safe Start" question
             Start-Process $we '-silent'   # no window
         }
         $last = [DefOut]::Id()
