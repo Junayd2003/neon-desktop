@@ -1430,7 +1430,7 @@ async function nowPlaying() {
       ctx: ctxUri(d.context), album: it.album?.name, albumId: it.album?.id, artistId: it.artists?.[0]?.id, artistName: it.artists?.[0]?.name, arts: it.artists?.filter(a => a.id).map(a => ({ id: a.id, name: a.name })),
       local: d.device?.type === 'Computer' && d.device.name?.toLowerCase() === os.hostname().toLowerCase() } : null;
     if (lastNp?.playing && lastNp.ctx) stamp(lastNp.ctx);
-    if (lastNp) lastNp.at = at; if (lastNp?.local && !vin.rest && !vin.landing && at - (vin.landT || 0) > 1500) vin.nd?.song(lastNp, at - (vin.flowT || 0) > 1500); if (artUrl() !== vin.art) push(); if (was && lastNp && was.uri !== lastNp.uri) vin.prev = at - vin.skip < 6000 ? null : was; if (vin.vol !== null && lastNp && lastNp.vol >= 5 && lastNp.vol !== vin.volOf && lastNp.local) vinVolNew(lastNp.vol); lyNote(at); vinMix(); const h = npHeard(); if (h) { if (vin.heard && vin.heard !== h.uri && !vin.held && !vin.landing && (vin.rate !== 1 || vin.touch)) { vinRate(1); h.rate = h.real = 1; } vin.heard = h.uri; } send('np', h); return lastNp;
+    if (lastNp) lastNp.at = at; if (lastNp?.local && !vin.rest && !vin.going && at - (vin.landT || 0) > 1500 && (lastNp.playing || !vin.seamed)) vin.nd?.song(lastNp, at - (vin.flowT || 0) > 1500, vinMixOn()); if (lastNp?.playing) { if (!vin.rest) vin.seamed = false; } else if (lastNp && !vin.rest) vinSeam(lastNp); if (artUrl() !== vin.art) push(); if (was && lastNp && was.uri !== lastNp.uri) vin.prev = at - vin.skip < 6000 ? null : was; if (vin.vol !== null && lastNp && lastNp.vol >= 5 && lastNp.vol !== vin.volOf && lastNp.local) vinVolNew(lastNp.vol); lyNote(at); vinMix(); const h = npHeard(); if (h) { if (vin.heard && vin.heard !== h.uri && !vin.held && !vin.going && (vin.rate !== 1 || vin.touch)) { vinRate(1); h.rate = h.real = 1; } vin.heard = h.uri; } send('np', h); return lastNp;
   } catch { send('np', null); return null; }
 }
 // ---- Recents: when each album / playlist / artist was last played, for Your Library's order. Spotify only hands out the last 50 songs, so what's seen is kept here
@@ -1503,89 +1503,128 @@ async function built(name, refs = []) {        // tools/<name>.cs -> .exe, again
 }
 // "Vinyl sound" (☰, off by default): while Cover Sculpture is on, Spotify plays through the record (tools/vinyl.exe), so turning it with the mouse speeds the song up, slows it down or runs it backwards.
 // It plays a few seconds behind Spotify (vin.lag), so a song picked by hand has to skip what is still buffered; one that simply ended must not
-const vin = { run: null, at: 0, lag: 0, busy: false, skip: 0, song: 0, mix: false, rate: 1, rateAt: 0, real: 1, rest: false, vol: null, volAt: 0 }, vinSay = s => { if (/^(play|pause|rest|lift|skip|mix)/.test(s)) vin.flowT = Date.now(); if (s === 'lift' || s === 'skip') vin.nd?.cut(); vin.run?.stdin.write(s + '\n'); };
+const vin = { run: null, at: 0, lag: 0, busy: false, skip: 0, song: 0, mix: false, rate: 1, rateAt: 0, real: 1, rest: false, vol: null, volAt: 0 }, vinSay = s => { if (/^(play|pause|rest|lift|skip|mix)/.test(s)) vin.flowT = Date.now(); if (/^(play|pause)$/.test(s)) vin.halted = s === 'pause'; if (s === 'lift' || s === 'skip') vin.nd?.cut(); vin.run?.stdin.write(s + '\n'); };
 async function vinSync() {
   const want = !!st.vinyl && visWall() === 'relief' && !quitting;
   if (!want) { vinWake(); if (vin.run) { const r = vin.run; vinVolBack().finally(() => r.stdin.end()); vin.run = null; vin.lag = 0; } else if (st.vinVol != null && !vin.busy && !quitting && lastNp?.local) vinVolBack(); return; }
   if (vin.run || vin.busy || Date.now() - vin.at < 15e3) return; vin.busy = true; vin.at = Date.now();
-  try { const exe = await built('vinyl'); if (!lastNp) await nowPlaying(); if (!exe || !st.vinyl || visWall() !== 'relief' || quitting) return; const f = vin.run = spawn(exe, ['run', 'Spotify', ...((vin.mix = vinMixed()) ? ['mix'] : [])], { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] }); f.on('error', () => {}); f.stdin.on('error', () => {}); vin.nd = require('./needle')(); vin.held = vin.landing = vin.apart = false;
-    if (vin.rate !== 1) vinSay('base ' + vin.rate); if (vin.vol == null && st.vinVol != null) vin.vol = st.vinVol; if (vin.vol != null) { if (vin.mix) vinVolBack(); else vinVol(vin.vol); } f.on('exit', () => { if (vin.run === f) { vin.run = null; vin.lag = 0; vin.job = (vin.job || 0) + 1; vin.held = vin.landing = vin.busyRest = false; vinWake(); vinTurn(); } }); f.stdout.on('data', d => { if (vin.run !== f) return; const g = /land (-?[\d.]+) (-?[\d.]+)\s/.exec(String(d)); if (/joined/.test(d)) vin.apart = false; if (g) vinLand(+g[1], +g[2]); const m = /lag (-?[\d.]+) (-?[\d.]+) (-?[\d.]+) (-?[\d.]+)\s*$/.exec(String(d)); if (m && vin.run === f) { vin.lag = Math.max(0, +m[1]); vin.lagAt = Date.now(); vin.nd.report(+m[2], +m[3], vin.lagAt, +m[4]); if (vin.held) vinShow(); if (vin.drain) vinMixSay(); vinRest(); vinTurn(); } }); nowPlaying(); } finally { vin.busy = false; }
+  try { const exe = await built('vinyl'); if (!lastNp) await nowPlaying(); if (!exe || !st.vinyl || visWall() !== 'relief' || quitting) return; const f = vin.run = spawn(exe, ['run', 'Spotify', ...((vin.mix = vinMixed()) ? ['mix'] : [])], { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] }); f.on('error', () => {}); f.stdin.on('error', () => {}); vin.nd = require('./needle')(); vin.held = vin.going = vin.seamed = false; vin.m0 = vin.goN = vin.joined = null;
+    if (vin.rate !== 1) vinSay('base ' + vin.rate); if (vin.vol == null && st.vinVol != null) vin.vol = st.vinVol; if (vin.vol != null) { if (vin.mix) vinVolBack(); else vinVol(vin.vol); } f.on('exit', () => { if (vin.run === f) { vin.run = null; vin.lag = 0; vinOff(); vin.held = vin.busyRest = false; vinWake(); vinTurn(); } });
+    let rest = ''; f.stdout.on('data', d => { if (vin.run !== f) return; const L = (rest + d).split(/\r?\n/); rest = L.pop(); for (const l of L) vinHear(l.split(' ')); }); nowPlaying(); } finally { vin.busy = false; }
 }
 // Volume: Spotify's own would be heard only once the record gets there, so the record itself gets louder or quieter, at once. vin.vol = what you set (null: the same as Spotify's); Spotify gets it when the record stops. st.vinVol: the same after a crash
+function vinHear([what, a, b, c, d]) {   // a line from the record
+  if (what === 'want') vinGo(b === '1');
+  else if (what === 'joined') { if (a && vin.goN) { const w = vin.m0, e = vin.nd.end, to = vin.goN.n.uri; vin.hm = vin.m0 = vin.nd.land(vin.goN.n, vin.goN.pos, +a); if (w.n.uri === vin.m0.n.uri) { vin.m0.prev = w.prev; vin.m0.none = w.none; } else if (to === e.next?.uri) vin.m0.prev = e.n; else if (to === w.prev?.uri) vin.m0.next = w.n; if (to === e.n.uri) { vin.m0.next = e.next; vin.m0.last = e.last; } vin.goN = null; vin.nd.report(+a, +a, Date.now(), 0); vinSpan(); } vin.joined?.(); }
+  else if (what === 'land') vinLand();
+  else if (what === 'lag') { vin.lag = Math.max(0, +a); vin.lagAt = Date.now(); vin.nd.report(+b, +c, vin.lagAt, +d); if (vin.held) { vinShow(); vinSpan(); const p = vinAt(), e = vin.nd.end; if (p.before > .3 && !vin.m0.prev && !vin.m0.none) vinGo(true); else if (p.after > .3 && !e.next && !e.last) vinGo(false); } if (vin.drain) vinMixSay(); vinRest(); vinTurn(); }
+}
 const loudness = v => (Math.max(1, v) / 100) ** 3;   // about how Spotify's own knob goes
 function vinVol(v) { const n = lastNp; if (!vin.run || vin.mix || vin.mixing || !n?.local || !(n.vol >= 5)) return false; vin.vol = v; vin.volOf = n.vol; vinSay('vol ' + (v ? loudness(v) / loudness(n.vol) : 0).toFixed(5)); clearTimeout(vin.volT); vin.volT = setTimeout(() => { if (vin.vol !== null) { st.vinVol = v; save(); } }, 800); return true; }
 // turned in the Spotify app itself: that is the one that counts from here on. What is still buffered was recorded at the old one
 function vinVolNew(v) { vinSay('vol ' + (loudness(v) / loudness(vin.volOf)).toFixed(5)); vin.vol = null; delete st.vinVol; save(); clearTimeout(vin.volT); vin.volT = setTimeout(() => vinSay('vol 1'), vin.lag * 1000); }
 async function vinVolBack() { const v = vin.vol ?? (vin.run ? null : st.vinVol); clearTimeout(vin.volT); if (v == null) return; const r = await Promise.race([spApi('PUT', '/me/player/volume?volume_percent=' + v).catch(() => null), new Promise(z => setTimeout(z, 1500))]); if (r?.ok) { if (lastNp) lastNp.vol = v; vin.vol = null; if ('vinVol' in st) { delete st.vinVol; save(); } setTimeout(() => { if (vin.vol === null) vinSay('vol 1'); }, 600); } }
-// The BPM setter (Spotify panel): the record turns at vin.rate, so the pitch goes with it. Slower: Spotify gets ahead, so from 30 s on it is paused, unheard, until the record is 6 s behind again (vin.rest).
+// The BPM setter (Spotify panel): the record turns at vin.rate, so the pitch goes with it. Slower: Spotify gets ahead, so from 4 minutes on it is paused, unheard, until the record is 2 minutes behind (vin.rest).
 // Faster: Spotify only delivers in real time, and refuses another speed for songs (tried 2026-12-31), so it lasts as long as what is buffered; from then on the pitch stays up and the song goes at its own pace (vinSlip).
 // It stays for the song you hear, whatever you do with the record: the next song, a skip or a double-click on the box puts it back
 const vinReal = () => !vin.run || vin.mix ? 1 : vin.rate;   // what you hear
 const vinSlip = () => vin.rate > 1 && vinReal() > 1 && vin.lag < .5;
 const vinTurn = () => { const r = vinReal(), s = vinSlip(); if (s !== !!vin.slip) { vin.slip = s; if (lastNp) send('np', npHeard()); } if (r === vin.real) return; vin.real = r; push(); visTell(); if (lastNp) send('np', npHeard()); };   // the records on screen turn as fast
-const vinRate = r => { if (!Number.isFinite(r)) return; if (r === 1) vin.touch = false; vin.rate = Math.round(Math.max(.5, Math.min(1.5, r)) * 1e4) / 1e4; vin.rateAt = Date.now(); vinSay('base ' + vin.rate); vinMixSay(); vinTurn(); send('np', npHeard()); };
+const vinRate = r => { if (!Number.isFinite(r)) return; if (r === 1 && !vin.held) vin.touch = false; vin.rate = Math.round(Math.max(.5, Math.min(1.5, r)) * 1e4) / 1e4; vin.rateAt = Date.now(); vinSay('base ' + vin.rate); vinMixSay(); vinTurn(); send('np', npHeard()); };
 async function vinRest() {
-  if (vin.busyRest || vin.held || vin.landing || vin.mix || Date.now() < (vin.restNo || 0)) return; const on = !vin.rest && vin.lag > (vin.drain ? 1.5 : 30) && lastNp?.playing && lastNp.local, off = vin.rest && vin.lag < (vin.drain ? 2.1 : 6); if (!on && !off) return; vin.busyRest = true;
-  try { if (off) { if (vin.drain) { await new Promise(z => setTimeout(z, Math.max(0, vin.lag - 1) * 1000)); if (!vin.rest) return; } const r = await spCall({ m: 'PUT', p: '/me/player/play' }); if (r.status < 300) { vin.rest = false; vinSay('rest off'); } else vin.restNo = Date.now() + 2000; }
-    else { vinSay('rest on'); vin.rest = true; const r = await spApi('PUT', '/me/player/pause', true); if (!r.ok) { vin.rest = false; vinSay('rest off'); vin.restNo = Date.now() + 6e4; } } }
+  if (vin.busyRest || vin.going || vin.mix || Date.now() < (vin.restNo || 0)) return; const on = !vin.rest && vin.lag > 240 && lastNp?.playing && lastNp.local, off = vin.rest && vin.lag < 120; if (!on && !off) return; vin.busyRest = true;
+  try { if (off) { const r = await spCall({ m: 'PUT', p: '/me/player/play' }); if (r.status < 300) { vin.rest = false; vinSay('rest off'); } else vin.restNo = Date.now() + 2000; }
+    else { vinSay('rest on'); vin.rest = true; const r = await spApi('PUT', '/me/player/pause', true); if (!r.ok) { vin.rest = false; vinSay('rest off'); vin.restNo = Date.now() + 6e4; } else { await new Promise(z => setTimeout(z, 500)); const n = await nowPlaying(); if (n && !n.playing && vin.rest) await vinSeam(n); } } }
   catch { if (on) { vin.rest = false; vinSay('rest off'); } vin.restNo = Date.now() + 5000; } finally { vin.busyRest = false; }
+}
+// Spotify fades out and in around a pause, and the record would play that later on. So while it is paused it is sent back 1.5 s, and that sound goes exactly over the same music on the record (vinyl.cs Join)
+async function vinSeam(n) {
+  if (vin.seamed || !vin.halted && !vin.rest || !vin.run || vin.mix || vin.going || !n.local || vin.lag < 2.2 || !(n.pos > 4000)) return; vin.seamed = true;
+  vinSay('join 1.5'); const r = await spApi('PUT', '/me/player/seek?position_ms=' + Math.round(n.pos - 1500), true).catch(() => null); if (!r?.ok) vinSay('lost');
 }
 const vinWake = () => { if (!vin.rest) return; vin.rest = false; vinSay('rest off'); spCall({ m: 'PUT', p: '/me/player/play' }).catch(() => {}); };   // the record stops for good while Spotify rests: the music goes on
 const vinFirst = (p, body) => { if (/^\/me\/player\/(next|previous|seek)/.test(p) || body && p.startsWith('/me/player/play')) vinSay('lift'); else if (p === '/me/player/pause') vinSay('pause'); else if (p.startsWith('/me/player/play') && !vin.rest) vinSay('play'); };   // the record answers at once, Spotify's servers a moment later
-const vinHalt = () => { if (!vin.rest) return false; vin.rest = false; vinSay('rest off'); vinSay('pause'); setTimeout(nowPlaying, 300); return true; };   // you paused while it rested: Spotify is paused already
-function vinPlay(on) {   // Windows says the music started or stopped
-  if (!vin.rest) return vinSay(on ? 'play' : 'pause'); if (!on || vin.busyRest) return;   // our own doing
+const vinHalt = () => { if (!vin.rest) return false; if (vin.going) vin.was = false; vin.rest = false; vinSay('rest off'); vinSay('pause'); setTimeout(nowPlaying, 300); return true; };   // you paused while it rested: Spotify is paused already
+function vinPlay(on) {   // Windows says the music started or stopped. Between two songs it says "stopped" for a moment: that is not a pause
+  clearTimeout(vin.playT); if (vin.going || Date.now() - (vin.landT || 0) < 700) return;   // our own doing
+  if (!vin.rest) { if (on) return vinSay('play'); const n = lastNp; vin.playT = setTimeout(() => { if (!(vin.lag > 1 && n?.playing && n.pos + Date.now() - n.at > n.dur - 1500)) { vinSay('pause'); setTimeout(nowPlaying, 200); } }, 350); return; }   // the last song has ended: the record still has some of it
+  if (!on || vin.busyRest) return;
   vinHalt(); spApi('PUT', '/me/player/pause').catch(() => {});   // the keyboard's play / pause key: you heard music, so you meant pause
 }
 // you hear the end of one song while Spotify is already in the next
 const vinBefore = () => !!(vin.run && !vin.mix && vin.prev && lastNp && lastNp.pos + (lastNp.playing ? Date.now() - lastNp.at : 0) < vin.lag * 1000);
-function vinKey(next) { const back = next && vinBefore(); vinSkip('lift'); if (back) setTimeout(() => spApi('POST', '/me/player/previous').then(() => { setTimeout(nowPlaying, 500); }, () => {}), 600); }   // "next" took Spotify one song too far
-// The record in your hand (or its little bar, vis.js needle): Spotify waits, paused, and nothing moves but the needle. Let go, and Spotify is sent to exactly that place while the record plays on from there.
-// vin.hm = the song in the hand (needle.js), vin.was = it was playing, vin.apart = Spotify was sent somewhere and its sound hasn't come yet, vin.touch = touched: like another BPM, the record keeps this song also in a Mix
+// "next" for the song you hear, when Spotify is in a later one already
+const vinAfter = () => { const u = npHeard()?.uri, L = vin.nd.songs(vin.nd.start(vin.nd.r)), i = L.findIndex(n => n.uri === u); return L[i + 1] || lastNp; };
+function vinKey(next) { const to = next && vinBefore() && vinAfter(); vinSkip('lift'); if (to) setTimeout(() => spApi('POST', '/me/player/previous').then(() => vinSettle(null)).then(() => vinSongTo(to, [to, lastNp])).catch(() => {}), 600); }   // "next" took Spotify one song too far
+// The record in your hand (or its little bar, vis.js needle). Spotify just plays on, so what you hear is always on the record already: turned forwards at the right speed it is the song itself, for as long as you like, and letting go changes nothing.
+// Only where nothing is stored (vinyl.exe: "want") Spotify is sent there, also into the song before or the next one, and its sound goes on the record from that place on.
+// vin.m0 = where the music around the needle begins (needle.js), vin.hm = the song the bar is for, vin.was = it was playing, vin.going = Spotify is on its way, vin.touch = touched: like another BPM, the record keeps this song also in a Mix
 const vinTell = o => { for (const c of clients) c.write(`event: spin\ndata: ${JSON.stringify(o)}\n\n`); for (const w of [win, fullWin]) if (w && !w.isDestroyed()) w.webContents.send('spin', o); };
-const vinPos = x => Math.max(0, Math.min(vin.hm.n.dur, (x + vin.hm.off) * 1000)), vinShow = (x = vin.nd.r, more) => vinTell({ at: vinPos(x), dur: vin.hm.n.dur, uri: vin.hm.n.uri, rate: vin.nd.v, ...more });
+const vinAt = (x = vin.nd.r) => vin.nd.place(x, vin.m0), vinShow = more => { const p = vinAt(); vinTell({ at: p.pos, dur: p.n.dur, uri: p.n.uri, rate: vin.nd.v, ...more }); };
+function vinSpan() {   // how far the needle may go: from the start of the song before to the end of the one after the newest. Not known yet: 20 s into it
+  const m = vin.m0, e = vin.nd.end; if (!m || !e) return; const t = `span ${(-m.off - (m.prev ? m.prev.dur / 1000 : m.none ? 0 : 20)).toFixed(3)} ${(e.n.dur / 1000 - e.off + (e.next ? e.next.dur / 1000 - 1 : e.last ? -1 : 20)).toFixed(3)} ${Math.max(0, m.from).toFixed(3)}`; if (t !== vin.span) vinSay(vin.span = t);
+}
 function vinGrab() {
-  const n = lastNp, m = vin.run && n?.local && vin.nd.mark(vin.nd.r); if (!m) return false; vin.hm = m; vin.held = true; vin.job = (vin.job || 0) + 1; if (!vin.landing) vin.was = n.playing || vin.rest;
-  vin.touch = true; vinMixSay(); vinSay(`span ${(m.n.uri === n.uri ? -m.off : Math.max(-m.off, m.from, vin.nd.w - 85)).toFixed(3)} ${(m.n.dur / 1000 - m.off - 1).toFixed(3)} ${Math.max(0, m.from).toFixed(3)}`);
-  if (vin.was && (!vin.rest || vin.landing)) { vin.rest = true; vinSay('rest on'); vin.pausing = spApi('PUT', '/me/player/pause', true).catch(() => null); } vin.landing = false; return true;
+  const n = lastNp; if (!vin.run || !n?.local || !vin.nd.mark(vin.nd.r)) return false; vin.held = true; if (!vin.going) { vin.m0 = vin.nd.start(vin.nd.r); vin.was = n.playing || vin.rest; vin.went = false; const e = vin.nd.end; e.next = null; e.last = false; } vin.hm = vinAt();
+  vin.touch = true; vinMixSay(); vin.span = null; vinSpan(); return true;
 }
 const vinHand = r => { if (r === null) return vinFree(); if (!Number.isFinite(r) || !vin.held && !vinGrab()) return; vinSay('hand ' + Math.max(-9, Math.min(9, r))); };
-const vinFree = () => { if (!vin.held) return; vinSay('free'); const job = vin.job; setTimeout(() => { if (vin.held && vin.job === job) vinLand(vin.nd.r, 0).then(() => vinSay('skip')); }, 700); };   // no answer: it was let go before the record had it
-async function vinLand(x, left) {
-  if (!vin.held) return; const m = vin.hm, pos = vinPos(x), job = ++vin.job, same = lastNp?.uri === m.n.uri, room = Math.min(left - .3, 6, (m.n.dur - pos) / 1000 - 2); let to = null; vin.held = false; vin.landing = vin.busyRest = true; vinShow(x, { rate: 0, done: true });
-  // too little stored to bridge the moment Spotify needs: wait for its sound. Otherwise it joins in further on
-  if (same && left < (vin.apart ? 3 : 1.2)) { to = pos; vin.nd.land(m.n, pos); if (left >= 1.2) vinSay('park'); } else if (same && room > .5 && (vin.apart || left > 10)) { to = pos + room * 1000; vinSay('join ' + (x + room).toFixed(3)); }
-  const put = async p => { for (let i = 0; i < 2 && job === vin.job; i++) { if (i) await new Promise(z => setTimeout(z, 300)); if ((await spApi('PUT', p, true).catch(() => null))?.ok) return; } };
-  await vin.pausing; if (to !== null) { vin.apart = true; await put('/me/player/seek?position_ms=' + Math.round(to)); } if (vin.was) await put('/me/player/play'); if (job !== vin.job) return;
-  vin.rest = vin.landing = false; vin.landT = Date.now(); vinSay('rest off'); setTimeout(() => { if (job === vin.job) { vin.busyRest = false; nowPlaying(); } }, 700);
+const vinFree = () => { if (!vin.held) return; vinSay('free'); const t = vin.freeT = {}; setTimeout(() => { if (vin.held && vin.freeT === t) vinLand(); }, 700); };   // no answer: it was let go before the record had it
+function vinLand() { if (!vin.held) return; vin.held = false; vin.freeT = null; vinShow({ rate: 0, done: true }); if (vin.drain) vinMixSay(); vinStill(); setTimeout(nowPlaying, 300); }
+const vinStill = () => { if (vin.held || vin.going || vin.was || !vin.went) return; vin.went = false; spApi('PUT', '/me/player/pause', true).then(() => { vinSay('pause'); setTimeout(nowPlaying, 400); }, () => {}); };   // it was paused before you turned it
+const vinOff = () => { vin.job = (vin.job || 0) + 1; vin.going = false; vin.goN = null; vin.joined?.(); };   // something else was asked for meanwhile
+const vinSettle = async (uri, was) => { for (let i = 0; i < 9; i++) { await new Promise(z => setTimeout(z, 120)); const n = await nowPlaying(); if (n && n.uri !== uri || n && was > 4000 && n.pos < 3000) return n; } return null; };   // or it went to the start of the same song (it was at `was`)
+// one song on or back in Spotify. Back can first go to the start of the same song
+async function vinStep(way) { const u = lastNp?.uri; for (let i = 0; i < (way < 0 ? 2 : 1); i++) { const was = i ? 0 : lastNp?.pos + (lastNp?.playing ? Date.now() - lastNp.at : 0); if (!(await spApi('POST', '/me/player/' + (way < 0 ? 'previous' : 'next')).catch(() => null))?.ok) return null; const n = await vinSettle(u, was); if (n && n.uri !== u) return n; } return null; }
+async function vinSongTo(n, L = vin.nd.songs(vin.m0)) { for (let i = 0; i < 8; i++) { if (lastNp?.uri === n.uri) return true; const a = L.findIndex(s => s.uri === lastNp?.uri), b = L.findIndex(s => s.uri === n.uri); if (a < 0 || b < 0 || !await vinStep(b - a)) return false; } return false; }
+async function vinGo(back) {
+  if (vin.going || !vin.run || !vin.m0 || vin.mix) return; vin.going = vin.went = true; const job = vin.job = (vin.job || 0) + 1, ok = () => job === vin.job && vin.run, m0 = vin.m0, halt = () => spApi('PUT', '/me/player/pause', true).catch(() => null); let done = false;
+  vinSay('away'); vin.rest = true; try {
+    if (vinAt().before > 0 && !m0.prev && !m0.none) {   // past the start: which song came before? Spotify knows
+      const P = await vinSongTo(m0.n) && ok() ? await vinStep(-1) : null; if (!ok()) return; if (P) m0.prev = P; else m0.none = true; vinSpan(); }
+    const E = vin.nd.end; if (vinAt().after > 0 && !E.next && !E.last) {   // past the end: the same with the next one
+      const N = await vinSongTo(E.n) && ok() ? await vinStep(1) : null; if (!ok()) return; if (N) E.next = N; else E.last = true; vinSpan(); }
+    await halt(); const quiet = new Promise(z => setTimeout(z, 300)); if (!ok()) return;   // its fade-out, so the next sound is the right one
+    let x = vin.nd.r, p = vinAt(x), n = p.n, pos, order; const end = vin.nd.w, home = x > Math.max(0, m0.from) + .3 && x < end - 1, e = home && vin.nd.at(end);
+    if (home) { n = e.n; pos = Math.max(0, e.pos - 1500); }   // you turned back into the stored music: Spotify goes on where that ends
+    if (lastNp?.uri !== n.uri) { if (!await vinSongTo(n) || !ok()) return; await halt(); await new Promise(z => setTimeout(z, 300)); if (!ok()) return; }
+    if (home) order = 'join ' + ((e.pos - pos) / 1000).toFixed(3); else {
+      const y = vinAt(vin.nd.r); if (y.n.uri === n.uri) { p = y; x = vin.nd.r; }   // it turned on meanwhile. Backwards: from 4 s earlier, so the needle meets the sound on its way
+      pos = Math.max(0, Math.min(n.dur - 1000, p.pos + (back && vin.held ? -4000 : vin.held ? Math.max(0, Math.min(1.9, vin.nd.v)) * 400 : 0))); order = `fresh ${(x + (pos - p.raw) / 1000).toFixed(3)} ${back && vin.held ? 1 : 0}`; vin.goN = { n, pos }; }
+    const heard = new Promise(z => { vin.joined = () => { vin.joined = null; done = true; z(); }; setTimeout(z, 4000); }); vinSay(order);
+    if (!(await spApi('PUT', '/me/player/seek?position_ms=' + Math.round(pos)).catch(() => null))?.ok) return; await quiet; if (!ok()) return;
+    if ((await spApi('PUT', '/me/player/play', true).catch(() => null))?.ok) await heard;
+  } finally { if (job === vin.job) { vin.going = false; vin.goN = vin.joined = null; vin.landT = Date.now(); vin.rest = false; if (!done) { vin.nd?.cut(); vinSay('lost'); spApi('PUT', '/me/player/play', true).catch(() => {}); } vinSay('rest off'); vinStill(); setTimeout(nowPlaying, 1600); } }
 }
+// the needle can be in another song than the bar is for (it was dragged over its end): how much further that one is, in seconds
+const vinFar = n => { const p = vinAt(); if (p.n.uri === n.uri) return 0; const L = vin.nd.songs(vin.m0), a = L.findIndex(s => s.uri === p.n.uri), b = L.findIndex(s => s.uri === n.uri); return a < 0 || b < 0 ? 0 : b > a ? L.slice(a, b).reduce((t, s) => t + s.dur, 0) / 1000 : -L.slice(b, a).reduce((t, s) => t + s.dur, 0) / 1000; };
 // the bar: 'show' = the mouse is over it, 0 to 1 = held there, null = let go. Without the record Spotify is simply sent there
 function vinBar(k) {
   if (k === 'show') { const h = npHeard(); if (h?.dur && !vin.held) vinTell({ at: h.pos, dur: h.dur, uri: h.uri, rate: h.playing ? h.real : 0, idle: true }); return; }
   if (k === null) { if (vin.held) vinFree(); else if (vin.barK != null && lastNp) spCall({ m: 'PUT', p: '/me/player/seek?position_ms=' + Math.round(vin.barK * lastNp.dur) }).then(() => setTimeout(nowPlaying, 400), () => {}); vin.barK = null; return; }
-  if (!(k >= 0 && k <= 1)) return; if (!vin.run) { vin.barK = k; return; } if (!vin.held && !vinGrab()) return; vinSay('hand 0'); vinSay('aim ' + (k * vin.hm.n.dur / 1000 - vin.hm.off).toFixed(3));
+  if (!(k >= 0 && k <= 1)) return; if (!vin.run) { vin.barK = k; return; } if (!vin.held && !vinGrab()) return; vinSay('hand 0'); vinSay('aim ' + (vin.nd.r + (k * vin.hm.n.dur - vinAt().raw) / 1000 + vinFar(vin.hm.n)).toFixed(3));
 }
-const vinSkip = (how = 'skip') => { if (how === 'lift' && Date.now() - vin.song < 1000) return; vin.skip = Date.now(); vin.prev = null; clearTimeout(vin.turn); if (how === 'lift') vinRate(1); if (vin.rest) setTimeout(() => spCall({ m: 'PUT', p: '/me/player/play' }).catch(() => {}), 700); if (vin.rest) { vin.rest = false; vinSay('rest off'); } if (vin.run) { vin.lag = .6; vinSay(how); } };
+const vinSkip = (how = 'skip') => { if (how === 'lift' && Date.now() - vin.song < 1000) return; vin.skip = Date.now(); vin.prev = null; vinOff(); clearTimeout(vin.turn); if (how === 'lift') vinRate(1); if (vin.rest) setTimeout(() => spCall({ m: 'PUT', p: '/me/player/play' }).catch(() => {}), 700); if (vin.rest) { vin.rest = false; vinSay('rest off'); } if (vin.run) { vin.lag = .6; vinSay(how); } };
 // The wallpaper hears of a new song at once (Windows tells it). Asked for just now, or long before the last one was due to end (somebody picked it in Spotify): the record goes straight to it. Not when a Mix may be playing: that changes songs early by itself
 function vinSong(title) {
-  const now = Date.now(), n = lastNp; if (n?.title.slice(0, 90) === title) return; vin.song = now; const early = n?.playing && now < n.at + n.dur - n.pos - 13e3 && !vinMixOn() && (!PL.test(n.ctx) || mixKnown.has(n.ctx)); if (now - vin.skip < 4000 || early) vinSkip();
+  const now = Date.now(), n = lastNp; if (n?.title.slice(0, 90) === title || vin.going || now - (vin.landT || 0) < 2500) return; vin.song = now; const early = n?.playing && now < n.at + n.dur - n.pos - 13e3 && !vinMixOn() && (!PL.test(n.ctx) || mixKnown.has(n.ctx)); if (now - vin.skip < 4000 || early) vinSkip();
   const was = n?.uri; (async () => { for (const ms of [250, 500, 900, 1500]) { await new Promise(z => setTimeout(z, ms)); const s = await nowPlaying(); if (s && s.uri !== was) return; } })();   // Spotify's servers can still name the old song for a moment
 }
 // what the Spotify panel shows is what you hear: the record is vin.lag behind, so for that long after a change it is still the song before
 function npHeard() {
   const n = lastNp, on = n?.playing || vin.rest; if (!n) return n; const own = { ...n, rate: vin.run ? vin.rate : 1, vol: vin.vol ?? n.vol, real: vinSlip() ? 1 : vinReal(), spun: vin.run ? vin.mix ? 'mix' : 'on' : 'off', mixed: vinMixOn() };
-  const x = vin.run && n.local ? vin.nd?.now(Date.now(), vin.held || vin.landing || !on ? 0 : own.real) : null, h = x == null ? null : vin.held ? { n: vin.hm.n, pos: vinPos(x) } : vin.nd.at(x); if (!h) return own;
-  if (h.n.uri === n.uri) return { ...own, playing: !!on, pos: h.pos }; clearTimeout(vin.turn); if (on && !vin.held) vin.turn = setTimeout(() => { vinRate(1); nowPlaying(); }, (h.n.dur - h.pos) / own.real); return { ...own, ...h.n, vol: own.vol, playing: !!on, pos: h.pos };
+  const x = vin.run && n.local ? vin.nd?.now(Date.now(), vin.held || vin.going || !on ? 0 : own.real) : null, h = x == null ? null : (vin.held || vin.going) && vin.m0 ? vinAt(x) : vin.nd.at(x); if (!h) return own;
+  if (h.n.uri === n.uri) return { ...own, playing: !!on, pos: h.pos }; clearTimeout(vin.turn); if (on && !vin.held && !vin.going) vin.turn = setTimeout(() => { vinRate(1); nowPlaying(); }, (h.n.dur - h.pos) / own.real); return { ...own, ...h.n, vol: own.vol, playing: !!on, pos: h.pos };
 }
 // A playlist with Spotify's Mix on blends its songs itself: then Spotify is heard directly, and the record only while it is held. Whether Mix is on only shows on the playlist's page, so that is looked up
 // (unseen, and only while the Spotify app is out of sight) when a playlist starts and every 10 minutes at most; what was last seen is kept in st.mixOn. Not seen yet = off
 const mixKnown = new Set(), mixAt = new Map(), vinMixOn = () => !!(lastNp?.ctx ? st.mixOn?.[lastNp.ctx] : lastNp ? false : vin.mix), vinMixed = () => vin.rate === 1 && !vin.touch && vinMixOn();   // with another BPM, or once you have turned it, the record plays the song, until the next one
 const mixNote = (uri, on) => { mixKnown.add(uri); if (!!st.mixOn?.[uri] !== on) { st.mixOn = { ...st.mixOn }; if (on) st.mixOn[uri] = 1; else delete st.mixOn[uri]; save(); } mixAt.set(uri, Date.now()); vinMix(); };
 function vinMixSay() {
-  vin.drain = false; const m = vinMixed(); if (!vin.run || m === vin.mix || vin.mixing) return; if (!m) { vin.mix = false; return vinSay('mix off'); }
+  vin.drain = false; const m = vinMixed(); if (!vin.run || m === vin.mix || vin.mixing) return; if (m && (vin.held || vin.going)) { vin.drain = true; return; } if (!m) { vin.mix = false; return vinSay('mix off'); }
   const left = 1500 - (Date.now() - vin.rateAt); if (left > 0) { clearTimeout(vin.mixT); vin.mixT = setTimeout(vinMixSay, left + 20); return; }   // still turning the dial through the song's own BPM
-  if (vin.lag > .25 && !vin.rest && vin.lag <= 1.5) { vin.drain = true; return vinSay('close'); }
-  if (vin.rest || vin.lag > 1.5) { vin.drain = true; return; }   // first let the record catch up while Spotify waits (vinRest), so nothing is heard twice or left out
+  if (vin.rest || vin.lag > 1.5) { vin.drain = true; return; }   // the record has the same Mix on it, a few seconds later. Pausing Spotify to catch up would be heard, so it waits for the next skip
+  if (vin.lag > .25) { vin.drain = true; return vinSay('close'); }
   vin.mixing = true; (async () => { try {   // back to Spotify itself, as loud as it was
     await vinVolBack();
     vinWake(); vin.mix = true; vinSay('mix on'); vin.lag = 0; setTimeout(nowPlaying, 400); } finally { vin.mixing = false; } })();
@@ -1921,7 +1960,7 @@ async function spControl(a) {
   const ep = { prev: ['POST', '/me/player/previous'], next: ['POST', '/me/player/next'], play: ['PUT', '/me/player/play'], pause: ['PUT', '/me/player/pause'],
     shuffle: ['PUT', '/me/player/shuffle?state=' + !lastNp?.shuffle], ...Object.fromEntries(['off', 'context', 'track'].map(m => ['repeat-' + m, ['PUT', '/me/player/repeat?state=' + m]])) }[a];
   if (!ep) return;
-  if (a === 'next' && vinBefore()) { const r = await spApi('PUT', '/me/player/seek?position_ms=0').then(r => r.status, () => 0); if (r && r < 300) vinSkip(); setTimeout(nowPlaying, 400); return { status: r }; }   // Spotify is in the next song already: hear it from the start
+  if (a === 'next' && vinBefore()) { const to = vinAfter(); if (to.uri !== lastNp.uri) { vinSay('lift'); await vinSongTo(to, vin.nd.songs(vin.nd.start(vin.nd.r))); } const r = await spApi('PUT', '/me/player/seek?position_ms=0').then(r => r.status, () => 0); if (r && r < 300) vinSkip(); setTimeout(nowPlaying, 400); return { status: r }; }   // Spotify is in the next song already: hear it from the start
   if (a === 'play') return spCall({ m: 'PUT', p: '/me/player/play' }).catch(() => ({ status: 0 }));   // no device -> spCall starts the Spotify app (unseen) and resumes there
   if (a !== 'pause' || !vin.rest) vinFirst(ep[1]);
   const status = await spApi(...ep).then(r => r.status, () => 0); if (a === 'pause' && !(status && status < 300)) vinSay('play'); if (status < 300 && status && (a === 'next' || a === 'prev')) vinSkip('lift');
