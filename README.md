@@ -8,7 +8,7 @@ A full Windows 11 setup: a wallpaper that plays along with your music, a guy who
 and glass, cursors, sounds and a terminal to match. I designed and built it with agentic workflows, mainly for fun on my own PC.
 If you like it, take it.
 
-**[Install](#install)** · **[Visualisers](#music-visualisers)** · **[Vinyl](#play-it-like-a-record)** · **[Hologram](#hologram)** · **[Lyrics](#lyrics)** · **[Companion](#the-companion-xxtremegoku)** · **[Everything else](#everything-else)**
+**[Install](#install)** · **[Visualisers](#music-visualisers)** · **[Vinyl](#play-it-like-a-record)** · **[Hologram](#hologram)** · **[Lyrics](#lyrics)** · **[Companion](#the-companion-xxtremegoku)** · **[Dot commands](#dot-commands)** · **[Everything else](#everything-else)**
 
 ## Install
 
@@ -53,7 +53,7 @@ Two are built around the cover of the song that's on, and take their colours fro
 | Black Hole | Jellyfish Mandala |
 |:---:|:---:|
 | <img src="docs/media/black-hole.webp" width="420" alt="Black Hole"> | <img src="docs/media/jellyfish.webp" width="420" alt="Jellyfish Mandala"> |
-| *Voyager*, Daft Punk. Drag it to turn it | *You Rock My World*, Michael Jackson |
+| *Voyager*, Daft Punk. Drag to turn it, scroll to zoom out | *You Rock My World*, Michael Jackson |
 
 And the other twelve:
 
@@ -70,8 +70,13 @@ Everything for it is in one menu. Picking one only previews it until you switch 
 Cover Sculpture stands on a spinning vinyl with the album cover as its label. Switch on **Vinyl sound** in the companion's ☰ menu and
 Spotify really plays through it:
 
+<img src="docs/media/vinyl.webp" width="720" alt="A hand spinning the record under the cover of Kino's Gruppa krovi, forwards twice and then backwards">
+
+*Группа крови*, Кино. Two spins forward, then one back.
+
 - **Grab it**: spin it clockwise to speed the song up, anticlockwise to play it backwards. Let go and it coasts back to normal.
 - **Set the BPM**: scroll or drag the number in the Spotify hub or the chat. The pitch goes with it, and the record turns to match. Double-click to go back.
+- **Instant**: volume, skip, pause and seeking act on the record itself the moment you press, instead of waiting for Spotify's servers.
 - **Sounds like one**: a bit of warmth and surface crackle.
 - **Knows about Mix**: in a playlist with Spotify's Mix on, it stays out of the way until you grab the record or change the BPM.
 
@@ -80,12 +85,12 @@ once the record catches up, the song goes back to its normal pace and only the h
 playing backwards, and never saved to disk.
 
 ## Hologram
-He walks up, puts a projector down and throws your music into the air, on top of whatever you're doing. Seven shapes, and one of
-them is the cover of the song that's playing. Drag it anywhere, or send him home and let it run on its own.
+He walks up, puts a projector down and throws your music into the air, on top of whatever you're doing. Seven shapes. Two of
+them use the cover of the song that's playing: one is the cover itself, the other a vinyl with it as the label. Drag it anywhere, or send him home and let it run on its own.
 
 <p>
   <img src="docs/media/hologram.webp" width="270" alt="The cover of Enigma's MCMXC a.D. turning as a hologram above xxtremegoku">
-  <img src="docs/media/hologram-shapes.jpg" width="560" alt="Helix, globe and heart">
+  <img src="docs/media/hologram-shapes.jpg" width="560" alt="Vinyl, helix and heart">
 </p>
 
 ## Lyrics
@@ -100,9 +105,9 @@ Pick any colour on the wheel, or let Auto match whatever is on the wallpaper. Ad
 
 ## Float in space
 One switch and he stops standing around. He drifts over the whole wallpaper instead: swimming, tumbling, lying back with his hands
-behind his head. Click him for a push.
+behind his head. Click him for a push, or hold the left button to pick him up and throw him: he spins, bounces off the edges and slows down until he floats again.
 
-<img src="docs/media/float.webp" width="640" alt="xxtremegoku floating in front of the EQ">
+<img src="docs/media/float.webp" width="640" alt="xxtremegoku picked up with the mouse, thrown across the wallpaper, bouncing off the edge and floating on">
 
 ## The companion (xxtremegoku)
 My favourite bit: the guy from the wallpaper as an AI assistant. xxtremegoku was my old gamertag.
@@ -113,8 +118,35 @@ Small box beside him, or a big window.
 
 <img src="docs/companion/chat.png" width="760" alt="Asked for something like Nightcall, he queues Voyager, Teardrop and Archangel">
 
+### Dot commands
+Start a message with a dot and it skips the AI completely. It goes straight to Spotify or to Windows, so there's no waiting for a model and it uses none
+of your Claude limit.
+
+<img src="docs/companion/commands.png" width="760" alt="Typing .queue teardrop, .vol 40 and .focus 50, each answered on the next line">
+
+| Music | |
+|---|---|
+| `.skip` `.back` `.replay` | Next song, previous song, start this one again |
+| `.pause` `.play` | Stop and carry on |
+| `.play teardrop` | Play a song right now |
+| `.queue teardrop by massive attack` | Put it next in the queue |
+| `.vol 40` | Volume, 0 to 100 |
+
+| Your PC | |
+|---|---|
+| `.open notepad` | Open any app, or a web address |
+| `.focus 50` `.focus off` | Focus mode for 50 minutes, or leave out the number to keep it on |
+| `.game on` `.game off` `.game auto` | Game mode |
+| `.bright 40` | Screen brightness |
+| `.disk` `.ram` `.cpu` `.battery` `.ip` `.uptime` | A quick answer about your PC |
+| `.lock` | Lock Windows |
+| `.nc` `.clear` | New chat tab, or empty this one |
+
+Press `?` in the chat for the whole list and every shortcut.
+
 ### Spotify hub
-Library, queue, search, playlists, lyrics and devices. It also works Spotify's own Mix: see every transition in a playlist, change it, or
+Library, queue, search, playlists, lyrics and devices, built to be quick: buttons react as you press them, and with [Vinyl sound](#play-it-like-a-record) on,
+volume, skip and pause are heard straight away too. It has a BPM dial next to the volume. It also works Spotify's own Mix: see every transition in a playlist, change it, or
 let Smart Reorder sort the songs by tempo and key.
 
 <img src="docs/companion/spotify.png" width="760" alt="The Spotify hub: library, home and queue">

@@ -388,12 +388,32 @@ function scene(S, hz, not) {
 
 // ---- clicking him teleports him (Wallpaper Engine passes desktop clicks to the page) ----
 let box = null, clicked = false;
-addEventListener('mousedown', e => { if (box && e.clientX >= box[0] && e.clientX <= box[2] && e.clientY >= box[1] && e.clientY <= box[3]) clicked = true; });
+// While he floats, holding the left button down drags him instead, and letting go throws him; a press that doesn't move is still a click
+let hand = null;   // { dx, dy: where on him he's held, x, y: the mouse, x0, y0: where it went down, moved, seen: the page has said the button is down }
+const loose = () => cur?.pose === 'float' && st === 'jam' && !comp.copy && !comp.engaged && comp.hold !== true;
+const letGo = () => { const h = hand; hand = null; if (!h) return; if (!h.moved) return clicked = true; if (performance.now() - h.t > 90) fl.vx = fl.vy = 0;   // held still before letting go: just put down
+  const v = Math.hypot(fl.vx, fl.vy), k = Math.min(1, W * 1.6 / (v || 1)); fl.vx *= k; fl.vy *= k; fl.fling = v > 45 * cur.S; fl.spin = Math.max(-7, Math.min(7, fl.vx / (70 * cur.S))); fl.act = 'drift'; fl.to = null; };
+addEventListener('mousedown', e => { if (!box || e.clientX < box[0] || e.clientX > box[2] || e.clientY < box[1] || e.clientY > box[3]) return; if (e.button || !loose() || e.target.closest?.('#vbar i')) return clicked = true;
+  e.stopImmediatePropagation(); hand = { dx: e.clientX - cur.X, dy: e.clientY - cur.feet, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, moved: false, seen: false, t: performance.now() }; }, true);   // not also the scene or the lyrics behind him
+addEventListener('mousemove', e => { if (!hand) return; e.stopImmediatePropagation(); if (e.buttons & 1) hand.seen = true; else if (hand.seen) return letGo(); hand.x = e.clientX; hand.y = e.clientY; hand.t = performance.now(); if (Math.hypot(hand.x - hand.x0, hand.y - hand.y0) > 6) hand.moved = true; }, true);
+addEventListener('mouseup', letGo, true);
 
-// ---- weightless: he glides toward one far-off spot after another, on any part of the screen, never fast and never bouncing. A click gives him a push
-const fl = { vx: 0, vy: 0, ang: 0, act: 'drift', until: 0, to: null }, TILT = { drift: 0, wave: 0, swim: 1.05, rest: -1.05, sleep: -1.25 };
+// ---- weightless: he glides toward one far-off spot after another, on any part of the screen, never fast and never bouncing, unless you throw him. A click gives him a push
+const fl = { vx: 0, vy: 0, fling: false, spin: 0, ang: 0, act: 'drift', until: 0, to: null }, TILT = { drift: 0, wave: 0, swim: 1.05, rest: -1.05, sleep: -1.25 };
 function space(now, dt, S, stay, push, op) {
-  const spot = () => [W * .03 + Math.random() * (W * .94 - SW * S), H * .1 + SH * S + Math.random() * (H * .82 - SH * S)];
+  const spot = () => [W * .03 + Math.random() * (W * .94 - SW * S), H * .1 + SH * S + Math.random() * (H * .82 - SH * S)], R = W - SW * S, T = SH * S, B = H * .95;
+  if (hand && !loose()) hand = null;
+  if (hand?.moved) {   // he hangs from your hand and swings behind it
+    const k = 1 - Math.exp(-dt * 22), X = cur.X, Y = cur.feet; cur.X = Math.max(0, Math.min(R, X + (hand.x - hand.dx - X) * k)); cur.feet = Math.max(T, Math.min(B, Y + (hand.y - hand.dy - Y) * k));
+    if (dt > 0) { const m = 1 - Math.exp(-dt * 14); fl.vx += ((cur.X - X) / dt - fl.vx) * m; fl.vy += ((cur.feet - Y) / dt - fl.vy) * m; }
+    fl.fling = false; fl.ang = Math.atan2(Math.sin(fl.ang), Math.cos(fl.ang)); fl.ang += (Math.max(-1, Math.min(1, fl.vx / (260 * S))) - fl.ang) * (1 - Math.exp(-dt * 7)); return 'drift';
+  }
+  if (push || stay) fl.fling = false;
+  if (fl.fling) {   // thrown: he keeps going, turns, comes softly off the edges and slows down until he floats again
+    const k = Math.exp(-dt * .55); fl.vx *= k; fl.vy *= k; fl.spin *= k; cur.X += fl.vx * dt; cur.feet += fl.vy * dt; fl.ang += fl.spin * dt;
+    if (cur.X < 0 || cur.X > R) { cur.X = Math.max(0, Math.min(R, cur.X)); fl.vx *= -.72; fl.spin = -fl.spin * .8 + fl.vy / (160 * S); } if (cur.feet < T || cur.feet > B) { cur.feet = Math.max(T, Math.min(B, cur.feet)); fl.vy *= -.72; fl.spin = fl.spin * .8 + fl.vx / (160 * S); }
+    fl.spin = Math.max(-7, Math.min(7, fl.spin)); if (Math.hypot(fl.vx, fl.vy) > 26 * S) return 'tumble'; fl.fling = false; fl.act = 'drift'; fl.until = now + 8000; fl.to = [Math.max(0, Math.min(R, cur.X + fl.vx * 6)), Math.max(T, Math.min(B, cur.feet + fl.vy * 6))];
+  }
   if (push) { const a = Math.random() * 6.283; fl.vx = Math.cos(a) * 95 * S; fl.vy = Math.sin(a) * 70 * S; fl.act = 'tumble'; fl.until = now + 5500; fl.to = spot(); }
   if (now > fl.until || !fl.to) { const r = Math.random(); fl.act = r < .42 ? 'drift' : r < .64 ? 'swim' : r < .8 ? 'tumble' : 'rest'; fl.until = now + (fl.act === 'swim' || fl.act === 'tumble' ? 6000 : 11000) + Math.random() * 5000; fl.to = spot(); }
   const act = op || fl.act, dx = fl.to[0] - cur.X, dy = fl.to[1] - cur.feet, d = Math.hypot(dx, dy) || 1, sp = stay ? 0 : (act === 'swim' ? 34 : act === 'rest' || act === 'sleep' ? 7 : 13) * S * Math.min(1, d / (50 * S)), k = 1 - Math.exp(-dt * (stay ? 5 : .7));
@@ -442,7 +462,7 @@ function step(now, hz, draw) {
   // life: hello wave, sleep / wake
   if (linked(now) && comp.mood === 'listen' && lastMood === 'idle') waveUntil = now + 1500;
   lastMood = linked(now) ? comp.mood : 'idle';
-  if (!lastAct || musicOn || comp.engaged || clicked || teleportReq) lastAct = now;
+  if (!lastAct || musicOn || comp.engaged || clicked || teleportReq || hand) lastAct = now;
   const sleepy = linked(now) && now - lastAct > SLEEP_AFTER;
   if (sleeping && !sleepy) quip(pick(["huh? i'm up.", "wasn't sleeping.", 'five more minutes...']), 3500);
   sleeping = sleepy;
