@@ -63,7 +63,7 @@ function three({ clear = false } = {}) {
     grab(u, v) { const p = S?.disc && under(u, v); if (!p || p.r > 1 || p.hid) return false; hand = p; pend = 0; return true; },
     drag(u, v) { const p = hand && S?.disc && under(u, v); if (!p) return; if (p.r > .06 && p.r < 4) pend += Math.atan2(Math.sin(p.a - hand.a), Math.cos(p.a - hand.a)); hand = p; },   // clockwise is forwards
     drop() { if (hand) { hand = null; loose = .001; } },
-    get hand() { return hand || loose ? rpm / RPM / turnAt : null; },   // how fast it's being turned (1 = as usual), or null: it runs by itself
+    get hand() { return hand ? rpm / RPM / turnAt : null; },   // how fast it's being turned (1 = as usual), or null: it runs by itself
     turn(dx, dy) { at.vy = -dx * .3; at.vp = dy * .3; at.yaw -= dx * .006; at.pitch += dy * .006; },
     zoom(d) { at.far = Math.max(1, Math.min(S?.most ?? 2.2, at.far * Math.exp(d / 1200))); },
     step(dt, A) {
@@ -71,8 +71,8 @@ function three({ clear = false } = {}) {
       for (let i = 0; i < N * 4; i++) { const p = i / 4, k = p | 0, f = p - k; spec[i] = 255 * (A.spec[k] * (1 - f) + (A.spec[k + 1] ?? A.spec[k]) * f); } specT.needsUpdate = true;
       U.uTime.value += dt; U.uBass.value = A.bass; U.uMid.value = A.mid; U.uTreble.value = A.treble; U.uBeat.value = A.pulse; U.uDrop.value = A.drop; U.uFlow.value = A.flow; U.uSwell.value = A.swell; waveB.set(A.wave); waveT.needsUpdate = true; if (U.uOpen && !clear) U.uOpen.value = Math.min(1, U.uOpen.value + dt / 1.1);
       rowT += dt; let n = Math.min(8, Math.floor(rowT / .024)); rowT -= n * .024; for (; n > 0; n--) { row = (row + 1) % 128; for (let i = 0; i < N; i++) hist[row * N + i] = 255 * A.spec[i]; histT.needsUpdate = true; } U.uRow.value = (row + .5) / 128;
-      if (hand) { rpm += (Math.max(-5 * RPM, Math.min(5 * RPM, pend / dt)) - rpm) * (1 - Math.exp(-dt * 16)); U.uSpin.value += pend; pend = 0; }
-      else { if (loose) { loose += dt; if (loose > 2 && Math.abs(rpm / RPM / turnAt - 1) < .02 || loose > 8) loose = 0; } rpm += ((loose || A.level > .03 ? RPM * turnAt : 0) - rpm) * (1 - Math.exp(-dt * (loose ? .95 : 1.2))); U.uSpin.value += dt * rpm; } U.uSpin.value %= 2 * Math.PI;   // the records: up to speed with the music, slowly to a stop without
+      if (hand) { rpm += (Math.max(-9 * RPM, Math.min(9 * RPM, pend / dt)) - rpm) * (1 - Math.exp(-dt * 16)); U.uSpin.value += pend; pend = 0; }
+      else { if (loose) { loose += dt; if (loose > .5 && Math.abs(rpm / RPM / turnAt - 1) < .02 || loose > 8) loose = 0; } rpm += ((loose || A.level > .03 ? RPM * turnAt : 0) - rpm) * (1 - Math.exp(-dt * (loose ? 3.1 : 1.2))); U.uSpin.value += dt * rpm; } U.uSpin.value %= 2 * Math.PI;   // the records: up to speed with the music, slowly to a stop without
       if (U.uTurn.value < 1) { U.uTurn.value = S?.swap ? Math.min(1, U.uTurn.value + dt / S.swap) : 1; if (U.uTurn.value === 1) { U.uWas.value?.dispose(); U.uWas.value = null; } }
       else if (next && (next.wait -= dt) <= 0) { const { im } = next; next = null; put(im, !!S?.swap); }
       if (key) { const k = U.uTurn.value, e = k * k * (3 - 2 * k); [U.uK1, U.uK2].forEach((u, i) => u.value.setRGB(...key[i].map((v, j) => keyWas ? keyWas[i][j] * (1 - e) + v * e : v))); }
@@ -104,11 +104,31 @@ export function create({ w = 1280, h = 720 } = {}) {
   return V;
 }
 let turnAt = 1; export const spinAt = r => { turnAt = r > 0 ? r : 1; };   // the records turn as fast as the song plays (the companion's BPM setter)
+// the little bar: where in the song the needle is, and so where it goes on. It comes up while the record is held and when the mouse is over its place, and can be dragged itself.
+// o = { at, dur (ms), rate, done, idle } from the companion, about 20 a second while held
+let nd = null, tug = null; const clock = ms => { const s = Math.floor(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+export function needle(o) {
+  if (!o || !(o.dur > 0) || tug && o.idle) return;
+  if (!nd) { const el = document.createElement('div'), put = (p, css) => { const e = document.createElement('div'); e.style.cssText = css; p.append(e); return e; };
+    el.style.cssText = "position:fixed;left:50%;bottom:7vh;transform:translateX(-50%);width:min(300px,70vw);display:grid;grid-template-columns:38px 1fr 38px;align-items:center;gap:10px;font:12px 'Segoe UI',sans-serif;font-variant-numeric:tabular-nums;color:#fff;text-shadow:0 0 4px #000,0 1px 2px #000;opacity:0;transition:opacity .25s;pointer-events:none;user-select:none;z-index:5";
+    const t = put(el, 'text-align:right'), bar = put(el, 'position:relative;height:3px;border-radius:2px;background:rgba(255,255,255,.3);box-shadow:0 0 4px rgba(0,0,0,.6)'), fill = put(bar, 'position:absolute;inset:0;border-radius:2px;transform-origin:0 0;background:#fff'), dot = put(bar, 'position:absolute;top:-3px;width:9px;height:9px;margin-left:-4.5px;border-radius:50%;background:#fff;transition:transform .15s'), all = put(el, 'opacity:.75');
+    document.body.append(el); nd = { el, t, bar, fill, dot, all, gone: 0, on: false }; }
+  const now = performance.now(), say = (e, s) => { if (e.textContent !== s) e.textContent = s; }; if (tug) o = { ...o, at: tug.k * o.dur, rate: 0 }; nd.o = o; nd.at = now; nd.gone = Math.max(nd.gone, now + (o.idle ? 1500 : 2500)); say(nd.all, clock(o.dur));
+  if (nd.on) return; nd.on = true; nd.el.style.opacity = 1;
+  const draw = () => { const t = performance.now(), p = Math.max(0, Math.min(nd.o.dur, nd.o.at + (t - nd.at) * nd.o.rate)), k = p / nd.o.dur; say(nd.t, clock(p)); nd.fill.style.transform = `scaleX(${k})`; nd.dot.style.left = k * 100 + '%'; if (tug || t < nd.gone) return requestAnimationFrame(draw); nd.on = false; nd.el.style.opacity = 0; }; draw();
+}
+// the mouse on it, from the page. post(k) = 0 to 1 while it's dragged (said again and again, or the record thinks you let go), null = let go, 'show' = what time is it?
+export const bar = { get held() { return !!tug; },
+  over: (x, y) => Math.abs(x - innerWidth / 2) < Math.min(170, innerWidth * .37) && Math.abs(y - innerHeight * .93 + 8) < 22,
+  hover(x, y, post) { const on = bar.over(x, y), t = performance.now(); if (nd) nd.dot.style.transform = on ? 'scale(1.35)' : ''; if (!on) return; if (nd?.on) nd.gone = Math.max(nd.gone, t + 1500); if (t - (bar.t || 0) > 900) { bar.t = t; post('show'); } },
+  down(x, y, post) { if (!nd?.on || !bar.over(x, y)) return false; tug = { post, k: 0, T: setInterval(() => post(tug.k), 150) }; bar.drag(x); return true; },
+  drag(x) { if (!tug) return; const r = nd.bar.getBoundingClientRect(), t = performance.now(); tug.k = Math.max(0, Math.min(1, (x - r.left) / r.width)); nd.o = { ...nd.o, at: tug.k * nd.o.dur, rate: 0 }; nd.at = t; if (t - (tug.at || 0) > 40) { tug.at = t; tug.post(tug.k); } },
+  up() { if (!tug) return; const { post, k, T } = tug; clearInterval(T); tug = null; nd.gone = performance.now() + 2500; post(k); post(null); } };
 // tells the companion how the record is being turned, one message at a time. post(speed or null) may return a promise
 export function handOff(V, post) { let busy = false, was = null, at = 0; return () => { const h = V.hand, t = performance.now(); if (busy || h === null && was === null || t - at < 24) return; busy = true; was = h; at = t; Promise.resolve(post(h === null ? null : +h.toFixed(3))).catch(() => {}).then(() => { busy = false; }); }; }
 // keeps V's cover up to date in the companion's pages while a scene that shows it is on. ask: gives the cover's address
 const ARTY = new Set([...LIST.filter(x => x.art).map(x => x.id), ...HOLOS.filter(x => x.art).map(x => 'holo-' + x.id)]);
-export function covers(V, ask) { let url, id = null, at = 0; const T = setInterval(async () => { if (!ARTY.has(V.id)) { id = V.id; return; } if (V.id === id && Date.now() - at < 4000) return; id = V.id; at = Date.now(); const u = await Promise.resolve(ask()).catch(() => url) || null; if (u === url) return; url = u; if (!u) return V.art(null); const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => u === url && V.art(im); im.onerror = () => { if (u === url) url = undefined; }; im.src = u; }, 300); return () => clearInterval(T); }
+export function covers(V, ask) { let url, id = null, at = 0; const T = setInterval(async () => { if (!ARTY.has(V.id)) { id = V.id; return; } if (V.id === id && Date.now() - at < 1000) return; id = V.id; at = Date.now(); const u = await Promise.resolve(ask()).catch(() => url) || null; if (u === url) return; url = u; if (!u) return V.art(null); const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => u === url && V.art(im); im.onerror = () => { if (u === url) url = undefined; }; im.src = u; }, 300); return () => clearInterval(T); }
 // the hologram: see-through, one of HOLOS
 export function holo(c, w, h) { const A = ears(), e = three({ clear: true }); let id = null; e.size(w, h); e.art(null); return { A, get id() { return id; }, art: e.art, show: k => e.show(id = 'holo-' + (HOLOS.some(x => x.id === k) ? k : 'globe')), U: e.U, step(dt, spec, wave) { A.hear(spec, wave, dt); e.step(dt, A); }, draw(x, l, t, a, b) { x.drawImage(e.c, l, t, a, b); }, end: () => e.end() }; }
 

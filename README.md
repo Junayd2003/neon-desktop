@@ -74,15 +74,17 @@ Spotify really plays through it:
 
 *Группа крови*, Кино. Two spins forward, then one back.
 
-- **Grab it**: spin it clockwise to speed the song up, anticlockwise to play it backwards. Let go and it coasts back to normal.
+- **Grab it**: spin it clockwise to speed the song up, anticlockwise to play it backwards. Turn slowly to be precise, or spin fast and it builds momentum and flies through
+  the song. Let go and Spotify carries on from exactly there.
+- **Or drag the bar**: a small bar shows where in the song you are while you hold the record. Move the mouse to the bottom middle of the screen to bring it up, and drag it.
 - **Set the BPM**: scroll or drag the number in the Spotify hub or the chat. The pitch goes with it, and the record turns to match. Double-click to go back.
 - **Instant**: volume, skip, pause and seeking act on the record itself the moment you press, instead of waiting for Spotify's servers.
 - **Sounds like one**: a bit of warmth and surface crackle.
-- **Knows about Mix**: in a playlist with Spotify's Mix on, it stays out of the way until you grab the record or change the BPM.
+- **Knows about Mix**: in a playlist with Spotify's Mix on, it stays out of the way until you grab the record or change the BPM, and hands back to Mix with the next song.
 
 It needs the Spotify app playing on the same PC. Slower lasts as long as you like. Faster is limited, because Spotify only sends music in real time:
-once the record catches up, the song goes back to its normal pace and only the higher pitch stays. The last 87 seconds are kept in memory for
-playing backwards, and never saved to disk.
+once the record catches up, the song goes back to its normal pace and only the higher pitch stays. The last 87 seconds are kept in memory, never
+saved to disk. Land further away than that and there's a short pause while Spotify gets there.
 
 ## Hologram
 He walks up, puts a projector down and throws your music into the air, on top of whatever you're doing. Seven shapes. Two of

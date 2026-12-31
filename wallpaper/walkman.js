@@ -351,8 +351,11 @@ function songLine() { const t = songTitle.length > 26 ? songTitle.slice(0, 25) +
 const IN_WALL = !window.cc;                            // window.cc exists only in the companion's own page
 let comp = { mood: 'idle', mouth: false, t: -1e9 }, teleportReq = false, everLinked = false, handBack = false;   // handBack: the chat just stopped drawing him on top
 if (IN_WALL && !/still/.test(Q)) try { const es = new EventSource('http://127.0.0.1:8766/events');
+  es.addEventListener('hand', e => far(e.data));
+  es.addEventListener('spin', e => window.NeonVis?.needle(JSON.parse(e.data)));   // where the record's needle is, while you hold it
+  es.addEventListener('mid', e => { const [X, Y] = e.data.split(' ').map(Number); if (cur?.pose !== 'float') return; hand = null; cur.X = X; cur.feet = Y + (FOOT + 1) * cur.S; fl.vx = fl.vy = fl.spin = fl.ang = 0; fl.fling = fl.wild = false; fl.act = 'drift'; fl.to = null; if (st === 'jam') gEnd = performance.now() + 300; });   // the chat is about to open there
   es.addEventListener('zoom', e => window.visZoom?.(+e.data));
-  es.onmessage = e => { const d = JSON.parse(e.data); window.coverOn = !!d.cover; window.visId = d.vis || null; window.eqOn = d.eq !== false; window.NeonVis?.spinAt(d.turn); if (window.tagOn !== (d.tag !== false)) { window.tagOn = d.tag !== false; try { localStorage.tag = window.tagOn ? 'on' : 'off'; } catch {} } window.lyMsg?.(d); if (d.teleport) teleportReq = true;
+  es.onmessage = e => { const d = JSON.parse(e.data); window.coverOn = !!d.cover; window.visId = d.vis || null; window.eqOn = d.eq !== false; window.NeonVis?.spinAt(d.turn); if (window.tagOn !== (d.tag !== false)) { window.tagOn = d.tag !== false; try { localStorage.tag = window.tagOn ? 'on' : 'off'; } catch {} } window.lyMsg?.(d); window.spArt = d.art || null; window.artPick?.(); if (d.teleport) teleportReq = true;
     if (d.quips) quipPool = d.quips.slice(); if (d.tips) tips = d.tips; if (d.style) chillStyle = d.style; if (d.quip && st !== 'off' && !comp.engaged) quip(d.quip, 6500);
     if (!everLinked) { everLinked = true; quip(greeting(), 6000); }
     if (comp.copy && !d.copy) handBack = true;
@@ -368,11 +371,12 @@ const wanted = () => linked(performance.now()) && MOOD_POSE[comp.mood] || null;
 const WID = Math.random().toString(36).slice(2);   // this page instance (WE can run a second one, e.g. its preview)
 let boxSent = '', boxSentT = 0;                        // send his box only when it changes (or every 2 s as a keepalive)
 if (IN_WALL) setInterval(() => {
-  const now = performance.now(), b = JSON.stringify({ id: WID, box, art: window.artBox || null, W, H, pose: shownPose, flip: cur && cur.flip });   // pose/flip: for the overlay's on-top copy
+  const now = performance.now(); if (now - boxSentT < 290 && !(cur?.pose === 'float' && !hand && Math.hypot(fl.vx, fl.vy) > 10 * cur.S)) return;   // quicker while he moves, so he can be caught
+  const b = JSON.stringify({ id: WID, box, art: window.artBox || null, W, H, pose: shownPose, flip: cur && cur.flip, toss: loose(), wild: cur?.pose === 'float' && (!!hand || fl.wild || Math.hypot(fl.vx, fl.vy) > 26 * cur.S) });   // wild: thrown, pushed or in your hand   // pose/flip: for the overlay's on-top copy
   if (!linked(now) || (b === boxSent && now - boxSentT < 2000)) return;
   boxSent = b; boxSentT = now;
   fetch('http://127.0.0.1:8766/box', { method: 'POST', body: b }).catch(() => {});
-}, 300);
+}, 75);
 
 // ---- scenes: off the EQ he stays in the far half of the floor (horizon .. halfway to the bottom) ----
 const POSES = ['lean', 'phone', 'soda', 'couch', 'lay'];
@@ -389,20 +393,25 @@ function scene(S, hz, not) {
 // ---- clicking him teleports him (Wallpaper Engine passes desktop clicks to the page) ----
 let box = null, clicked = false;
 // While he floats, holding the left button down drags him instead, and letting go throws him; a press that doesn't move is still a click
-let hand = null;   // { dx, dy: where on him he's held, x, y: the mouse, x0, y0: where it went down, moved, seen: the page has said the button is down }
+// The companion's mouse helper says where the button is (far: true): Wallpaper Engine leaves out presses, moves and releases. Without the companion its own events have to do
+let hand = null;   // { dx, dy: where on him he's held, x, y: the mouse, x0, y0: where it went down, moved, log: [time, x, y] of the last moves, far, t: last heard of, seen: the page has said the button is down }
 const loose = () => cur?.pose === 'float' && st === 'jam' && !comp.copy && !comp.engaged && comp.hold !== true;
-const letGo = () => { const h = hand; hand = null; if (!h) return; if (!h.moved) return clicked = true; if (performance.now() - h.t > 90) fl.vx = fl.vy = 0;   // held still before letting go: just put down
-  const v = Math.hypot(fl.vx, fl.vy), k = Math.min(1, W * 1.6 / (v || 1)); fl.vx *= k; fl.vy *= k; fl.fling = v > 45 * cur.S; fl.spin = Math.max(-7, Math.min(7, fl.vx / (70 * cur.S))); fl.act = 'drift'; fl.to = null; };
-addEventListener('mousedown', e => { if (!box || e.clientX < box[0] || e.clientX > box[2] || e.clientY < box[1] || e.clientY > box[3]) return; if (e.button || !loose() || e.target.closest?.('#vbar i')) return clicked = true;
-  e.stopImmediatePropagation(); hand = { dx: e.clientX - cur.X, dy: e.clientY - cur.feet, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, moved: false, seen: false, t: performance.now() }; }, true);   // not also the scene or the lyrics behind him
-addEventListener('mousemove', e => { if (!hand) return; e.stopImmediatePropagation(); if (e.buttons & 1) hand.seen = true; else if (hand.seen) return letGo(); hand.x = e.clientX; hand.y = e.clientY; hand.t = performance.now(); if (Math.hypot(hand.x - hand.x0, hand.y - hand.y0) > 6) hand.moved = true; }, true);
-addEventListener('mouseup', letGo, true);
+const take = (x, y, far) => { hand = { dx: Math.max(0, Math.min(SW * cur.S, x - cur.X)), dy: Math.max(-SH * cur.S, Math.min(0, y - cur.feet)), x, y, x0: x, y0: y, moved: false, far, seen: false, log: [], t: performance.now() }; };
+const pull = (x, y) => { const t = performance.now(), h = hand; h.t = t; if (x === h.x && y === h.y) return; h.x = x; h.y = y; h.log.push([t, x, y]); if (h.log.length > 40) h.log.shift(); if (Math.hypot(x - h.x0, y - h.y0) > 6) h.moved = true; };
+const letGo = () => { const h = hand; hand = null; if (!h) return; if (!h.moved) return clicked = true; const now = performance.now(), l = h.log.filter(p => now - p[0] < 140), a = l[0], b = l[l.length - 1]; fl.vx = fl.vy = 0;   // as fast as the hand was over the last moment; held still before letting go: just put down
+  if (l.length > 1 && now - b[0] < 90) { const s = Math.max(.03, (b[0] - a[0]) / 1000); fl.vx = (b[1] - a[1]) / s; fl.vy = (b[2] - a[2]) / s; }
+  const v = Math.hypot(fl.vx, fl.vy), k = Math.min(1, W * 1.6 / (v || 1)); fl.vx *= k; fl.vy *= k; fl.fling = fl.wild = v > 45 * cur.S; fl.spin = Math.max(-7, Math.min(7, fl.vx / (70 * cur.S))); fl.act = 'drift'; fl.to = null; };
+const far = s => { const [k, a, b] = s.split(' '), x = +a, y = +b; if (k === 'd') { if (loose()) take(x, y, true); else clicked = true; } else if (hand?.far) { pull(x, y); if (k === 'u') letGo(); } };
+addEventListener('mousedown', e => { const m = cur?.pose === 'float' ? 14 : 0; if (!box || e.clientX < box[0] - m || e.clientX > box[2] + m || e.clientY < box[1] - m || e.clientY > box[3] + m) return; if (e.button || !loose() || e.target.closest?.('#vbar i')) return clicked = true;
+  e.stopImmediatePropagation(); if (!hand?.far) take(e.clientX, e.clientY, false); }, true);   // not also the scene or the lyrics behind him
+addEventListener('mousemove', e => { if (!hand) return; e.stopImmediatePropagation(); if (hand.far) return; if (e.buttons & 1) hand.seen = true; else if (hand.seen) return letGo(); pull(e.clientX, e.clientY); }, true);
+addEventListener('mouseup', () => { if (!hand?.far) letGo(); }, true);
 
 // ---- weightless: he glides toward one far-off spot after another, on any part of the screen, never fast and never bouncing, unless you throw him. A click gives him a push
-const fl = { vx: 0, vy: 0, fling: false, spin: 0, ang: 0, act: 'drift', until: 0, to: null }, TILT = { drift: 0, wave: 0, swim: 1.05, rest: -1.05, sleep: -1.25 };
+const fl = { vx: 0, vy: 0, fling: false, wild: false, spin: 0, ang: 0, act: 'drift', until: 0, to: null }, TILT = { drift: 0, wave: 0, swim: 1.05, rest: -1.05, sleep: -1.25 };
 function space(now, dt, S, stay, push, op) {
   const spot = () => [W * .03 + Math.random() * (W * .94 - SW * S), H * .1 + SH * S + Math.random() * (H * .82 - SH * S)], R = W - SW * S, T = SH * S, B = H * .95;
-  if (hand && !loose()) hand = null;
+  if (hand && !loose()) hand = null; if (hand?.far && now - hand.t > 1500) letGo();   // the companion went quiet
   if (hand?.moved) {   // he hangs from your hand and swings behind it
     const k = 1 - Math.exp(-dt * 22), X = cur.X, Y = cur.feet; cur.X = Math.max(0, Math.min(R, X + (hand.x - hand.dx - X) * k)); cur.feet = Math.max(T, Math.min(B, Y + (hand.y - hand.dy - Y) * k));
     if (dt > 0) { const m = 1 - Math.exp(-dt * 14); fl.vx += ((cur.X - X) / dt - fl.vx) * m; fl.vy += ((cur.feet - Y) / dt - fl.vy) * m; }

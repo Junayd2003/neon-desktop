@@ -1699,7 +1699,8 @@ const setMini = m => { m = m && !document.body.classList.contains('game'); npEl.
 setMini(true);
 // song bar: drag, click or arrow keys. npHold = % under the pointer while dragging; for 1.5 s after a seek a poll may still carry the old position, so keep ours
 let npHold = null, npSeekT = 0;
-const npPct = now => npHold ?? Math.min(np.dur, np.pos + (np.playing ? (now - npAt) * (np.real || 1) : 0)) / np.dur * 100;
+const npMs = now => Math.max(0, Math.min(np.dur, np.pos + (np.playing ? (now - npAt) * (np.real ?? 1) : 0))), npPct = now => npHold ?? npMs(now) / np.dur * 100;   // real: another BPM, or a hand on the record: the clock goes as fast as the song does
+cc.on('spin', d => { if (d && !d.idle && np && d.uri === np.uri) { np.pos = d.at; npAt = performance.now(); np.real = d.rate; } });
 function seekBar(r, fail) { let t = 0;
   r.addEventListener('input', () => { npHold = +r.value; });
   r.addEventListener('change', () => { npHold = null; if (!np) return;
@@ -1725,12 +1726,12 @@ volEl.addEventListener('keydown', e => { const d = { ArrowUp: 5, ArrowRight: 5, 
 volDraw(null);
 // A click shows its result at once: npGuess draws what should happen, and for 2.5 s answers from Spotify that don't show it yet are ignored
 const npSubs = []; let npWant = null, npNext = () => null;   // npSubs: who else draws np (the panel, sp.js); npNext: the queue's first song, if known
-function npGuess(ch) { if (!np) return; const now = performance.now(), pos = Math.min(np.dur, np.pos + (np.playing ? now - npAt : 0)); npWant = { t: now + 2500, ch: Object.entries(ch).filter(([k]) => ['uri', 'playing', 'shuffle', 'smart', 'repeat'].includes(k)) };
+function npGuess(ch) { if (!np) return; const now = performance.now(), pos = npMs(now); npWant = { t: now + 2500, ch: Object.entries(ch).filter(([k]) => ['uri', 'playing', 'shuffle', 'smart', 'repeat'].includes(k)) };
   npShow({ ...np, pos, ...(ch.uri && { rate: 1, real: 1 }), ...ch }); setTimeout(() => cc.np(), 2600); }
 const npSend = a => ack(cc.call('np-act', a)).catch(() => null).then(r => { if (!ackOk(r)) { npWant = null; cc.np(); (npFail || (() => volSay('Spotify refused that', 2500)))(r || { status: 0 }); } });   // refused: back to what's really on
 // Smart Shuffle takes the app a few seconds: the mark shows at once and stays until the answer. noSmart: Spotify said no for this playlist, so the next press switches shuffle off
 let smartBusy = false, smartT = 0, noSmart = null;
-function smartOn() { const ctx = np.ctx; smartBusy = true; smartT = performance.now() + 60e3; npShow({ ...np, pos: Math.min(np.dur, np.pos + (np.playing ? performance.now() - npAt : 0)), smart: true });
+function smartOn() { const ctx = np.ctx; smartBusy = true; smartT = performance.now() + 60e3; npShow({ ...np, pos: npMs(performance.now()), smart: true });
   ack(cc.call('np-act', 'smart')).catch(() => null).then(r => { smartBusy = false; if (ackOk(r)) smartT = performance.now() + 4000; else { smartT = 0; noSmart = ctx; (npFail || (() => volSay(r?.text || 'Spotify refused that', 2500)))(r || { status: 0 }); } cc.np(); }); }
 let npFail = null;                              // the panel's own message line (sp.js)
 function npDo(a) {
@@ -1759,7 +1760,7 @@ function bpmBox(el) {
 }
 bpmBox(npEl.querySelector('.npbpm'));
 cc.on('np', d => { if (d && np?.rate && d.uri === np.uri && performance.now() < bpmHold) d.real = d.rate = np.rate; if (d?.shuffle && performance.now() < smartT) d.smart = true; if (npWant && performance.now() < npWant.t && !(d && npWant.ch.every(([k, v]) => d[k] === v))) return; npWant = null; npShow(d); });
-const npShow = d => { const now = performance.now(); if (d && np && d.uri === np.uri && now < npSeekT) d.pos = Math.min(np.dur, np.pos + (np.playing ? now - npAt : 0));
+const npShow = d => { const now = performance.now(); if (d && np && d.uri === np.uri && now < npSeekT) d.pos = npMs(now);
   if (d && volV != null && now - volAt < 3000) d.vol = Math.round(volV); else if (d) volDraw(typeof d.vol === 'number' ? d.vol : null);
   np = d; npAt = now;
   if (d && d.playing) { clearTimeout(npMini); npMini = null; setMini(false); }

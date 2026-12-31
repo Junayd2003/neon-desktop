@@ -61,13 +61,15 @@ if(window.wallpaperRegisterAudioListener)wallpaperRegisterAudioListener(a=>{
  for(let i=0;i<64;i++)visSpec[i]=gate*Math.max(0,1+Math.log10(Math.max(1e-6,(a[i]+a[i+64])*.5/Math.max(env,.003)))*.4)**1.8;});   // for the visualiser: decibels (50 below the loudest = 0), the way its full screen hears the PC
 // the playing album's cover, see-through behind the EQ. Off until you switch it on in the companion's menu (coverOn, songAlbum: walkman.js).
 // Windows' own media info brings the picture, so nothing is fetched; a new cover fades in once the old one has faded out
-let art=null,artNew=null,artA=0,artSrc='';
-if(window.wallpaperRegisterMediaThumbnailListener)wallpaperRegisterMediaThumbnailListener(e=>{const u=e&&e.thumbnail||'';if(u===artSrc)return;artSrc=u;if(!u){artNew=null;return;}
- const im=new Image();im.onload=()=>{if(u!==artSrc)return;const s=Math.min(im.width,im.height),k=document.createElement('canvas');k.width=k.height=Math.round(H*.38);   // square, scaled once
+// While Spotify plays here, the companion says which cover is on in Spotify, and that one wins (window.spArt): Windows can be late with it, or show another program's
+let art=null,artNew=null,artA=0,artSrc='',artWin='',artBad='';
+if(window.wallpaperRegisterMediaThumbnailListener)wallpaperRegisterMediaThumbnailListener(e=>{artWin=e&&e.thumbnail||'';artPick();});
+function artPick(){const sp=window.spArt,u=sp&&sp!==artBad?sp:artWin;if(u===artSrc)return;artSrc=u;if(!u){artNew=null;return;}
+ const im=new Image();if(u===sp){im.crossOrigin='anonymous';im.onerror=()=>{artBad=u;setTimeout(()=>{if(artBad===u)artBad='';artPick();},15000);artPick();};}im.onload=()=>{if(u!==artSrc)return;const s=Math.min(im.width,im.height),k=document.createElement('canvas');k.width=k.height=Math.round(H*.38);   // square, scaled once
   const q=k.getContext('2d');q.imageSmoothingQuality='high';q.drawImage(im,(im.width-s)/2,(im.height-s)/2,s,s,0,0,k.width,k.width);
   const m=k.ref=document.createElement('canvas'),n=m.width=k.width,h=m.height=Math.round(n*.6),c=m.getContext('2d'),f=c.createLinearGradient(0,0,0,h);   // its reflection: upside down, fading to nothing
   c.scale(1,-1);c.drawImage(k,0,-n);c.setTransform(1,0,0,1,0,0);f.addColorStop(0,'#000');f.addColorStop(.5,'rgba(0,0,0,.3)');f.addColorStop(1,'rgba(0,0,0,0)');
-  c.globalCompositeOperation='destination-in';c.fillStyle=f;c.fillRect(0,0,n,h);artNew=k;};im.src=u;});
+  c.globalCompositeOperation='destination-in';c.fillStyle=f;c.fillRect(0,0,n,h);artNew=k;};im.src=u;}
 // the visualiser picked in the companion: the same picture as its full screen, on a layer of its own behind this one, redrawn as often as the wallpaper may.
 // Sky, grid, dust and scanlines fade out for it; the EQ, cover, lyrics and he stay (vis.js, loaded on first use)
 let vis=null,visA=0,visT=0,visJs=0,eqA=1;const visSpec=new Float32Array(64),vc=document.getElementById('v'),vx=vc.getContext('2d');
@@ -79,12 +81,13 @@ function barShow(){const v=window.NeonVis&&NeonVis.list.find(v=>v.id===window.vi
 addEventListener('mousedown',e=>{if(e.button!==0)return;const b=lyRect;if(b&&e.clientX>b[0]&&e.clientX<b[2]&&e.clientY>b[1]&&e.clientY<b[3]){lyDrag=[e.clientX-b[0],e.clientY-b[1]];btnSeen=false;return;}if(!window.visId||!vis)return;const d=e.target.closest&&e.target.closest('#vbar i');
  if(d&&'full' in d.dataset){fetch('http://127.0.0.1:8766/vis',{method:'POST',body:'{"full":true}'}).catch(()=>{});return;}
  if(d){const L=NeonVis.list,i=L.findIndex(v=>v.id===window.visId);window.visId=L[(i+ +d.dataset.d+L.length)%L.length].id;barShow();fetch('http://127.0.0.1:8766/vis',{method:'POST',body:JSON.stringify({id:window.visId})}).catch(()=>{});return;}
+ if(window.visId==='relief'&&NeonVis.bar.down(e.clientX,e.clientY,barSay)){btnSeen=false;return;}
  if(vis.grab(e.clientX/W,e.clientY/H)){spin=true;btnSeen=false;return;}
- hold=[e.clientX,e.clientY];});addEventListener('mouseup',()=>{hold=null;letGo();lyDrop();});
+ hold=[e.clientX,e.clientY];});addEventListener('mouseup',()=>{hold=null;window.NeonVis&&NeonVis.bar.up();letGo();lyDrop();});
 // the record under the cover: grab it and turn it (vis.js); the companion plays the song at that speed
-let spin=false,handOff=null;const letGo=()=>{if(spin){spin=false;vis&&vis.drop();}},tell=o=>fetch('http://127.0.0.1:8766/vis',{method:'POST',body:JSON.stringify(o)}).catch(()=>{});
+let spin=false,handOff=null;const letGo=()=>{if(spin){spin=false;vis&&vis.drop();}},barSay=k=>tell({bar:k}),tell=o=>fetch('http://127.0.0.1:8766/vis',{method:'POST',body:JSON.stringify(o)}).catch(()=>{});
 // Wallpaper Engine may not say which button is down while the mouse moves: only believe "none" once it has said "left"
-addEventListener('mousemove',e=>{if(lyDrag){if(e.buttons&1)btnSeen=true;else if(btnSeen)return lyDrop();lyBox=[(e.clientX-lyDrag[0])/W,(e.clientY-lyDrag[1])/H];return;}if(spin){if(e.buttons&1)btnSeen=true;else if(btnSeen)return letGo();vis&&vis.drag(e.clientX/W,e.clientY/H);return;}if(e.clientY<H*.2&&Math.abs(e.clientX-W/2)<300)barShow();if(!hold)return;if(e.buttons&1)btnSeen=true;else if(btnSeen)return hold=null;vis&&vis.turn(e.clientX-hold[0],e.clientY-hold[1]);hold=[e.clientX,e.clientY];});
+addEventListener('mousemove',e=>{if(lyDrag){if(e.buttons&1)btnSeen=true;else if(btnSeen)return lyDrop();lyBox=[(e.clientX-lyDrag[0])/W,(e.clientY-lyDrag[1])/H];return;}if(window.NeonVis&&NeonVis.bar.held){if(e.buttons&1)btnSeen=true;else if(btnSeen)return NeonVis.bar.up();NeonVis.bar.drag(e.clientX);return;}if(!spin&&!hold&&window.visId==='relief'&&vis)NeonVis.bar.hover(e.clientX,e.clientY,barSay);if(spin){if(e.buttons&1)btnSeen=true;else if(btnSeen)return letGo();vis&&vis.drag(e.clientX/W,e.clientY/H);return;}if(e.clientY<H*.2&&Math.abs(e.clientX-W/2)<300)barShow();if(!hold)return;if(e.buttons&1)btnSeen=true;else if(btnSeen)return hold=null;vis&&vis.turn(e.clientX-hold[0],e.clientY-hold[1]);hold=[e.clientX,e.clientY];});
 // true when the next picture is due, at most one per gap ms. A frame that comes a little early still counts: skipping it would leave a double gap, which looks like a stutter
 function due(o,now,gap){const slack=gap*.15;if(now<o.at-slack)return false;o.at=Math.max(o.at,now-slack)+gap;return true;}
 const visDue={at:0};
@@ -149,7 +152,7 @@ function lyTex(l,r){const k=l.k[r]=document.createElement('canvas'),q=k.getConte
  q.font=lyFont();q.textBaseline='middle';q.lineJoin='round';q.lineWidth=H*.0065;q.strokeStyle='rgba(2,7,19,.65)';q.strokeText(l.rows[r],LY_PAD,k.height/2);q.fillStyle=lyInk;if(lyGlow){q.shadowColor=lyInk;q.shadowBlur=16;q.fillText(l.rows[r],LY_PAD,k.height/2);q.shadowBlur=6;}q.fillText(l.rows[r],LY_PAD,k.height/2);b.filter=`blur(${(H*.0032).toFixed(1)}px)`;b.drawImage(k,0,0);return k;}
 // the part sung so far, with a soft edge that moves on evenly
 function lySoFar(k,p){const F=70,at=LY_PAD+(k.w+F)*p,q=lyW.getContext('2d');lyW.width=k.width;lyW.height=k.height;q.drawImage(k,0,0);const f=q.createLinearGradient(at-F,0,at,0);f.addColorStop(0,'#000');f.addColorStop(1,'rgba(0,0,0,0)');q.globalCompositeOperation='destination-in';q.fillStyle=f;q.fillRect(0,0,k.width,k.height);return lyW;}
-function drawLyrics(now,hz){const dt=Math.min(100,now-lyLast);lyLast=now;const on=lyOn&&mediaPlaying&&ly&&now-lySeen<4000;lyA=Math.max(0,Math.min(1,lyA+(on?.04:-.06)));
+function drawLyrics(now,hz){const dt=Math.min(100,now-lyLast);lyLast=now;const on=lyOn&&(mediaPlaying||window.spArt)&&ly&&now-lySeen<4000;lyA=Math.max(0,Math.min(1,lyA+(on?.04:-.06)));
  if(on){const fix=Math.max(-.12*dt,Math.min(.12*dt,lyOff*(1-Math.exp(-dt/900))));lyOff-=fix;lyPos+=dt+fix;lyAuto(now);}   // eased, or the words speed up and slow down with every report
  lyRect=null;if(!ly||!lyA)return;if(lyStyle!=='road')return lyShow(dt);const e=18/(W*.09),fh=H-hz,sc=y=>e+(1-e)*(y-hz)/fh,s0=e+(1-e)*LY_TOP,g=(1-e)/fh*H*.1;   // sc = the grid's width at height y; g = how much a row grows on its way to the next
  const Y=w=>hz+(s0*Math.exp(g*w)-e)/(1-e)*fh,W0=y=>Math.log(sc(y)/s0)/g;       // rows travelled <-> height on screen
