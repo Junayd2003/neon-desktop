@@ -22,7 +22,7 @@ while ($true) {
         Start-Sleep -Seconds 2  # let the new device settle (Bluetooth takes a moment)
         if (Get-Process wallpaper64 -ErrorAction SilentlyContinue) {
             Stop-Process -Name wallpaper64 -Force
-            Start-Process $we
+            Start-Process $we '-silent'   # no window
         }
         $last = [DefOut]::Id()
     }

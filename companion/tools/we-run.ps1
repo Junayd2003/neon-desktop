@@ -7,6 +7,6 @@ $rx = '("playbackmaximized"\s*:\s*")(\w+)(")'; $was = [regex]::Match([IO.File]::
 if ($was -ne $To) {
     Stop-Process -Id $p.Id -Force; $p.WaitForExit(5000) | Out-Null   # it would write its old settings back
     try { [IO.File]::WriteAllText("$f.neon", [regex]::Replace([IO.File]::ReadAllText($f), $rx, "`${1}$To`${3}"), (New-Object Text.UTF8Encoding $false)); [IO.File]::Replace("$f.neon", $f, [NullString]::Value) }
-    finally { Start-Process $exe }
+    finally { Start-Process $exe '-silent' }   # without it, Wallpaper Engine opens its own window
 }
 $was
