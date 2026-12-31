@@ -781,6 +781,7 @@ app.whenReady().then(() => {
     if (act === 'close') { cancel(id); tabs.delete(id); return; }
     tabNow = id; save(); prewarm();
   });
+  clearSync();
   ipcMain.on('np', () => nowPlaying());
   ipcMain.on('menu-act', (_, a) => ({
     chat: () => { win.focus(); openChat(); }, look: lookAtScreen, provider: () => setProvider(a.v), login: () => login(APPS[a.v] ? a.v : a.p || st.provider), logout: () => logout(a.p || st.provider),
@@ -788,6 +789,7 @@ app.whenReady().then(() => {
     model: () => st.provider === 'claude' ? setSetting('model', a.v) : (st.pmodel[st.provider] = a.v, setSetting('pmodel', st.pmodel)), style: () => setSetting('style', a.v),
     update: () => updateAll(), bigwin: () => setBigWin(a.v === 'web'), avatar: avatarFlip, float: () => { st.float = !st.float; save(); push(); send('settings', st); },   // weightless on the wallpaper (walkman.js)
     vinyl: () => { st.vinyl = !st.vinyl; vin.at = 0; save(); push(); send('settings', st); },
+    clear: () => { st.clear = !st.clear; save(); clearSync(); send('settings', st); },
     tag: () => { st.noTag = !st.noTag; save(); push(); send('settings', st); },   // the //quanmadethis on the wallpaper
     alert: () => {                                         // the '!' pop-up: Esc dismisses it, so hold Esc globally for its 5 s only
       if (artWin) return;                                  // Esc belongs to the artwork while that's open; the pop-up goes by itself
@@ -1500,6 +1502,13 @@ async function built(name, refs = []) {        // tools/<name>.cs -> .exe, again
   const exe = path.join(__dirname, 'tools', name + '.exe'), src = path.join(__dirname, 'tools', name + '.cs'), mt = f => { try { return fs.statSync(f).mtimeMs; } catch { return 0; } };
   if (mt(src) > mt(exe)) await new Promise(r => execFile(path.join(process.env.WINDIR || 'C:\\Windows', 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe'), ['-nologo', '-target:winexe', ...refs, '-out:' + exe, src], { windowsHide: true, timeout: 60e3 }, r));
   return mt(exe) ? exe : null;
+}
+// "See-through apps" (☰, off by default): every app window at 45%, so the wallpaper shows (tools/clear.exe). Closing its stdin puts them all back, also when the companion goes away
+const clr = { run: null, busy: false };
+async function clearSync() {
+  if (!st.clear || quitting) { clr.run?.stdin.end(); clr.run = null; return; } if (clr.run || clr.busy) return; clr.busy = true;
+  try { const exe = await built('clear'); if (!exe || !st.clear || quitting) return; const t = Date.now(), f = clr.run = spawn(exe, ['45', String(process.pid)], { windowsHide: true, stdio: ['pipe', 'ignore', 'ignore'] }); f.on('error', () => {}); f.stdin.on('error', () => {});
+    f.on('exit', () => { if (clr.run !== f) return; clr.run = null; setTimeout(clearSync, Date.now() - t > 5000 ? 500 : 30e3); }); } finally { clr.busy = false; }
 }
 // "Vinyl sound" (☰, off by default): while Cover Sculpture is on, Spotify plays through the record (tools/vinyl.exe), so turning it with the mouse speeds the song up, slows it down or runs it backwards.
 // It plays a few seconds behind Spotify (vin.lag), so a song picked by hand has to skip what is still buffered; one that simply ended must not
