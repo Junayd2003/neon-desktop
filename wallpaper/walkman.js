@@ -353,7 +353,7 @@ let comp = { mood: 'idle', mouth: false, t: -1e9 }, teleportReq = false, everLin
 if (IN_WALL && !/still/.test(Q)) try { const es = new EventSource('http://127.0.0.1:8766/events');
   es.addEventListener('hand', e => far(e.data));
   es.addEventListener('spin', e => window.NeonVis?.needle(JSON.parse(e.data)));   // where the record's needle is, while you hold it
-  es.addEventListener('mid', e => { const [X, Y] = e.data.split(' ').map(Number); if (cur?.pose !== 'float') return; hand = null; cur.X = X; cur.feet = Y + (FOOT + 1) * cur.S; fl.vx = fl.vy = fl.spin = fl.ang = 0; fl.fling = fl.wild = false; fl.act = 'drift'; fl.to = null; if (st === 'jam') gEnd = performance.now() + 300; });   // the chat is about to open there
+  es.addEventListener('mid', e => { const [X, Y] = e.data.split(' ').map(Number); if (cur?.pose !== 'float') return; const now = performance.now(); hand = null; fl.wild = false; fl.jump = { X, Y, t: now + 200 }; gEnd = now + 500; });   // the chat is about to open there: he glitches out where he is, and in over there
   es.addEventListener('zoom', e => window.visZoom?.(+e.data));
   es.onmessage = e => { const d = JSON.parse(e.data); window.coverOn = !!d.cover; window.visId = d.vis || null; window.eqOn = d.eq !== false; window.NeonVis?.spinAt(d.turn); if (window.tagOn !== (d.tag !== false)) { window.tagOn = d.tag !== false; try { localStorage.tag = window.tagOn ? 'on' : 'off'; } catch {} } window.lyMsg?.(d); window.spArt = d.art || null; window.artPick?.(); if (d.teleport) teleportReq = true;
     if (d.quips) quipPool = d.quips.slice(); if (d.tips) tips = d.tips; if (d.style) chillStyle = d.style; if (d.quip && st !== 'off' && !comp.engaged) quip(d.quip, 6500);
@@ -411,6 +411,7 @@ addEventListener('mouseup', () => { if (!hand?.far) letGo(); }, true);
 const fl = { vx: 0, vy: 0, fling: false, wild: false, spin: 0, ang: 0, act: 'drift', until: 0, to: null }, TILT = { drift: 0, wave: 0, swim: 1.05, rest: -1.05, sleep: -1.25 };
 function space(now, dt, S, stay, push, op) {
   const spot = () => [W * .03 + Math.random() * (W * .94 - SW * S), H * .1 + SH * S + Math.random() * (H * .82 - SH * S)], R = W - SW * S, T = SH * S, B = H * .95;
+  if (fl.jump) { if (now < fl.jump.t) return fl.fling ? 'tumble' : fl.act; cur.X = fl.jump.X; cur.feet = fl.jump.Y + (FOOT + 1) * S; fl.vx = fl.vy = fl.spin = fl.ang = 0; fl.fling = false; fl.act = 'drift'; fl.to = null; fl.jump = null; }
   if (hand && !loose()) hand = null; if (hand?.far && now - hand.t > 1500) letGo();   // the companion went quiet
   if (hand?.moved) {   // he hangs from your hand and swings behind it
     const k = 1 - Math.exp(-dt * 22), X = cur.X, Y = cur.feet; cur.X = Math.max(0, Math.min(R, X + (hand.x - hand.dx - X) * k)); cur.feet = Math.max(T, Math.min(B, Y + (hand.y - hand.dy - Y) * k));

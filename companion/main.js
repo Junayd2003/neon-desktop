@@ -630,7 +630,7 @@ function sh(cmd, args, ms = 900e3, cwd) {
 }
 async function updateAll(only) {   // only: one app id from the Models page ('app' = this companion); none = everything installed
   if (updating) return; updating = true; await findBins();
-  win.show(); midHim(); send('open');
+  win.show(); await openChat();
   const step = t => send('text', t), ver = o => (o.match(/\d+\.\d+\.\d+/) || [''])[0];
   const ps = c => ['powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', FRESH_PATH + '; ' + c]];
   const steps = [
@@ -1023,7 +1023,7 @@ const menu = () => Menu.buildFromTemplate([
   { label: 'Talking style', submenu: Object.keys(STYLES).map(k => ({ label: k[0].toUpperCase() + k.slice(1), type: 'radio', checked: st.style === k, click: () => setSetting('style', k) })) },
   { label: 'New conversation', click: () => { cancel(); saveSession(null); st.sessions = {}; hist = {}; save(); win.show(); win.focus(); send('reset'); } },
   { type: 'separator' },
-  { label: 'Update', click: () => (updates && !updates.length ? (win.show(), midHim(), send('open'), send('text', 'Everything is up to date.'), send('done', { code: 0, err: '' })) : updateAll()) },
+  { label: 'Update', click: () => (updates && !updates.length ? (win.show(), openChat().then(() => { send('text', 'Everything is up to date.'); send('done', { code: 0, err: '' }); })) : updateAll()) },
   { label: 'Restart', click: restart },
   { label: 'Quit', click: confirmQuit },
 ]);
@@ -1184,7 +1184,7 @@ function midHim() {
   mid = { X, Y, t: Date.now() }; for (const c of clients) c.write(`event: mid\ndata: ${X} ${Y}\n\n`);
   lastPos = [home.x, home.y]; lastBox = home.box; win.setPosition(home.x, home.y); st.home = { pos: lastPos, box: lastBox }; send('wp-box', { box: lastBox }); return true;
 }
-const openChat = () => midHim() ? setTimeout(() => send('open'), 260) : send('open');
+const openChat = async () => { if (midHim()) await new Promise(r => setTimeout(r, 460)); send('open'); };   // 460: he glitches out, and in over there
 let coverBox = null;   // where the wallpaper shows the album cover, or null
 function follow(d) {
   const b0 = screen.getPrimaryDisplay().bounds, now = Date.now();
@@ -1192,7 +1192,7 @@ function follow(d) {
   if (!wallId || now - wallSeen > 5000) wallId = d.id;
   if (d.id !== wallId) return;
   wallSeen = now; coverBox = d.art ? d.art.map(v => v * b0.width / d.W) : null;
-  if (mid && now - mid.t < 500 && d.box && Math.hypot(d.box[0] - mid.X, d.box[1] - mid.Y) > 40) return;   // sent before he teleported
+  if (mid && now - mid.t < 900 && d.box && Math.hypot(d.box[0] - mid.X, d.box[1] - mid.Y) > 40) return;   // sent before he teleported
   if (d.box) himBox = d.box; wild = !!d.wild;
   const home = d.box && homeFor(d.box, d.W);
   if (home && !pin) { lastPos = [home.x, home.y]; lastBox = home.box; }   // remember his home window spot always, big window or not
