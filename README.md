@@ -78,7 +78,7 @@ Spotify really plays through it:
   the song. Turn it at about the right speed and it just sounds like the song. Let go and it plays on from exactly there.
 - **Back into the song before**: keep spinning back past the start and you are at the end of the previous song. If the two were mixed, you hear the mix backwards. Spin on past the end and you are in the next one.
 - **Or drag the bar**: a small bar shows where in the song you are while you hold the record. Move the mouse to the bottom middle of the screen to bring it up, and drag it.
-- **Set the BPM**: scroll or drag the number in the Spotify hub or the chat. The pitch goes with it, and the record turns to match. Double-click to go back.
+- **Set the BPM**: scroll or drag the number in the Spotify hub or the chat. The pitch goes with it (up to 6 semitones either way), and the record turns to match. Double-click to go back.
 - **Instant**: volume, skip, pause and seeking act on the record itself the moment you press, instead of waiting for Spotify's servers.
 - **Sounds like one**: a bit of warmth and surface crackle.
 - **Knows about Mix**: in a playlist with Spotify's Mix on, it stays out of the way until you grab the record or change the BPM, then plays that same mix through the record until you skip.

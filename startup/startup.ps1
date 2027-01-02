@@ -14,7 +14,7 @@ $still     = 'C:\ProgramData\NeonLock\lockscreen.png'   # written by wallpaper\s
 
 $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 if ($rainmeter -and 'rainmeter' -in $Only) { Set-ItemProperty $run -Name 'Rainmeter' -Value "`"$rainmeter`"" }
-if ((Test-Path $wallpaper) -and 'wallpaper' -in $Only) { Set-ItemProperty $run -Name 'Wallpaper Engine' -Value "`"$wallpaper`"" }
+if ((Test-Path $wallpaper) -and 'wallpaper' -in $Only) { Set-ItemProperty $run -Name 'Wallpaper Engine' -Value "`"$wallpaper`" -silent" }   # -silent: no window
 
 $pyw = (Get-Command pythonw -ErrorAction SilentlyContinue).Source
 if ($pyw -and 'neonedge' -in $Only) {

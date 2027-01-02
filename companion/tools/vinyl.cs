@@ -126,8 +126,8 @@ public static class Vinyl {
       ahead = (w - 40 - read) / SR; behind = (read - first) / SR; }
     if (state == 0 && upTill > clock) { if (ahead > fill) { read = w - 40 - fill * SR; from = (long)read; ahead = fill; } }
     else if (state == 0 && ahead >= fill) { state = 1; rate = 0; }
-    bool slip = md == 0 && state == 1 && !held && !paused && own1 > 1 && ahead < .5 && read - from > SR * .06;
-    if (slip && ahead < .15 && blend <= 0) { double d = Slip(read, -1); old = read; blend = 1; fade = .015; read -= d; ahead += d / SR; behind -= d / SR; }
+    bool slip = md == 0 && state == 1 && !held && !paused && (own1 > 1 || rate > 1.0005) && ahead < .5 && read - from > SR * .06;   // also while it is still slowing down from a faster BPM: without that the pitch lurched
+    if (slip && ahead < .2 && blend <= 0) { double d = Slip(read, -1); old = read; blend = 1; fade = .015; read -= d; ahead += d / SR; behind -= d / SR; }
     if (md == 0 && state == 1 && !held && clock < closeT && ahead > .16 && blend <= 0 && clock >= grainT) { grainT = clock + SR * 3 / 20; double d = Slip(read, 1); old = read; blend = 1; fade = .015; read += d; ahead -= d / SR; behind += d / SR; }   // about to hand back to Spotify itself: closes the gap, a wave of the sound at a time
     double trim = own1 != 1 ? 0 : ahead > 12 ? 0 : ahead > 7 ? .006 : ahead < 6 ? -.006 : 0, goal = state == 0 ? 0 : held ? md == 0 ? v : h : paused ? 0 : own1 + trim, soft = 1 - Math.Exp(-1.0 / (SR * (state != 1 ? .06 : held ? .035 : paused ? .22 : .32)));   // a tenth of a semitone slow until there are 6 s to run into
     for (int i = 0; i < n; i++) {

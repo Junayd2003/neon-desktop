@@ -130,7 +130,8 @@ const saveSession = (id, local = isLocal()) => {
   if (id && hot.has(t)) mark(id);
   if (t === tabNow) save();
 };
-const send = (ch, data) => win && !win.isDestroyed() && win.webContents.send(ch, data, als.getStore());   // + the tab it belongs to
+let spMini = null;   // the small Spotify beside the chat: miniAct below
+const send = (ch, data) => (ch === 'np' && spMini && !spMini.isDestroyed() && spMini.webContents.send(ch, data), win && !win.isDestroyed()) && win.webContents.send(ch, data, als.getStore());   // + the tab it belongs to
 
 // ---- providers: Claude (Claude Code), ChatGPT (OpenAI Codex CLI), Gemini (Google Antigravity CLI), each on the user's own account
 const PROVIDERS = { claude: 'Claude', chatgpt: 'ChatGPT', gemini: 'Gemini', grok: 'Grok', copilot: 'Copilot', local: 'Local' };
@@ -176,7 +177,7 @@ function gameCheck() {
   const g = gameMode(); if (g === wasGame) return; wasGame = g; hookGame();
   const auto = g && st.game !== 'on';   // a full-screen app switched it on (not the button): he spawns in on the couch with his TV
   const key = busy.fullPid, cameo = auto && !gameSeen.has(key); if (cameo) gameSeen.add(key);   // once per launch: alt-tabbing back into the game stays quiet
-  send('game', { on: g, auto, cameo, fx: true }); if (cameo && !st.app) win.showInactive();
+  if (g) miniShut(); send('game', { on: g, auto, cameo, fx: true }); if (cameo && !st.app) win.showInactive();
   if (warm) prewarm();   // the big window stays open (user's choice, 2026-12-25); a warm Claude process restarts on Haiku (none running: don't start one as a game launches)
   if (g) fetch(OLLAMA + '/api/ps').then(r => r.json()).then(j => (j.models || []).forEach(m =>   // free the VRAM now, not after keep_alive
     fetch(OLLAMA + '/api/generate', { method: 'POST', body: JSON.stringify({ model: m.name, keep_alive: 0 }) }).catch(() => {}))).catch(() => {});
@@ -728,7 +729,7 @@ app.whenReady().then(() => {
   // the page has played his teleport-out at the dragged spot: forget it and let the wallpaper teleport him in at home
   win.webContents.on('did-start-loading', () => { chatOpen = false; visMenu = false; if (!pcWin) health.stop(); });   // the page says so itself once the chat is open again
   win.on('focus', () => { warmBack(); focusDim(); }); win.on('blur', () => { coolBack(); if (st.app) focusDim(); }); for (const e of ['minimize', 'restore', 'show', 'hide']) win.on(e, () => focusDim());
-  ipcMain.on('focus-back', (_, closed) => { chatOpen = !closed; focusDim(); if (closed) { if (!fullWin) focusBack(); else if (fullWin.isVisible() && win.isFocused()) fullWin.focus(); } else if (handing) { back?.kill(); back = null; handing = false; } });   // the chat closed / opened again
+  ipcMain.on('focus-back', (_, closed) => { chatOpen = !closed; if (closed) miniShut(); focusDim(); if (closed) { if (!fullWin) focusBack(); else if (fullWin.isVisible() && win.isFocused()) fullWin.focus(); } else if (handing) { back?.kill(); back = null; handing = false; } });   // the chat closed / opened again
   ipcMain.on('unpin', () => { if (st.lock) return; pin = null; comp.copy = false; send('pin', pinInfo()); push({ teleport: 1 }); });
   // drag him while the chat is open (window follows the cursor, kept inside the work area); lock = stay there, on top, across restarts
   const keepSpot = () => { const pos = win.getPosition(); lastPos = pos; st.home = { pos, box: lastBox || st.home?.box || [OW - 130, OH - 104, OW - 34, OH - 24] }; if (st.lock) st.pin = pin = { pos, box: st.home.box }; save(); };
@@ -830,9 +831,9 @@ async function capture() {
   const d = screen.getPrimaryDisplay(), size = { width: Math.round(d.size.width * d.scaleFactor), height: Math.round(d.size.height * d.scaleFactor) };
   const wait = ms => new Promise(r => setTimeout(r, ms));
   send('hide-fx'); await wait(360);                         // chat powers off, he glitches out: then take the shot
-  win.setOpacity(0); await wait(60);                        // (belt and braces: nothing of the overlay in the picture)
+  win.setOpacity(0); spMini?.setOpacity(0); await wait(60);                        // (belt and braces: nothing of the overlay in the picture)
   try { return (await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: size }))[0].thumbnail; }
-  finally { win.setOpacity(1); send('show-fx'); }
+  finally { win.setOpacity(1); spMini?.setOpacity(1); send('show-fx'); }
 }
 // menu / hotkey: save it and attach it to the next question
 const attachShot = f => { if (win.isMinimized()) win.restore(); win.show(); win.focus(); win.webContents.focus(); send('quick-ask', { q: null, img: f }); };
@@ -1070,7 +1071,7 @@ function setApp(on, reopen, now) {                        // reopen: dock back i
     if (setApp.go) return;
     setApp.go = true; send('appgo'); return setTimeout(() => { setApp.go = false; setApp(true, reopen, true); }, 540);
   }
-  st.app = !!on; save(); gameCheck(); clearInterval(dragT); dragT = null; chatOpen = !!reopen; setTimeout(focusDim, 300);
+  st.app = !!on; miniShut(); save(); gameCheck(); clearInterval(dragT); dragT = null; chatOpen = !!reopen; setTimeout(focusDim, 300);
   if (on) {
     win.setAlwaysOnTop(false); win.setSkipTaskbar(false); win.setIgnoreMouseEvents(false); win.setBounds(appRect()); win.show(); win.focus();
     send('app', true); if (st.appMax) setMax(true); return setTimeout(() => st.app && showClaude(true), 400);   // claude.ai's view after the CRT-on opening
@@ -1248,6 +1249,28 @@ async function visFull() {
 }
 // he leaves the wallpaper (or the big window), comes up in the middle of the screen, puts the projector down; closing plays it backwards
 const holoHim = () => { if (holoWin && !holoWin.isDestroyed()) holoWin.webContents.send('him', withHolo() && !comp.copy); };   // comp.copy: the chat has him
+// The small Spotify (spmini.html): right-click the Spotify logo in the chat. A window of its own that pops out of the logo, as his window has no room for it; it moves and closes with the chat.
+// box: the chat's [left, top, right, bottom] in its window; logo: the middle of the Spotify logo; low: he stands below the chat
+const MINI_W = 332; let miniAt = null;
+function miniPut() {   // above the chat, over its logo; no room there, or he stands there: beside the chat, level with the logo
+  if (!spMini || spMini.isDestroyed() || !miniAt) return; const [wx, wy] = win.getPosition(), { box: b, logo, low, h } = miniAt, a = screen.getDisplayNearestPoint({ x: Math.round(wx + (b[0] + b[2]) / 2), y: Math.round(wy + (b[1] + b[3]) / 2) }).workArea;
+  const in_ = (v, lo, n, size) => Math.round(Math.max(lo, Math.min(lo + size - n, v))), lx = wx + logo[0], ly = wy + logo[1], up = low && wy + b[1] - h >= a.y, right = wx + b[2] + MINI_W <= a.x + a.width;
+  const x = in_(up ? wx + b[2] + 6 - MINI_W : right ? wx + b[2] : wx + b[0] - MINI_W, a.x, MINI_W, a.width), y = in_(up ? wy + b[1] - h : ly - 40, a.y, h, a.height);
+  spMini.setBounds({ x, y, width: MINI_W, height: h }); const at = { side: up ? 'up' : right ? 'right' : 'left', x: Math.round(lx - x), y: Math.round(ly - y) }, k = JSON.stringify(at);
+  if (spMini.isVisible() && k !== miniAt.told) { miniAt.told = k; spMini.webContents.send('mini-at', at); }   // where the logo is, seen from the small window: it grows out of there, and its pointer aims at it
+}
+function miniShut(back) {
+  const w = spMini; if (!w) return; spMini = null; win.off('move', miniPut); send('spmini', false); if (w.isDestroyed()) return;
+  if (back && w.isFocused() && chatOpen) win.focus(); w.webContents.send('mini-out'); setTimeout(() => w.isDestroyed() || w.destroy(), 170);   // its closing glitch first
+}
+function miniAct({ op, box, logo, low } = {}) {
+  if (op === 'live') return void send('spmini-live'); if (op === 'close' || op === 'toggle' && spMini) return miniShut(true);
+  if (![[box, 4], [logo, 2]].every(([l, n]) => Array.isArray(l) && l.length === n && l.every(Number.isFinite))) return; miniAt = { box, logo, low: !!low, told: spMini && miniAt?.told, h: Math.round(Math.max(200, Math.min(360, box[3] - box[1]))) + 12 };   // as tall as the chat and narrower, so never bigger than it; grows with it. 12: room for the glow
+  if (op !== 'toggle') return miniPut(); if (st.app || gameMode()) return;
+  const w = spMini = new BrowserWindow({ width: MINI_W, height: miniAt.h, show: false, transparent: true, frame: false, resizable: false, skipTaskbar: true, hasShadow: false, alwaysOnTop: true, backgroundColor: '#00000000', title: 'Spotify', webPreferences: { preload: path.join(__dirname, 'preload.js') } });
+  w.setAlwaysOnTop(true, 'screen-saver'); w.on('closed', () => { if (spMini === w) miniShut(); }); win.on('move', miniPut); miniPut(); send('spmini', true);
+  w.loadFile('spmini.html', { query: { style: st.style || '' } }).then(() => { if (spMini === w) { miniPut(); w.showInactive(); miniPut(); } }, () => { if (spMini === w) miniShut(); });   // the keyboard stays in the chat until you click in here
+}
 // PC health in a window of its own (pc.html): any size, any screen, its own taskbar button. He goes back to the wallpaper and can be called for something else meanwhile
 let pcWin = null;
 const pcNow = () => pcWin && { top: pcWin.isAlwaysOnTop(), max: pcWin.isMaximized() };
@@ -1544,11 +1567,11 @@ function vinVolNew(v) { vinSay('vol ' + (loudness(v) / loudness(vin.volOf)).toFi
 async function vinVolBack() { const v = vin.vol ?? (vin.run ? null : st.vinVol); clearTimeout(vin.volT); if (v == null) return; const r = await Promise.race([spApi('PUT', '/me/player/volume?volume_percent=' + v).catch(() => null), new Promise(z => setTimeout(z, 1500))]); if (r?.ok) { if (lastNp) lastNp.vol = v; vin.vol = null; if ('vinVol' in st) { delete st.vinVol; save(); } setTimeout(() => { if (vin.vol === null) vinSay('vol 1'); }, 600); } }
 // The BPM setter (Spotify panel): the record turns at vin.rate, so the pitch goes with it. Slower: Spotify gets ahead, so from 4 minutes on it is paused, unheard, until the record is 2 minutes behind (vin.rest).
 // Faster: Spotify only delivers in real time, and refuses another speed for songs (tried 2026-12-31), so it lasts as long as what is buffered; from then on the pitch stays up and the song goes at its own pace (vinSlip).
-// It stays for the song you hear, whatever you do with the record: the next song, a skip or a double-click on the box puts it back
+// At most 6 semitones either way (user, 2027-01-02). It stays for the song you hear, whatever you do with the record: the next song, a skip or a double-click on the box puts it back
 const vinReal = () => !vin.run || vin.mix ? 1 : vin.rate;   // what you hear
 const vinSlip = () => vin.rate > 1 && vinReal() > 1 && vin.lag < .5;
 const vinTurn = () => { const r = vinReal(), s = vinSlip(); if (s !== !!vin.slip) { vin.slip = s; if (lastNp) send('np', npHeard()); } if (r === vin.real) return; vin.real = r; push(); visTell(); if (lastNp) send('np', npHeard()); };   // the records on screen turn as fast
-const vinRate = r => { if (!Number.isFinite(r)) return; if (r === 1 && !vin.held) vin.touch = false; vin.rate = Math.round(Math.max(.5, Math.min(1.5, r)) * 1e4) / 1e4; vin.rateAt = Date.now(); vinSay('base ' + vin.rate); vinMixSay(); vinTurn(); send('np', npHeard()); };
+const vinRate = r => { if (!Number.isFinite(r)) return; if (r === 1 && !vin.held) vin.touch = false; vin.rate = Math.round(Math.max(2 ** -.5, Math.min(2 ** .5, r)) * 1e4) / 1e4; vin.rateAt = Date.now(); vinSay('base ' + vin.rate); vinMixSay(); vinTurn(); send('np', npHeard()); };
 async function vinRest() {
   if (vin.busyRest || vin.going || vin.mix || Date.now() < (vin.restNo || 0)) return; const on = !vin.rest && vin.lag > 240 && lastNp?.playing && lastNp.local, off = vin.rest && vin.lag < 120; if (!on && !off) return; vin.busyRest = true;
   try { if (off) { const r = await spCall({ m: 'PUT', p: '/me/player/play' }); if (r.status < 300) { vin.rest = false; vinSay('rest off'); } else vin.restNo = Date.now() + 2000; }
@@ -1663,15 +1686,20 @@ async function startFader() {
 // Anything that needs the Spotify app itself runs in here: tools/spghost.exe keeps its window invisible and off the taskbar, starts it first if it's closed
 // (it then stays in the tray), and puts it back as it was. One job at a time. No helper = no job: it must never pop up instead.
 // idle = only if the app is running and out of sight: a look nobody asked for never starts it or takes it away while you're in it
+// Starts Spotify minimised. Not through a spotify: link: that makes its window come forward. detached: it outlives the companion
+const spWake = () => { const p = spawn(path.join(process.env.LOCALAPPDATA, 'Microsoft', 'WindowsApps', 'Spotify.exe'), ['--minimized'], { windowsHide: true, detached: true, stdio: 'ignore' }); p.on('error', () => shell.openExternal('spotify:').catch(() => {})); p.unref(); };
 let ghostRun = Promise.resolve();
-const ghosted = (job, idle) => { const r = ghostRun.then(async () => {
+const ghosted = (job, idle) => { let woke, tail; const r = ghostRun.then(async () => {
   const exe = await built('spghost'); if (!exe) return 'closed';
   const g = spawn(exe, idle ? ['Spotify', 'idle'] : [], { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] }), gone = new Promise(z => { g.on('exit', z); g.on('error', z); }); g.stdin.on('error', () => {});
   try {
-    const up = await new Promise(z => { const t = setTimeout(z, 25e3); gone.then(() => { clearTimeout(t); z(); }); g.stdout.on('data', d => { if (/closed/.test(d) && !idle) shell.openExternal('spotify:').catch(() => {}); if (/ready/.test(d)) { clearTimeout(t); z(true); } }); });
+    const up = await new Promise(z => { const t = setTimeout(z, 60e3); gone.then(() => { clearTimeout(t); z(); }); g.stdout.on('data', d => { if (/closed/.test(d) && !idle) { woke = true; spWake(); } if (/ready/.test(d)) { clearTimeout(t); z(true); } }); });
     return up ? await job() : 'closed';
-  } finally { g.stdin.end(); await gone; }
-}); ghostRun = r.catch(() => {}); return r; };
+  } finally {
+    const end = async () => { if (woke) await new Promise(z => setTimeout(z, 4000)); g.stdin.end(); await gone; };   // a starting app can show its window again a moment later: stay on guard, but don't keep the answer waiting
+    if (woke) tail = end(); else await end();
+  }
+}); ghostRun = r.catch(() => {}).then(() => tail); return r; };
 const uiaRefs = ['UIAutomationClient', 'UIAutomationTypes', 'WindowsBase'].map(n => '-r:' + path.join(process.env.WINDIR || 'C:\\Windows', 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'WPF', n + '.dll'));
 // Spotify's equalizer: tools/speq.exe (built once, like spfade) moves the sliders in the app's settings. Not in game mode over a full-screen game: even an invisible window on top can cost it frames
 const setEq = async g => g !== null && !(Array.isArray(g) && g.length === 6 && g.every(Number.isFinite)) ? 'stuck' : gameMode() && busy.full ? 'game' : ghosted(async () => {
@@ -1812,7 +1840,7 @@ async function spCall({ m = 'GET', p, body } = {}) {
   let r = await go(p); if (p === '/me/player/pause' && !(r.status < 300) && lastNp?.playing) vinSay('play');
   if (r.status === 404 && m === 'PUT' && p.startsWith('/me/player/play')) {
     const find = async () => { const d = await spApi('GET', '/me/player/devices').then(x => x.json()).catch(() => null); return d?.devices?.find(v => v.type === 'Computer') || d?.devices?.[0]; };
-    const dev = await find() || await ghosted(async () => { let v; for (let i = 0; i < 8 && !(v = await find()); i++) { if (i === 1) shell.openExternal('spotify:').catch(() => {}); await new Promise(z => setTimeout(z, 1500)); } return v; }).then(v => v?.id && v);
+    const dev = await find() || await ghosted(async () => { let v; for (let i = 0; i < 8 && !(v = await find()); i++) { await new Promise(z => setTimeout(z, 1500)); } return v; }).then(v => v?.id && v);
     if (dev) r = await go(p + (p.includes('?') ? '&' : '?') + 'device_id=' + dev.id);
   }
   // songs handed over one by one always start at 0:00, whatever position was asked for (seen 2026-12-29; a playlist by name does start there): seek, and look whether it took
@@ -2117,6 +2145,7 @@ const health = require('./health')({ built, shell, send: (c, d) => pcWin && !pcW
 ipcMain.handle('call', async (e, name, a) => {
   if (name === 'health') return pcWin && e.sender !== pcWin.webContents && /^(start|stop|rate)$/.test(a?.op) ? '' : health.call(a);   // while it has a window, only that one runs it
   if (name === 'pc-win') return pcAct(a);
+  if (name === 'spmini') return miniAct(a);
   if (name === 'vis') return visSet(a);
   if (name === 'spin') return vinHand(a);
   if (name === 'bar') return vinBar(a);

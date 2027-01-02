@@ -59,7 +59,7 @@ static class SpGhost {
     IntPtr user = IntPtr.Zero, main = IntPtr.Zero; var clock = Stopwatch.StartNew(); long pidT = -1000, topT = 0; bool first = true;
     try {
       while (!end) {
-        if (clock.ElapsedMilliseconds - pidT > 60) { pidT = clock.ElapsedMilliseconds; pids.Clear(); foreach (var p in Process.GetProcessesByName(app)) { pids.Add((uint)p.Id); p.Dispose(); } }
+        if (clock.ElapsedMilliseconds - pidT > (boot && main == IntPtr.Zero ? 15 : 60)) { pidT = clock.ElapsedMilliseconds; pids.Clear(); foreach (var p in Process.GetProcessesByName(app)) { pids.Add((uint)p.Id); p.Dispose(); } }
         EnumWindows((h, l) => { if (!pids.Contains(Pid(h))) return true; Was w; if (held.TryGetValue(h, out w)) { Veil(h, w); return true; }
           var c = new StringBuilder(64); GetClassName(h, c, 64); if (c.ToString().StartsWith("Chrome_WidgetWin_")) Take(h, boot); return true; }, IntPtr.Zero);
         if (main == IntPtr.Zero || !IsWindow(main)) { main = IntPtr.Zero; foreach (var k in held) { RECT r; if (IsWindow(k.Key) && GetWindow(k.Key, 4) == IntPtr.Zero && GetWindowTextLength(k.Key) > 0 && (IsIconic(k.Key) || GetWindowRect(k.Key, out r) && r.r - r.l > 300 && r.b - r.t > 200)) { main = k.Key; break; } } }

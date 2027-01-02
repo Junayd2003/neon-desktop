@@ -17,6 +17,8 @@ $we = "$(Find-WallpaperEngine)\wallpaper64.exe"
 $last = [DefOut]::Id()
 while ($true) {
     Start-Sleep -Seconds 2
+    # Wallpaper Engine sets this while it runs: after a PC crash it would ask about "Safe Start" at sign-in and show no wallpaper
+    if ((Get-ItemProperty 'HKCU:\Software\WallpaperEngine' -ErrorAction SilentlyContinue).faultyShutdown) { Set-ItemProperty 'HKCU:\Software\WallpaperEngine' faultyShutdown 0 }
     try { $now = [DefOut]::Id() } catch { continue }
     if ($now -and $now -ne $last) {
         Start-Sleep -Seconds 2  # let the new device settle (Bluetooth takes a moment)
