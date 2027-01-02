@@ -685,17 +685,18 @@ app.whenReady().then(() => {
   win.webContents.on('render-process-gone', (_, d) => { fs.appendFile(path.join(app.getPath('userData'), 'main-error.log'), `${new Date().toISOString()} renderer gone ${d.reason}\n`, () => {}); if (d.reason !== 'clean-exit') win.webContents.reload(); });
   win.webContents.on('console-message', (e, lvl, msg) => { const m = typeof e?.message === 'string' ? e.message : msg; if (/^\[(tab|page error)\]/.test(m || '')) fs.appendFile(path.join(app.getPath('userData'), 'page.log'), new Date().toISOString() + ' ' + m + '\n', () => {}); });   // diagnostics
   ses.defaultSession.setPermissionRequestHandler((_wc, perm, cb) => cb((VOICE && perm === 'media') || (perm === 'display-capture' && hears(_wc))));   // microphone for push-to-talk; the visualiser's sound
-  ses.defaultSession.setDisplayMediaRequestHandler((q, cb) => { if (![win, fullWin, holoWin].some(w => w && !w.isDestroyed() && w.webContents.mainFrame === q.frame)) return cb({}); desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 0, height: 0 } }).then(l => cb(l[0] ? { video: l[0], audio: 'loopback' } : {}), () => cb({})); });   // vis.js: the PC's own sound, picture dropped there
+  ses.defaultSession.setDisplayMediaRequestHandler((q, cb) => { if (![win, fullWin, holoWin].some(w => w && !w.isDestroyed() && w.webContents.mainFrame === q.frame)) return cb({}); cb({ video: q.frame, audio: 'loopback' }); });   // vis.js: the PC's own sound. It only comes with a picture, which is dropped there: the page's own, as the screen's took a second to start
   startBridge();
   findBins().then(() => { loadLocalModels(); refreshAuth().then(a => { if (a.gemini?.in) loadGeminiModels(); }); send('apps', { apps: appsState(), dl: dlState(), providers: provList() }); });
   setTimeout(checkUpdates, 60e3); setInterval(checkUpdates, 6 * 3600e3);   // keeps the Update button honest
-  win.webContents.on('did-finish-load', () => { send('settings', st); focusDim(); send('game', { on: gameMode() }); if (st.app) setApp(true); });
+  win.webContents.on('did-finish-load', () => { panelOn = false; send('settings', st); focusDim(); send('game', { on: gameMode() }); if (st.app) setApp(true); });
 
 
   ipcMain.on('mouse', (e, over) => e.sender === holoWin?.webContents ? holoWin.setIgnoreMouseEvents(!over || !!holoWin.leaving) : st.app || win.setIgnoreMouseEvents(!over, { forward: true }));
   ipcMain.on('app', (_, a) => a === 'min' ? win.minimize() : a === 'max' ? setMax(!st.appMax) : a === 'claude' ? (spOn ? (spOn = false, send('spview', false), setBigWin(true)) : setBigWin(!st.claudeWeb))   // ◐ from Spotify = claude.ai
     : a === 'claudeai' ? openClaudeAi() : a === 'spotify' ? toggleSp() : a === 'spoff' ? toggleSp(false)
-    : a === 'menuclosed' ? (showClaude(st.app), send('claude-shot', null)) : setApp(a === 'on', a === 'dock'));
+    : a === 'panelon' ? panelShow(true) : a === 'paneloff' ? panelShow(false)
+    : a === 'menuclosed' ? (showClaude(st.app), panelOn || send('claude-shot', null)) : setApp(a === 'on', a === 'dock'));
   win.on('resize', fitClaude);
   nightTick(1500); setInterval(nightTick, 20e3, 8000);
   if (st.focus) focusRun();   // on when the PC or he went down
@@ -791,7 +792,6 @@ app.whenReady().then(() => {
     update: () => updateAll(), bigwin: () => setBigWin(a.v === 'web'), avatar: avatarFlip, float: () => { st.float = !st.float; save(); push(); send('settings', st); },   // weightless on the wallpaper (walkman.js)
     vinyl: () => { st.vinyl = !st.vinyl; vin.at = 0; save(); push(); send('settings', st); },
     clear: () => { st.clear = !st.clear; save(); clearSync(); weSync(); push(); send('settings', st); },
-    tag: () => { st.noTag = !st.noTag; save(); push(); send('settings', st); },   // the //quanmadethis on the wallpaper
     alert: () => {                                         // the '!' pop-up: Esc dismisses it, so hold Esc globally for its 5 s only
       if (artWin) return;                                  // Esc belongs to the artwork while that's open; the pop-up goes by itself
       clearTimeout(alertEscT); globalShortcut.unregister('Escape');
@@ -1102,7 +1102,7 @@ const claudeCss = () => fs.readFileSync(path.join(__dirname, 'claude-theme.css')
 ipcMain.on('claude-css', e => { e.returnValue = claudeCss(); });
 // on = app mode is showing: claude.ai under his stage if that setting is on, else his chat. The Spotify panel (sp.js) is page-drawn, so it hides the web view
 function showClaude(on) {
-  const want = on && !spOn && st.claudeWeb ? (makeClaude(), claudeView) : null;
+  const want = on && !spOn && !panelOn && st.claudeWeb ? (makeClaude(), claudeView) : null;
   if (claudeView && claudeView !== want) win.contentView.removeChildView(claudeView);
   if (want) { win.contentView.addChildView(want); fitClaude(); clearTimeout(claudeIdleT); send('claude-seen'); } else idleClaude();
 }
@@ -1115,7 +1115,7 @@ ipcMain.on('claude-busy', (e, b) => {
   if (!b) idleClaude();
 });
 // hidden and idle for 30 s: close the page (~450 MB). Never mid-reply, or the '!' could never come
-function idleClaude() { clearTimeout(claudeIdleT); if (claudeView && !webShown() && !claudeBusy) claudeIdleT = setTimeout(() => {
+function idleClaude() { clearTimeout(claudeIdleT); if (claudeView && !webShown() && !claudeBusy && !panelOn) claudeIdleT = setTimeout(() => {
   if (!claudeView || webShown() || claudeBusy) return; claudeView.webContents.close(); claudeView = null; }, 30e3); }
 // the header's claude.ai button and a click on a claude.ai '!': the big window showing claude.ai
 function openClaudeAi() {
@@ -1133,6 +1133,12 @@ async function freezeClaude() {
   const img = await v.webContents.capturePage().catch(() => null);
   if (img && !img.isEmpty()) send('claude-shot', { url: img.toDataURL(), b: v.getBounds() });
   showClaude(false);
+}
+// PC health or the visualiser (panel.js) is open: drawn in the page too, so claude.ai makes way for it. It isn't closed for being idle meanwhile: what you typed there stays
+let panelOn = false;
+async function panelShow(on) {
+  panelOn = on; if (!on) { showClaude(st.app); return send('claude-shot', null); }
+  if (webShown()) { await freezeClaude(); if (!panelOn) return panelShow(false); win.webContents.focus(); }
 }
 // Spotify panel in the big window (sp.js, drawn in the page over the Web API; audio plays in the Spotify app via Connect). Not persisted.
 let spOn = false;
@@ -1156,7 +1162,7 @@ function makeClaude() {                                  // also run at boot whe
 // ☰ BIG WINDOW setting (off by default = his Claude Code chat); saved, and applied at once if the window is open
 let lastShot = null;
 async function showClaudeFx(on) {
-  const cur = webShown(), want = on && !spOn && st.claudeWeb;
+  const cur = webShown(), want = on && !spOn && !panelOn && st.claudeWeb;
   if (cur && !want) { const img = await cur.webContents.capturePage().catch(() => null);
     if (img && !img.isEmpty()) { lastShot = { url: img.toDataURL(), b: cur.getBounds() }; send('claude-shot', { ...lastShot, fx: 'out' }); } return showClaude(on); }
   if (!cur && want && lastShot) { makeClaude(); send('claude-shot', { ...lastShot, fx: 'in' }); await new Promise(r => setTimeout(r, 160)); showClaude(on); return setTimeout(() => send('claude-shot', null), 120); }
@@ -1215,19 +1221,19 @@ const withHolo = () => !!holoWin && !st.vis.solo && !st.noAvatar;
 const stage = () => ({ away: st.noAvatar ? 'off' : withHolo() ? 'holo' : '', stay: !!holoWin && !withHolo(), hold: visMenu || !!fullWin || withHolo() ? true : holoWin ? 'click' : false });
 // the cover on the wallpaper: the one Spotify itself is on, whatever the record is doing. null = Spotify isn't playing on this PC: the wallpaper takes the one Windows shows
 const artUrl = () => lastNp?.local && (lastNp.playing || vin.rest) && lastNp.big || null;
-const push = extra => { vinSync(); vin.art = artUrl(); const m = 'data: ' + JSON.stringify({ ...comp, cover: !!st.cover, vis: visWall(), eq: st.vis.eq && !/^(cover|relief)$/.test(visWall()), ...stage(), lyOn: !!st.lyrics, lyStyle: st.lyrics, lyBox: st.vis.lyBox, lyCol: st.vis.lyCol, lyGlow: st.vis.lyGlow, float: !!st.float, tag: !st.noTag, art: vin.art, turn: vin.real, ly: lyAt(), lyTurn: !!vin.blur, lock: !!st.clear, ...extra }) + '\n\n'; for (const c of clients) c.write(m); };
-// ---- the music visualiser (vis.js, built from wallpaper/vis-src). st.vis = { id: the last one picked (null: none yet), on: it is on the wallpaper, lyBox: where the lyrics window is, eq: the wallpaper's EQ bars,
+const push = extra => { vinSync(); vin.art = artUrl(); const m = 'data: ' + JSON.stringify({ ...comp, cover: !!st.cover, vis: visWall(), eq: st.vis.eq && !/^(cover|relief)$/.test(visWall()), dust: st.vis.dust && st.vis.dustN, ...stage(), lyOn: !!st.lyrics, lyStyle: st.lyrics, lyBox: st.vis.lyBox, lyCol: st.vis.lyCol, lyGlow: st.vis.lyGlow, float: !!st.float, tag: !st.noTag, art: vin.art, turn: vin.real, ly: lyAt(), lyTurn: !!vin.blur, lock: !!st.clear, ...extra }) + '\n\n'; for (const c of clients) c.write(m); };
+// ---- the music visualiser (vis.js, built from wallpaper/vis-src). st.vis = { id: the last one picked (null: none yet), on: it is on the wallpaper, lyBox: where the lyrics window is, eq: the wallpaper's EQ bars, dust: the specks flying round Cover Sculpture, dustN: how many (%),
 // shape: the hologram's, solo: he waits on the wallpaper instead of standing by it, cover: the album cover was on until the visualiser took the wallpaper }. Full screen: vis.html. Hologram: holo.html
 const visWall = () => st.vis.on ? st.vis.id : null, visCover = was => { const is = !!visWall(); if (is && !was && st.cover) { st.cover = false; st.vis.cover = true; } else if (was && !is && st.vis.cover) { st.cover = true; st.vis.cover = false; } else return; send('settings', st); };   // a visualiser starts without the cover; it can be switched on again over it
-{ const v = st.vis || {}, gone = /^(cells|graffiti|witchcraft|spiral|heaven|cubetrace|city|galaxy|supernova|ridge|tunnel|ferro|burst|aurora|liquid|rain|rings)$/.test(v.id); st.vis = { id: null, eq: true, shape: 'globe', cover: false, solo: false, ...v, ...(gone && { id: null }) }; st.vis.on = !!st.vis.id && v.on !== false && v.wall !== false; delete st.vis.wall; if (st.vis.shape === 'knot') st.vis.shape = 'globe'; if (st.lyrics === true || /^(word|karaoke)$/.test(st.lyrics)) st.lyrics = 'road'; if (v.on === undefined && visWall() && st.cover) { st.cover = false; st.vis.cover = true; } }
+{ const v = st.vis || {}, gone = /^(cells|graffiti|witchcraft|spiral|heaven|cubetrace|city|galaxy|supernova|ridge|tunnel|ferro|burst|aurora|liquid|rain|rings)$/.test(v.id); st.vis = { id: null, eq: true, dust: true, dustN: 100, shape: 'globe', cover: false, solo: false, ...v, ...(gone && { id: null }) }; st.vis.on = !!st.vis.id && v.on !== false && v.wall !== false; delete st.vis.wall; if (st.vis.shape === 'knot') st.vis.shape = 'globe'; if (st.lyrics === true || /^(word|karaoke)$/.test(st.lyrics)) st.lyrics = 'road'; if (v.on === undefined && visWall() && st.cover) { st.cover = false; st.vis.cover = true; } }
 let fullWin = null, holoWin = null, visMenu = false, awake = 0;   // any of the three open, or a visualiser on the wallpaper: he doesn't teleport (walkman.js)
 const hears = wc => [win, fullWin, holoWin].some(w => w && !w.isDestroyed() && w.webContents === wc);   // pages that may measure the PC's sound
 let hudSet = [null, 0];   // Rainmeter writes its file a moment after it was asked
-const visNow = () => ({ ...st.vis, cover: !!st.cover, lyrics: st.lyrics || '', hud: Date.now() - hudSet[1] < 4000 ? hudSet[0] : hudOn(), holo: !!holoWin && (!holoWin.leaving || !!holoWin.again), avatar: !st.noAvatar, turn: vin.real });
+const visNow = () => ({ ...st.vis, cover: !!st.cover, lyrics: st.lyrics || '', tag: !st.noTag, hud: Date.now() - hudSet[1] < 4000 ? hudSet[0] : hudOn(), holo: !!holoWin && (!holoWin.leaving || !!holoWin.again), avatar: !st.noAvatar, turn: vin.real });
 const visTell = () => { const s = visNow(); for (const w of [win, fullWin, holoWin]) if (w && !w.isDestroyed()) w.webContents.send('vis', s); };
 function visSet(a) {
   const was = !!visWall(), name = v => typeof v === 'string' && /^[a-z]{2,20}$/.test(v); if (name(a?.id)) st.vis.id = a.id; if (a?.full) a.on = true; if (name(a?.shape)) st.vis.shape = a.shape;
-  if (typeof a?.on === 'boolean') { st.vis.on = a.on; if (a.on) st.vis.id ||= 'blackhole'; } if (typeof a?.eq === 'boolean') st.vis.eq = a.eq; if (Array.isArray(a?.lyBox) && a.lyBox.length === 2 && a.lyBox.every(v => v >= 0 && v <= 1)) st.vis.lyBox = a.lyBox; if (/^(auto|#[0-9a-f]{6})$/i.test(a?.lyCol)) st.vis.lyCol = a.lyCol; if (typeof a?.lyGlow === 'boolean') st.vis.lyGlow = a.lyGlow;
+  if (typeof a?.on === 'boolean') { st.vis.on = a.on; if (a.on) st.vis.id ||= 'blackhole'; } if (typeof a?.eq === 'boolean') st.vis.eq = a.eq; if (typeof a?.dust === 'boolean') st.vis.dust = a.dust; if (a?.dustN >= 10 && a.dustN <= 200) st.vis.dustN = Math.round(a.dustN); if (typeof a?.tag === 'boolean') st.noTag = !a.tag; if (Array.isArray(a?.lyBox) && a.lyBox.length === 2 && a.lyBox.every(v => v >= 0 && v <= 1)) st.vis.lyBox = a.lyBox; if (/^(auto|#[0-9a-f]{6})$/i.test(a?.lyCol)) st.vis.lyCol = a.lyCol; if (typeof a?.lyGlow === 'boolean') st.vis.lyGlow = a.lyGlow;
   if (typeof a?.solo === 'boolean') { st.vis.solo = a.solo; if (holoWin) { send('holo', withHolo()); holoHim(); } }
   visCover(was); if (typeof a?.cover === 'boolean') { st.cover = a.cover; st.vis.cover = false; } if (typeof a?.hud === 'boolean' && hudOn() !== null && visNow().hud !== a.hud) hudFlip(a.hud);
   if (['', 'road', 'box'].includes(a?.lyrics)) { const had = !!st.lyrics; st.lyrics = a.lyrics; if (had !== !!st.lyrics) { ly.uri = ly.lines = null; push({ lyrics: null }); lyTick(); } }

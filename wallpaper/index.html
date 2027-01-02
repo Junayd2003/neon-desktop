@@ -21,7 +21,7 @@ for(const n of['mousedown','mousemove','mouseup','click','dblclick','wheel','con
 const c=document.getElementById('c'),x=c.getContext('2d');
 const CYAN='#00F0FF',RED='#FF2E4D',BLUE='#1E4FD8';
 let W,H,dust=[],leds=[],bits=[];
-try{window.tagOn=localStorage.tag!=='off';}catch{}let tagA=window.tagOn===false?0:1;   // the credit tag (companion, settings), remembered here for when the companion isn't running
+try{window.tagOn=localStorage.tag!=='off';}catch{}let tagA=window.tagOn===false?0:1;   // the credit tag (companion, Graphics), remembered here for when the companion isn't running
 // floating ascii fragments: sky only (above the horizon), behind the EQ
 const BS=String.fromCharCode(92),NL=String.fromCharCode(10);   // built from char codes so no tool can eat them
 function ml(str,px,py){const L=str.split('\n');for(let k=0;k<L.length;k++)x.fillText(L[k],px,py+k*13);}   // multi-line text
@@ -100,7 +100,7 @@ function drawVis(now){if(!due(visDue,now,15.5))return;const dt=Math.min(.1,(now-
  if(on&&!window.NeonVis){if(!visJs){visJs=1;const s=document.createElement('script');s.src='vis.js';s.onerror=()=>{setTimeout(()=>visJs=0,10000);};document.head.append(s);}return;}
  visA=Math.max(0,Math.min(1,visA+(on?dt/.9:-dt/.6)));document.body.classList.toggle('vis',visA>0);if(!visA){if(vis){vis.end();vis=null;}return;}
  const w=Math.min(1920,Math.round(W*(window.devicePixelRatio||1))),h=Math.round(w*H/W);if(vc.width!==w||vc.height!==h){vc.width=w;vc.height=h;}
- if(!vis){vis=NeonVis.create({w,h});handOff=NeonVis.handOff(vis,r=>tell({spin:r}));}vis.size(w,h);vis.art(artNew);if(on)vis.set(window.visId);
+ if(!vis){vis=NeonVis.create({w,h});handOff=NeonVis.handOff(vis,r=>tell({spin:r}));}vis.size(w,h);vis.art(artNew);if(on)vis.set(window.visId);NeonVis.dustAt(window.visDust);
  vis.step(dt,now-lastAudio<1500?visSpec:null,null);handOff();vx.clearRect(0,0,w,h);vis.draw(vx,0,0,w,h);}
 function drawArt(hz){const on=window.coverOn&&mediaPlaying&&window.songAlbum&&artNew&&!(window.visId&&window.NeonVis&&NeonVis.list.find(v=>v.id===window.visId)?.art);   // a scene around the cover shows it already
  if(on&&art===artNew)artA=Math.min(1,artA+.04);else{artA=Math.max(0,artA-.06);if(!artA)art=on?artNew:null;}

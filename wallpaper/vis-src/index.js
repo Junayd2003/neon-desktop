@@ -41,25 +41,34 @@ const structuredCloneish = p => ({ ...p, baseVals: { ...p.baseVals }, shapes: p.
 function three({ clear = false } = {}) {
   const r = new THREE.WebGLRenderer({ antialias: !clear ? false : true, alpha: clear, powerPreference: 'high-performance' }), U = uniforms(), cam = new THREE.PerspectiveCamera(52, 16 / 9, .1, 400), scene = new THREE.Scene();
   const spec = new Uint8Array(N * 4), specT = line(spec, N * 4), hist = new Uint8Array(N * 128), histT = line(hist, N, 128), waveB = new Uint8Array(1024), waveT = line(waveB, 1024); U.uSpec.value = specT; U.uHist.value = histT; U.uWave.value = waveT; U.uLin = { value: clear ? 0 : 1 };   // 1: the picture still goes from linear light to the screen's colours (OutputPass)
-  r.setPixelRatio(1);
-  const comp = new EffectComposer(r), bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), .75, .55, .22); comp.addPass(new RenderPass(scene, cam)); comp.addPass(bloom); comp.addPass(new OutputPass());
-  let now = null, S = null, W = 2, H = 2, row = 0, rowT = 0; const at = { yaw: 0, pitch: 0, vy: 0, vp: 0, far: 1, z: 1 };   // where you've turned the scene to, and how fast it still turns; far: how far out you've scrolled (1 = as made), z: on its way there
+  r.setPixelRatio(1); r.debug.checkShaderErrors = false;   // asking for errors makes the page wait for every program
+  const comp = new EffectComposer(r), bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), .75, .55, .22); comp.addPass(new RenderPass(scene, cam)); comp.addPass(bloom); const out = new OutputPass(); comp.addPass(out);
+  // the glow's own programs, made in the background along with the first scene's
+  const extra = new THREE.Scene(), quad = new THREE.PlaneGeometry(2, 2).deleteAttribute('normal'); if (!clear) for (const m of [bloom.materialHighPassFilter, ...bloom.separableBlurMaterials, bloom.compositeMaterial, bloom.blendMaterial]) extra.add(new THREE.Mesh(quad, m));
+  let now = null, S = null, ready = false, W = 2, H = 2, row = 0, rowT = 0; const at = { yaw: 0, pitch: 0, vy: 0, vp: 0, far: 1, z: 1 };   // where you've turned the scene to, and how fast it still turns; far: how far out you've scrolled (1 = as made), z: on its way there
   const drop = () => { if (S) { scene.remove(S.group); S.group.traverse(o => { o.geometry?.dispose(); o.material?.dispose?.(); }); S = null; } };
   const RPM = 1.25, ray = new THREE.Vector3(); let hand = null, pend = 0, loose = 0;   // how fast a record turns by itself (radians a second); hand: where it's held; loose: seconds since it was let go, while it still finds its speed
   const under = (u, v) => { ray.set(u * 2 - 1, 1 - v * 2, .5).unproject(cam).sub(cam.position); const [y, R] = S.disc, t = (y - cam.position.y) / ray.y; if (!(t > 0)) return null; const x = cam.position.x + ray.x * t, z = cam.position.z + ray.z * t, w = Math.sin(U.uTime.value * .23) * .42, c = Math.cos(w), s = Math.sin(w), q = -(cam.position.x * s + cam.position.z * c) / (ray.x * s + ray.z * c), px = cam.position.x + ray.x * q, pz = cam.position.z + ray.z * q;
     return { r: Math.hypot(x, z) / R, a: Math.atan2(z, x), hid: q > 0 && q < t && Math.abs(px * c - pz * s) < 2.7 && Math.abs(cam.position.y + ray.y * q - .35) < 2.7 }; };   // where the mouse is on the record, and whether the cover is in front of it there
-  let next = null, rpm = 0, key = null, keyWas = null;
+  const met = new WeakSet(); let asked = null, next = null, rpm = 0, key = null, keyWas = null;
   const put = (im, turn) => { U.uWas.value?.dispose(); U.uWas.value = null; if (turn) U.uWas.value = U.uArt.value; else U.uArt.value?.dispose(); U.uTurn.value = turn ? 0 : 1;
     im ||= record(); keyWas = turn ? [U.uK1.value.toArray(), U.uK2.value.toArray()] : null; key = keys(im);
     const t = U.uArt.value = new THREE.Texture(im); t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4; t.needsUpdate = true; };
-  const E = { c: r.domElement, U, cam, r,
+  const E = { c: r.domElement, U, cam, r, get ready() { return ready; },
     size(w, h) { W = w; H = h; const k = S?.scale || 1; w = Math.round(w * k); h = Math.round(h * k); r.setSize(w, h, false); comp.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); U.uPR.value = h / 720; U.uAspect.value = w / h; },
     show(id) {
       if (now === id) return; now = id; hand = null; loose = 0; drop(); E.size(W, H);
       const shape = /^holo-(.+)/.exec(id)?.[1]; S = shape ? hologram(U, shape) : (FLAT[id] || SCENES[id])(U); if (shape) U.uOpen.value = 0; at.yaw = at.pitch = at.vy = at.vp = 0; cam.fov = 52; scene.background = S.bg ? new THREE.Color(S.bg) : clear ? null : new THREE.Color(0); scene.add(S.group); cam.updateProjectionMatrix(); cam.position.set(0, 2, 14); cam.rotation.set(0, 0, 0); bloom.strength = S.bloom ?? .75; for (const t of [comp.renderTarget1, comp.renderTarget2]) if (t.samples !== (S.edges || 0)) { t.samples = S.edges || 0; t.dispose(); } E.size(W, H);
+      // its programs are made in the background: all at once they froze the page for up to 0.9 s. Until then there is nothing to draw
+      // each program's first use makes the page wait a little: one a frame, not all in one
+      ready = false; const mine = S, done = async () => { for (const p of [...r.info.programs]) { if (S !== mine) return; if (met.has(p)) continue; met.add(p); try { p.getUniforms(); p.getAttributes(); } catch {} await new Promise(r => setTimeout(r, 16)); } if (S === mine) ready = true; };
+      r.setRenderTarget(clear ? null : comp.renderTarget1); Promise.all([r.compileAsync(scene, cam), ...(extra.children.length ? [r.compileAsync(extra, cam)] : [])]).then(done, done); r.setRenderTarget(null);
     },
     // a scene with `swap` turns from the old cover into the new one. A song skipped meanwhile waits its turn (only the last one), and "no cover" waits 1.5 s: Windows often says so between two songs
-    art(im) { if (S?.swap && U.uArt.value) next = { im, wait: im ? 0 : 1.5 }; else { next = null; put(im); } },
+    // a big cover is made smaller away from the page's own thread first: as it comes (up to 2000 px) it held everything up for over 0.1 s
+    art(im) { asked = im; const big = im && (im.naturalWidth || im.width) > 1024; if (!big) return E.cover(im);
+      (im.decode?.() ?? Promise.resolve()).then(() => { if (asked !== im) return; const c = canvas(1024, 1024), x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(im, 0, 0, 1024, 1024); setTimeout(() => asked === im && E.cover(c), 80); }).catch(() => asked === im && E.cover(im)); },
+    cover(im) { if (S?.swap && U.uArt.value) next = { im, wait: im ? 0 : 1.5 }; else { next = null; put(im); } },
     grab(u, v) { const p = S?.disc && under(u, v); if (!p || p.r > 1 || p.hid) return false; hand = p; pend = 0; return true; },
     drag(u, v) { const p = hand && S?.disc && under(u, v); if (!p) return; if (p.r > .06 && p.r < 4) pend += Math.atan2(Math.sin(p.a - hand.a), Math.cos(p.a - hand.a)); hand = p; },   // clockwise is forwards
     drop() { if (hand) { hand = null; loose = .001; } },
@@ -67,6 +76,7 @@ function three({ clear = false } = {}) {
     turn(dx, dy) { at.vy = -dx * .3; at.vp = dy * .3; at.yaw -= dx * .006; at.pitch += dy * .006; },
     zoom(d) { at.far = Math.max(1, Math.min(S?.most ?? 2.2, at.far * Math.exp(d / 1200))); },
     step(dt, A) {
+      if (!ready) return;
       at.z += (Math.min(at.far, S?.most ?? 2.2) - at.z) * (1 - Math.exp(-dt * 7));
       for (let i = 0; i < N * 4; i++) { const p = i / 4, k = p | 0, f = p - k; spec[i] = 255 * (A.spec[k] * (1 - f) + (A.spec[k + 1] ?? A.spec[k]) * f); } specT.needsUpdate = true;
       U.uTime.value += dt; U.uBass.value = A.bass; U.uMid.value = A.mid; U.uTreble.value = A.treble; U.uBeat.value = A.pulse; U.uDrop.value = A.drop; U.uFlow.value = A.flow; U.uSwell.value = A.swell; waveB.set(A.wave); waveT.needsUpdate = true; if (U.uOpen && !clear) U.uOpen.value = Math.min(1, U.uOpen.value + dt / 1.1);
@@ -79,7 +89,7 @@ function three({ clear = false } = {}) {
       if (!S) return; if (S.cam) S.cam(cam, U.uTime.value, A); else if (S.orbit) { const [d, h, v] = S.orbit, k = Math.exp(-dt * 2.2); at.yaw += dt * (v * (1 + A.level) + at.vy); at.pitch += dt * at.vp; at.vy *= k; at.vp *= k;
         const rest = Math.asin(h / Math.hypot(d, h)) + Math.sin(U.uTime.value * .13) * .04, p = Math.max(-1.45, Math.min(1.45, rest + at.pitch)), R = Math.hypot(d, h) * at.z; at.pitch = p - rest; cam.position.set(Math.sin(at.yaw) * Math.cos(p) * R, Math.sin(p) * R, Math.cos(at.yaw) * Math.cos(p) * R); cam.lookAt(0, 0, 0); }
       if (S.rides) { const f = 52 + (at.z - 1) * 34; if (Math.abs(cam.fov - f) > .01) { cam.fov = f; cam.updateProjectionMatrix(); } }   // it comes along with the camera: a wider lens instead
-      cam.updateMatrixWorld(); U.uInvProj.value.copy(cam.projectionMatrixInverse); U.uCamWorld.value.copy(cam.matrixWorld); S.update?.(dt, A, U, cam); if (clear) r.render(scene, cam); else comp.render(dt);
+      cam.updateMatrixWorld(); U.uInvProj.value.copy(cam.projectionMatrixInverse); U.uCamWorld.value.copy(cam.matrixWorld); S.update?.(dt, A, U, cam); if (S.dust) { S.dust.visible = dusty > 0; S.dust.geometry.setDrawRange(0, Math.round(5200 * dusty)); } if (clear) r.render(scene, cam); else comp.render(dt);
     },
     end() { drop(); U.uArt.value?.dispose(); U.uWas.value?.dispose(); comp.dispose(); r.dispose(); r.forceContextLoss(); } };
   return E;
@@ -92,17 +102,18 @@ export function create({ w = 1280, h = 720 } = {}) {
   const kind = i => MILK[i] ? 'milk' : 'three', get = k => { if (!eng[k]) { eng[k] = (k === 'milk' ? milk : three)(); eng[k].size(W, H); eng[k].art?.(pic); eng[k].c.addEventListener('webglcontextlost', () => { delete eng[k]; }, { once: true }); } return eng[k]; };
   const V = { A, get id() { return id; }, get error() { return bad; }, get fading() { return fade < 1; },
     size(a, b) { a = Math.max(2, Math.round(a)); b = Math.max(2, Math.round(b)); if (a === W && b === H) return; W = a; H = b; for (const k in eng) eng[k].size(W, H); },
-    set(i) { i ??= null; if (i === id || i && !ALL.has(i)) return; const c = id && eng[kind(id)]?.c; if (c && !bad && fade > .5) { still = canvas(W, H); try { V.draw(still.getContext('2d'), 0, 0, W, H); } catch { still = null; } } id = i; bad = null; fade = still ? 0 : 1; },
+    set(i) { i ??= null; if (i === id || i && !ALL.has(i)) return; const c = id && eng[kind(id)]?.c; if (c && !bad && fade > .5) { still = canvas(W, H); try { V.draw(still.getContext('2d'), 0, 0, W, H); } catch { still = null; } } id = i; bad = null; fade = 0; },
     art(im) { im ||= null; if (im === pic) return; pic = im; eng.three?.art(pic); },   // the playing cover: a picture or canvas, null = none
     turn(dx, dy) { if (LIST.find(x => x.id === id)?.spin) eng.three?.turn(dx, dy); },   // pixels the mouse moved while it held the scene
     zoom(d) { if (LIST.find(x => x.id === id)?.dim === 3) eng.three?.zoom(d); },   // the scroll wheel: 120 a notch, + = further away
     // the record in a scene that has one, at (u, v) = 0 to 1 across the picture
     grab: (u, v) => id && !MILK[id] && eng.three?.grab(u, v) || false, drag(u, v) { eng.three?.drag(u, v); }, drop() { eng.three?.drop(); }, get hand() { return eng.three?.hand ?? null; },
-    step(dt, spec, wave) { A.hear(spec, wave, dt); fade = Math.min(1, fade + dt / .8); if (fade === 1) still = null; if (!id || bad) return; const k = kind(id); try { const e = get(k); e.show(id); e.step(dt, A); } catch (e) { bad = String(e?.message || e); console.log('[vis]', id, bad); } },
-    draw(x, l, t, a, b) { const c = id && eng[kind(id)]?.c; if (c && !bad) { const s = CALM[id]; if (s) x.filter = `brightness(${s[0]}) saturate(${s[1]})`; x.drawImage(c, l, t, a, b); if (s) x.filter = 'none'; } if (still) { const g = x.globalAlpha; x.globalAlpha = g * (1 - fade * fade * (3 - 2 * fade)); x.drawImage(still, l, t, a, b); x.globalAlpha = g; } },
+    step(dt, spec, wave) { A.hear(spec, wave, dt); fade = Math.min(1, fade + dt / .8); if (fade === 1) still = null; if (!id || bad) return; const k = kind(id); try { const e = get(k); e.show(id); if (e.ready === false) fade = 0; e.step(dt, A); } catch (e) { bad = String(e?.message || e); console.log('[vis]', id, bad); } },
+    draw(x, l, t, a, b) { const c = id && eng[kind(id)]?.c; if (c && !bad && eng[kind(id)].ready !== false) { const s = CALM[id], g = x.globalAlpha; if (!still) x.globalAlpha = g * fade; if (s) x.filter = `brightness(${s[0]}) saturate(${s[1]})`; x.drawImage(c, l, t, a, b); if (s) x.filter = 'none'; x.globalAlpha = g; } if (still) { const g = x.globalAlpha; x.globalAlpha = g * (1 - fade * fade * (3 - 2 * fade)); x.drawImage(still, l, t, a, b); x.globalAlpha = g; } },
     end() { for (const k in eng) { eng[k].end(); delete eng[k]; } still = null; id = null; } };
   return V;
 }
+let dusty = 1; export const dustAt = n => { dusty = n === false ? 0 : n > 1 ? Math.min(2, n / 100) : 1; };   // the specks flying round Cover Sculpture: how many, in % (100 unless told, 200 at most), or false
 let turnAt = 1; export const spinAt = r => { turnAt = r > 0 ? r : 1; };   // the records turn as fast as the song plays (the companion's BPM setter)
 // the little bar: where in the song the needle is, and so where it goes on. It comes up while the record is held and when the mouse is over its place, and can be dragged itself.
 // o = { at, dur (ms), rate, done, idle } from the companion, about 20 a second while held
