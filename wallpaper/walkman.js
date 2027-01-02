@@ -179,8 +179,13 @@ function bedtime(o) {
 }
 // weightless ("Float in space" in the companion's menu). o.act: drift (arms and legs trailing), swim (long strokes), tumble (curled up), rest (hands behind his head), wave, sleep. The page turns and moves him
 function leg(hip, knee, foot) { limb(hip, knee, 4, 'n'); limb(knee, foot, 3, 'n'); limb([hip[0] + 2, hip[1]], [knee[0] + 2, knee[1]], 1, 'N'); const [a, b] = foot; r('B', a - 1, b, 5, 3); r('L', a, b, 2, 1); r('b', a - 1, b + 2, 5, 1); }
+// looking at his watch: the front arm comes up across him, o.w = how far (0 hanging .. 1 up)
+function watchArm(sh, o) {
+  const w = o.w ?? 1, m = (a, b) => Math.round(a + (b - a) * w), el = [sh[0] + m(2, 5), sh[1] + m(4, 4)], hd = [sh[0] + m(1, 1), sh[1] + m(8, -1)];
+  arm(sh, el, hd); const x0 = m(hd[0], hd[0] + 2), y0 = m(hd[1] - 2, hd[1] + 1); r('q', x0 - 1, y0 - 1, 4, 4); r('neon', x0, y0, 2, 2); if (w > .9) r('#ffffff', x0 + (o.now / 400 | 0) % 2, y0 + (o.now / 800 | 0) % 2);
+}
 function weightless(o) {
-  const t = o.now / 1000, a = o.act || 'drift', bx = 11, by = 17, w = Math.sin(t * 1.3), v = Math.sin(t * 1.3 + 1.1), I = Math.round, sh = [bx + 5, by + 3], sf = [bx + 13, by + 3], shut = a === 'sleep' || a === 'rest' && t % 9 < 5, face = shut ? HEAD_SHUT : o.mouth ? HEAD_OPEN : HEAD;
+  const t = o.now / 1000, a = o.act || 'drift', bx = 11, by = 17, w = Math.sin(t * 1.3), v = Math.sin(t * 1.3 + 1.1), I = Math.round, sh = [bx + 5, by + 3], sf = [bx + 13, by + 3], shut = a === 'sleep' || a === 'rest' && t % 9 < 5, face = shut ? HEAD_SHUT : a === 'watch' && (o.w ?? 1) > .5 ? HEAD_DOWN : o.mouth ? HEAD_OPEN : HEAD;
   const c = (t * .55) % 1, pull = a === 'swim' ? c < .35 ? c / .35 : 1 - (c - .35) / .65 : 0, kick = a === 'swim' ? Math.sin(c * 6.283) : 0;   // a stroke: a quick pull, a long glide back
   if (a === 'tumble') { arm(sh, [bx + 8, by + 8], [bx + 14, by + 11], false); leg([bx + 6, by + 11], [bx + 12, by + 9], [bx + 11, by + 16]); grid(TORSO, bx, by); leg([bx + 9, by + 11], [bx + 16, by + 8], [bx + 15, by + 15]); grid(face, bx, by - 15); arm(sf, [bx + 18, by + 6], [bx + 17, by + 11]); return [bx + 9, by - 6]; }
   if (a === 'swim') { arm(sh, [bx + 1 - I(pull * 3), by - 2 + I(pull * 7)], [bx + 2 - I(pull * 6), by - 9 + I(pull * 18)]); leg([bx + 5, by + 12], [bx + 4 - I(kick * 2), by + 15], [bx + 4 - I(kick * 3), by + 19]); leg([bx + 9, by + 12], [bx + 10 + I(kick * 2), by + 15], [bx + 11 + I(kick * 3), by + 19]); }
@@ -189,6 +194,7 @@ function weightless(o) {
   grid(TORSO, bx, by); grid(face, bx - 2, by - 17 + (o.n || 0));
   if (a === 'swim') arm(sf, [bx + 18 + I(pull * 2), by - 2 + I(pull * 7)], [bx + 17 + I(pull * 5), by - 9 + I(pull * 18)]);
   else if (a === 'wave') arm(sf, [bx + 18, by - 1], [bx + 17 + (o.now / 180 | 0) % 2 * 2, by - 9]);
+  else if (a === 'watch') watchArm(sf, o);
   else if (a === 'drift') arm(sf, [bx + 18, by + 3 - I(w)], [bx + 23, by + 1 + I(w * 2)]);
   return [bx + 8, by - 9];
 }
@@ -231,13 +237,14 @@ function frame(o) {
     const bx = 11, by = FOOT - 19, legs = LEGS_STAND, hy = by - 17 + n;
     if (p !== 'phone') arm([bx + 5, by + 3], [bx + 4, by + 7], [bx + 4, by + 10]);   // back arm hangs
     grid(legs, bx, by + 20 - legs.length); grid(TORSO, bx, by);
-    const down = p === 'lean' && o.k >= 1;                                // leaning: head dipped, eyes down, bopping
+    const down = p === 'lean' && o.k >= 1 || p === 'watch' && (o.w ?? 1) > .5;                                // leaning: head dipped, eyes down, bopping
     grid(down ? (o.mouth ? HEAD_DOWN_OPEN : HEAD_DOWN) : o.mouth ? HEAD_OPEN : HEAD, down ? bx - 1 : bx - 2, down ? hy + 1 : hy);
     if (p === 'phone') arm([bx + 5, by + 3], [bx + 1, by - 1], [bx + 4, hy + PAD[1]]);       // back hand up holding a headphone
     if (o.k < 1) {                                                        // arriving: both hands settle the headphones
       const yy = hy + PAD[1] - 1;
       arm([bx + 13, by + 3], [bx + 18, by], [bx + 16, yy]); arm([bx + 5, by + 3], [bx + 1, by], [bx + 4, yy]);
-    } else if (p === 'wave') {                                            // hello: front hand up, waving
+    } else if (p === 'watch') watchArm([bx + 13, by + 3], o);
+    else if (p === 'wave') {                                            // hello: front hand up, waving
       const w = (o.now / 180 | 0) % 2;
       arm([bx + 13, by + 3], [bx + 17, by - 1], [bx + 16 + w * 2, hy + 6]);
     } else if (p === 'lean') arm([bx + 13, by + 3], [bx + 19, by + 1], [bx + 16, hy + 13]); // shoulder on the EQ, hand on his ear
@@ -251,6 +258,34 @@ function frame(o) {
   outline();
   if (p === 'bed' && o.t > 5000) for (let i = 0; i < 3; i++) { const u = ((o.t - 5000) / 2600 + i / 3) % 1; if (o.t - 5000 > i * 860) { s.globalAlpha = Math.min(1, 3 * (1 - u)); Z_G.forEach((row, j) => { for (let k = 0; k < 3; k++) if (row[k] === '#') r('#9fdcff', 17 + Math.round(u * 9) + k, 13 - Math.round(u * 13) + j); }); s.globalAlpha = 1; } }   // z z z
   return { head, hand };
+}
+
+// ---- the ice block: thrown about, then the chat is opened = he freezes, slides a little, and breaks out. Drawn on a coarse grid in steps of 70 ms, like stop motion
+// e = ms since he froze. Both the wallpaper and the chat's copy of him draw it from the same clock, so he can change hands in the middle
+const ICE = { slide: 420, crack: 2150, burst: 2600, end: 3230 }, IB = 46, IC = 104, ik = document.createElement('canvas'), ix = ik.getContext('2d'), ip = document.createElement('canvas'), iy = ip.getContext('2d'); ik.width = ik.height = ip.width = ip.height = IC;
+const rnd = (a, b) => { const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return v - Math.floor(v); };
+const SHARD = Array.from({ length: 20 }, (_, i) => [(i % 5 + .2 + .6 * rnd(i, 1)) * IB / 5, ((i / 5 | 0) + .2 + .6 * rnd(i, 2)) * IB / 4]);
+let icePix = null, iceKey = '', iceHim = null;
+function iceBlock() {                                    // every pixel of the block: colour, and which shard it goes with
+  const id = (a, b) => { let m = 1e9, k = 0; SHARD.forEach(([p, q], i) => { const d = (a - p) ** 2 + (b - q) ** 2; if (d < m) { m = d; k = i; } }); return k; }, out = [];
+  for (let b = 0; b < IB; b++) for (let a = 0; a < IB; a++) { const u = Math.min(a, IB - 1 - a), v = Math.min(b, IB - 1 - b); if (u + v < 5) continue;
+    const rim = u < 1 || v < 1 || u + v < 6, lit = a + b < IB, band = (a - b + 60) % 30, k = id(a, b);
+    out.push({ a, b, k, edge: id(a + 1, b) !== k || id(a, b + 1) !== k, c: rim ? lit ? [236, 253, 255, 245] : [0, 200, 240, 235] : u < 3 || v < 3 ? [150, 226, 255, 165] : band < 4 || band === 6 ? [225, 250, 255, 96] : rnd(a, b) < .014 ? [255, 255, 255, 170] : [110, 205, 255, 44 + (b >> 3) * 5] }); }
+  return out;
+}
+function iceDraw(c, cx, cy, S, o, e) {                  // cx, cy: his middle. o: { ang, flip }
+  const q = Math.floor(e / 70), key = [q, o.ang, o.flip, o.at].join(); c.imageSmoothingEnabled = false;
+  if (key !== iceKey) { iceKey = key; icePix ||= iceBlock(); ix.clearRect(0, 0, IC, IC); const M = (IC - IB) / 2, im = iy.createImageData(IC, IC), d = im.data, put = (x0, y0, r0, g0, b0, a0) => { if (x0 < 0 || y0 < 0 || x0 >= IC || y0 >= IC) return; const i = (y0 * IC + x0) * 4; d[i] = r0; d[i + 1] = g0; d[i + 2] = b0; d[i + 3] = a0; };
+    const n = Math.floor((e - ICE.burst) / 70), cracks = e < ICE.crack ? 0 : e < ICE.crack + 210 ? 1 : 2, shake = cracks === 2 && n < 0 ? q % 2 * 2 - 1 : 0;
+    if (n < 0) { if (iceHim?.at !== o.at) { frame({ pose: 'float', act: 'tumble', n: 0, k: 1, now: 0 }); const h = document.createElement('canvas'); h.width = SW; h.height = SH; h.getContext('2d').drawImage(sc, 0, 0); iceHim = { at: o.at, h }; fKey = ''; }
+      ix.imageSmoothingEnabled = false; ix.save(); ix.translate(IC / 2 + shake, IC / 2); if (o.flip) ix.scale(-1, 1); ix.rotate(o.ang); ix.drawImage(iceHim.h, -24, -20); ix.restore(); ix.globalCompositeOperation = 'source-atop'; ix.fillStyle = 'rgba(120, 205, 255, .24)'; ix.fillRect(0, 0, IC, IC); ix.globalCompositeOperation = 'source-over';
+      for (const p of icePix) { if (e < 140 && rnd(p.a, p.b + 9) > .3 + e / 200) continue; const crack = p.edge && cracks && (cracks === 2 || rnd(p.k, 5) < .45); crack ? put(M + p.a + shake, M + p.b, 255, 255, 255, 235) : put(M + p.a + shake, M + p.b, ...p.c); } }
+    else { const far = [0, 5, 10, 15, 19, 22, 24, 25, 26][n] ?? 26;   // out fast, then slower, crumbling away
+      for (const p of icePix) { const [u, v] = SHARD[p.k], x0 = u - IB / 2, y0 = v - IB / 2, l = Math.hypot(x0, y0) || 1, s = far * (.55 + .6 * rnd(p.k, 7)); if (n > 2 && rnd(p.a, p.b) < (n - 2) / 6.5) continue;
+        const X = Math.round(M + p.a + x0 / l * s), Y = Math.round(M + p.b + y0 / l * s + n * n * .28); n === 0 ? put(X, Y, 255, 255, 255, 225) : put(X, Y, p.edge ? 255 : p.c[0], p.edge ? 255 : p.c[1], 255, Math.min(255, p.c[3] + 45)); }
+      for (let i = 0; i < 22 && n < 8; i++) { const a = rnd(i, 3) * 6.283, s = 20 + far * (.7 + .8 * rnd(i, 4)); if (rnd(i, n) < .7) put(Math.round(IC / 2 + Math.cos(a) * s), Math.round(IC / 2 + Math.sin(a) * s), i % 3 ? 255 : 0, i % 3 ? 255 : 240, 255, 255); } }
+    iy.putImageData(im, 0, 0); ix.drawImage(ip, 0, 0); }
+  c.drawImage(ik, Math.round(cx - IC / 2 * S), Math.round(cy - IC / 2 * S), IC * S, IC * S);
 }
 
 // ---- music notes ----
@@ -353,7 +388,7 @@ let comp = { mood: 'idle', mouth: false, t: -1e9 }, teleportReq = false, everLin
 if (IN_WALL && !/still/.test(Q)) try { const es = new EventSource('http://127.0.0.1:8766/events');
   es.addEventListener('hand', e => window.locked || far(e.data));
   es.addEventListener('spin', e => window.NeonVis?.needle(JSON.parse(e.data)));   // where the record's needle is, while you hold it
-  es.addEventListener('mid', e => { const [X, Y] = e.data.split(' ').map(Number); if (cur?.pose !== 'float') return; const now = performance.now(); hand = null; fl.wild = false; fl.jump = { X, Y, t: now + 200 }; gEnd = now + 500; });   // the chat is about to open there: he glitches out where he is, and in over there
+  es.addEventListener('ice', () => { if (cur?.pose !== 'float' || st !== 'jam' || fl.ice) return; freeze(); sendBox(); });   // the chat is about to open while he flies: he freezes, and says where he'll come to rest
   es.addEventListener('zoom', e => window.locked || window.visZoom?.(+e.data)); es.onerror = () => window.visLock?.(false);
   es.onmessage = e => { const d = JSON.parse(e.data); window.coverOn = !!d.cover; window.visId = d.vis || null; window.eqOn = d.eq !== false; window.visDust = d.dust; window.NeonVis?.spinAt(d.turn); if (window.tagOn !== (d.tag !== false)) { window.tagOn = d.tag !== false; try { localStorage.tag = window.tagOn ? 'on' : 'off'; } catch {} } window.lyMsg?.(d); window.visLock?.(!!d.lock); window.spArt = d.art || null; window.artPick?.(); if (d.teleport) teleportReq = true;
     if (d.quips) quipPool = d.quips.slice(); if (d.tips) tips = d.tips; if (d.style) chillStyle = d.style; if (d.quip && st !== 'off' && !comp.engaged) quip(d.quip, 6500);
@@ -370,13 +405,13 @@ const MOOD_POSE = { listen: 'phone', think: 'lay', work: 'couch' };
 const wanted = () => linked(performance.now()) && MOOD_POSE[comp.mood] || null;
 const WID = Math.random().toString(36).slice(2);   // this page instance (WE can run a second one, e.g. its preview)
 let boxSent = '', boxSentT = 0;                        // send his box only when it changes (or every 2 s as a keepalive)
-if (IN_WALL) setInterval(() => {
-  const now = performance.now(); if (now - boxSentT < 290 && !(cur?.pose === 'float' && !hand && Math.hypot(fl.vx, fl.vy) > 10 * cur.S)) return;   // quicker while he moves, so he can be caught
-  const b = JSON.stringify({ id: WID, box, art: window.artBox || null, W, H, pose: shownPose, flip: cur && cur.flip, toss: loose(), wild: cur?.pose === 'float' && (!!hand || fl.wild || Math.hypot(fl.vx, fl.vy) > 26 * cur.S) });   // wild: thrown, pushed or in your hand   // pose/flip: for the overlay's on-top copy
+const sendBox = () => {
+  const now = performance.now(); if (!fl.ice && now - boxSentT < 290 && !(cur?.pose === 'float' && !hand && Math.hypot(fl.vx, fl.vy) > 10 * cur.S)) return;   // quicker while he moves, so he can be caught
+  const b = JSON.stringify({ id: WID, box: fl.ice ? fl.ice.box : box, ice: fl.ice && { at: fl.ice.at, ang: fl.ice.ang, flip: fl.ice.flip }, art: window.artBox || null, W, H, pose: shownPose, flip: cur && cur.flip, toss: loose(), wild: cur?.pose === 'float' && (!!hand || fl.wild || Math.hypot(fl.vx, fl.vy) > 26 * cur.S) });   // wild: thrown, pushed or in your hand   // pose/flip: for the overlay's on-top copy
   if (!linked(now) || (b === boxSent && now - boxSentT < 2000)) return;
   boxSent = b; boxSentT = now;
   fetch('http://127.0.0.1:8766/box', { method: 'POST', body: b }).catch(() => {});
-}, 75);
+}; if (IN_WALL) setInterval(sendBox, 75);
 
 // ---- scenes: off the EQ he stays in the far half of the floor (horizon .. halfway to the bottom) ----
 const POSES = ['lean', 'phone', 'soda', 'couch', 'lay'];
@@ -409,9 +444,11 @@ addEventListener('mouseup', () => { if (!hand?.far) letGo(); }, true);
 
 // ---- weightless: he glides toward one far-off spot after another, on any part of the screen, never fast and never bouncing, unless you throw him. A click gives him a push
 const fl = { vx: 0, vy: 0, fling: false, wild: false, spin: 0, ang: 0, act: 'drift', until: 0, to: null }, TILT = { drift: 0, wave: 0, swim: 1.05, rest: -1.05, sleep: -1.25 };
+const freeze = () => { const S = cur.S, X0 = cur.X, Y0 = cur.feet, cap = Math.min(1, 1500 / (Math.hypot(fl.vx, fl.vy) || 1)), X = Math.round(Math.max(0, Math.min(W - SW * S, X0 + fl.vx * cap * .11))), Y = Math.round(Math.max(SH * S, Math.min(H * .95, Y0 + fl.vy * cap * .11))), y = Math.round(Y - (FOOT + 1) * S);
+  hand = null; fl.wild = fl.fling = false; fl.ice = { t: performance.now(), at: Date.now(), X0, Y0, X, Y, ang: Math.round(fl.ang / .2618) * .2618 % 6.2832, flip: !!cur.flip, box: [X, y, X + SW * S, y + SH * S] }; };
 function space(now, dt, S, stay, push, op) {
+  if (fl.ice) { const i = fl.ice, e = now - i.t, k = e > ICE.slide ? 0 : Math.exp(-e / 95); cur.X = i.X + (i.X0 - i.X) * k; cur.feet = i.Y + (i.Y0 - i.Y) * k; fl.vx = fl.vy = fl.spin = 0; fl.ang = e > ICE.burst ? 0 : i.ang; if (e > ICE.end) { fl.ice = null; fl.act = 'drift'; fl.until = now + 8000; fl.to = null; } return 'drift'; }   // ice on nothing: a short slide
   const spot = () => [W * .03 + Math.random() * (W * .94 - SW * S), H * .1 + SH * S + Math.random() * (H * .82 - SH * S)], R = W - SW * S, T = SH * S, B = H * .95;
-  if (fl.jump) { if (now < fl.jump.t) return fl.fling ? 'tumble' : fl.act; cur.X = fl.jump.X; cur.feet = fl.jump.Y + (FOOT + 1) * S; fl.vx = fl.vy = fl.spin = fl.ang = 0; fl.fling = false; fl.act = 'drift'; fl.to = null; fl.jump = null; }
   if (hand && !loose()) hand = null; if (hand?.far && now - hand.t > 1500) letGo();   // the companion went quiet
   if (hand?.moved) {   // he hangs from your hand and swings behind it
     const k = 1 - Math.exp(-dt * 22), X = cur.X, Y = cur.feet; cur.X = Math.max(0, Math.min(R, X + (hand.x - hand.dx - X) * k)); cur.feet = Math.max(T, Math.min(B, Y + (hand.y - hand.dy - Y) * k));
@@ -519,6 +556,7 @@ function step(now, hz, draw) {
   // draw: ground shadow, rim light (offset cyan silhouette), sprite; glitching = red/cyan split, torn rows, flicker
   box = [X, Y, X + SW * S, Y + SH * S];
   if (linked(now) && comp.copy) return;        // the companion is drawing him on top of the apps: don't show two of him
+  const iced = fl.ice ? now - fl.ice.t : -1; if (iced >= 0 && iced < ICE.burst) return iceDraw(x, X + 24 * S, Y + 20 * S, S, fl.ice, iced);
   const L = st === 'jam' && pose === 'lean' ? Math.min(9, Math.round(stT * 18)) : 0;   // body tilts into the EQ (art px at the head)
   const g = /glitch/.test(Q) || st === 'blink' || now < gEnd || (typeof glitchUntil !== 'undefined' && now < glitchUntil && !held(now));
   x.save(); x.imageSmoothingEnabled = false;
@@ -546,7 +584,7 @@ function step(now, hz, draw) {
     x.fillStyle = PAL.o; x.fillRect(bx - S, by - S, 4 * S, 4 * S); x.fillStyle = '#FF2E4D'; x.fillRect(bx, by, 2 * S, 2 * S);
     x.fillStyle = '#ffffff'; x.fillRect(bx, by, S, S);
   }
-  x.restore();
+  x.restore(); if (iced >= 0) iceDraw(x, X + 24 * S, Y + 20 * S, S, fl.ice, iced);
   for (const o of notes) {
     const a = (now - o.born) / 2200, ny = Math.round(o.y), nx = Math.round(o.x + Math.sin(now / 300 + o.ph) * o.s * 2);
     x.globalAlpha = Math.min(1, (1 - a) * 1.6); x.fillStyle = o.col;
@@ -567,5 +605,6 @@ window.walkman = function (now, hz) {
   if (AT) { if (!simmed) { simmed = true; for (let t = 0; t < AT * 1000; t += 33) step(t, hz, false); } now += AT * 1000; }
   step(now, hz, true);
 };
+window.iceDraw = iceDraw; window.ICE = ICE;
 window.walkmanFrame = (o) => (sc.info = frame(o), sc);   // used by the companion overlay; .info = { head, hand } (the ball)
 })();

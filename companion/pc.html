@@ -3,7 +3,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'">
 <link rel="stylesheet" href="pc.css">
 <style>
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #06122e; user-select: none; } #panel { inset: 0 !important; animation: none; } #panel, #panel button { font-family: 'Segoe UI', sans-serif; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #06122e; user-select: none; } #panel { inset: 0 !important; animation: none; clip-path: none; }
   .ptop { margin: -10px -10px 0; padding: 0 0 0 12px; height: 32px; -webkit-app-region: drag; } .ptop > div { display: flex; height: 100%; -webkit-app-region: no-drag; } #panel .ptop button { width: 40px; height: 100%; padding: 0; font-size: 13px; opacity: .75; } #panel .ptop button:is(:hover, :focus-visible) { opacity: 1; color: #00F0FF; background: rgba(0, 240, 255, .14); } #panel .ptop button.on { color: #020713; background: #00F0FF; opacity: 1; }
   @media (min-width: 640px) { .pcards { width: 190px; gap: 6px; } .pcards canvas { height: 38px; margin-bottom: 4px; } .pbig dd { font-size: 17px; } .pg.many { grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); } } @media (max-height: 470px) { .pbig dd { font-size: 13px; } }
 </style></head>

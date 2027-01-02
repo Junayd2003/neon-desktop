@@ -6,7 +6,7 @@
   #box { position: fixed; display: none; border: 1px solid #00F0FF; box-shadow: 0 0 0 9999px rgba(2, 8, 24, .45), 0 0 12px rgba(0, 240, 255, .5); }
   body.drag #dim { display: none; } body.drag #box { display: block; }
   #hint { position: fixed; top: 18px; left: 50%; transform: translateX(-50%); padding: 5px 12px; font: 12px Consolas, 'Cascadia Mono', monospace; color: #e8fbff;
-    background: rgba(6, 18, 46, .9); border: 1px solid rgba(0, 240, 255, .6); text-shadow: 0 0 6px #00F0FF; pointer-events: none; }
+    background: rgba(6, 18, 46, .9) repeating-linear-gradient(0deg, rgba(0, 240, 255, .035) 0 1px, transparent 1px 3px); border: 1px solid rgba(0, 240, 255, .6); text-shadow: 0 0 6px #00F0FF; pointer-events: none; }
 </style></head>
 <body><div id="dim"></div><div id="box"></div><div id="hint">drag an area · Esc to cancel</div>
 <script>

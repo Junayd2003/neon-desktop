@@ -639,7 +639,7 @@ addEventListener('keydown', e => {
   if (e.target !== inp && e.target.matches?.('input, textarea, select')) { stop(); e.target.blur(); return; }   // another box (Spotify search...): back to key navigation
   const hub = spHub(); if (hub && e.target !== inp) { stop(); navMark(null);
     if (+hub.dataset.depth > 0) return hub.querySelector('[data-nav="back"]').click();   // an album / artist / search page: back a page
-    return cc.app('spotify'); }                                                           // the hub's first page: close the hub
+    return PANEL.leave() || cc.app('spotify'); }                                                           // the hub's first page: close the hub
   if (e.target === inp || !bubble.classList.contains('show')) return;                    // the box itself: its own handler leaves typing first
   stop(); navMark(null); closeChat();
 }, true);

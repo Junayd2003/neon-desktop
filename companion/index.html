@@ -44,7 +44,7 @@
   #head { display: flex; flex-shrink: 0; align-items: baseline; gap: 10px; margin-bottom: 4px; } #head #tag { margin-bottom: 0; }
   body:not(.app) #head { padding-right: 70px; } /* clear of the absolute ⧉ / lock / ☰ buttons */
   body:not(.app) #head { cursor: grab; } body:not(.app) #head:active { cursor: grabbing; } body.grab, body.grab :is(#bubble, #menu, #eqbox, #panel, .hd, .ptop) { cursor: grab; } body.grab:active, body.grab:active * { cursor: grabbing; }
-  body.app :is(#menu .hd, #eqbox .hd, .ptop, .sppoph) { -webkit-app-region: drag; } body.app .ptop button { -webkit-app-region: no-drag; }   /* big window: Windows itself moves it */
+  body.app :is(#menu .hd, #eqbox .hd, .ptop, .sppoph) { -webkit-app-region: drag; } body.app :is(.ptop button, #menu .xit, #eqbox .xit) { -webkit-app-region: no-drag; }   /* big window: Windows itself moves it */
   #mdl { font-size: 11px; letter-spacing: .1em; color: #00F0FF; opacity: .6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 170px; }
   #him { position: absolute; display: none; image-rendering: pixelated; pointer-events: none; }
   /* game cameo: a one-line tag over his head (Cyberpunk 2077 launch), not the chat */
@@ -73,7 +73,7 @@
     border-bottom: 1px solid rgba(0, 240, 255, .45); box-shadow: 0 1px 10px rgba(0, 240, 255, .2); }
   body.app #win { display: flex; position: absolute; left: 0; right: 0; top: 0; height: 28px; align-items: center; padding: 0 0 0 34px;
     -webkit-app-region: drag; color: #FF2E4D; font-size: 11px; letter-spacing: .14em; z-index: 4; }
-  body.app #win b { margin-left: auto; } body.app #win i { font-style: normal; width: 34px; text-align: center; line-height: 28px; cursor: pointer; color: #00F0FF; opacity: .6; -webkit-app-region: no-drag; }
+  body.app #win b { margin-left: auto; } body.app #win i { font-style: normal; width: 34px; height: 28px; overflow: hidden; text-align: center; line-height: 28px; cursor: pointer; color: #00F0FF; opacity: .6; -webkit-app-region: no-drag; }
   body.app #win i:hover { opacity: 1; background: rgba(0, 240, 255, .12); }
   /* app mode: the title bar's ⧉ replaces #pop, and ☰ joins the title-bar buttons (on the drag-region stage clicks never land) */
   /* (a button merely layered over the drag region never gets clicks on Windows, so app mode has its own ☰ inside #win) */
@@ -133,22 +133,28 @@
     font: 10px/1.35 Consolas, monospace; color: #c9f6ff; background: rgba(0, 240, 255, .05); border-left: 1px solid rgba(0, 240, 255, .35); user-select: text; }
   .say details.th pre { color: #d8ceff; border-color: rgba(185, 166, 255, .4); font-family: inherit; }
   .tb.new { animation: tbIn .25s steps(4); } @keyframes tbIn { from { opacity: 0; transform: translateY(-4px); } }
-  #tabs .chips { margin-left: auto; position: sticky; right: 0; display: flex; gap: 2px; padding-left: 6px; background: rgba(6, 18, 46, .5); backdrop-filter: blur(5px); } body.game #tabs .chips { display: none; }
-  #tabs .chips button { display: grid; place-items: center; width: 24px; height: 18px; padding: 0; cursor: pointer; color: #8fb3c9; opacity: .6; background: none; border: 0; transition: color .15s, opacity .15s; } #tabs .chips svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
-  #tabs .chips button:is(:hover, .on, :focus-visible) { color: #00F0FF; opacity: 1; outline: none; } #tabs .chips button.on { box-shadow: inset 0 -1px #00F0FF; } #tabs .chips button:focus-visible { box-shadow: inset 0 0 0 1px rgba(0, 240, 255, .6); }
+  #tabs .chips { margin-left: auto; position: sticky; right: 0; display: flex; gap: 2px; background: rgba(6, 18, 46, .5); backdrop-filter: blur(5px); } body.game #tabs .chips { display: none; }
+  #tabs .chips button { display: flex; align-items: center; gap: 5px; height: 18px; padding: 0 calc(6px - .12em) 0 6px; font: 10px Consolas, monospace; letter-spacing: .12em; cursor: pointer; color: #8fb3c9; opacity: .6; background: none; border: 0; transition: color .15s, opacity .15s; } #tabs .chips svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
+  #tabs .chips button:is(:hover, .on, :focus-visible) { color: #00F0FF; opacity: 1; outline: none; background: rgba(0, 240, 255, .12); } #tabs .chips button.on { box-shadow: inset 0 -1px #00F0FF; } #tabs .chips button:focus-visible { box-shadow: inset 0 0 0 1px rgba(0, 240, 255, .6); }
   /* big window: they're in the title bar, so they're there over Spotify, claude.ai and in game mode too */
   body.app #tabs .chips { display: none; } body.app #win i[data-p] { display: inline-grid; place-items: center; height: 28px; } body.app #win i[data-p].on { opacity: 1; box-shadow: inset 0 -1px #00F0FF; } #win i[data-p] svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; } body.app #menu { z-index: 31; }
   /* PC health and the visualiser, over the chat (panel.js) */
   #bubble { transition: min-height .25s cubic-bezier(.3, .7, .3, 1); } #bubble.paneled { min-height: min(400px, var(--room, 400px)); } #bubble.tall { min-height: min(var(--tall, 500px), var(--room, 500px)); max-height: var(--tall, 500px); } body.app #bubble:is(.paneled, .tall) { min-height: 0; max-height: none; }
-  body.app #panel { inset: 40px 0 auto; width: min(860px, calc(100% - 24px)); height: min(760px, calc(100% - 56px)); margin: 0 auto; } body.app #panel[data-k=vis] { height: min(calc(var(--tall) + 8px), calc(100% - 56px)); } #bubble.over::after { display: none; }
+  /* an app in the big window: only the app is drawn, also while it opens and closes. The Apps menu keeps him and the music strip */
+  body.app:is(.inapp, .sp, .web) #bubble > :not(#win, #run, #head, #stage, #gauge, #panel, #spp, #grip, #griptl), body.app:is(.inapp:not([data-app=apps]), .sp) #bubble > :is(#head, #stage) { visibility: hidden; }
+  body.app:is(.inapp:not([data-app=apps]), .sp) :is(#him, #cameo) { opacity: 0; } body.app.inapp #cshot { visibility: hidden; }
+  body.app.inapp[data-app=stage] #stage { height: 46px; transition: none; } body.app.inapp[data-app=stage] #stage > #np { visibility: visible; left: 18px; right: 18px; bottom: 4px; transition: none; } body.app.inapp #panel[data-k=stage] { top: 82px; }   /* Sound stage: the music strip on top of it */
+  body.app #panel { inset: 36px 6px 14px; } #bubble.over::after { display: none; }
   .prow { flex: none; display: flex; align-items: center; gap: 8px; } .prow > div { flex: 1; min-width: 0; text-align: center; font-size: 13px; } .prow small { display: block; font-size: 11px; color: #8fb4c2; }
   body.app .plist { max-height: none; } .pout { flex: none; display: flex; gap: 6px; } #panel .pout button { flex: 1; padding: 6px 4px; }
   .vtabs { flex: none; display: flex; justify-content: space-between; } .vtabs > div { display: flex; } #panel .vtabs [data-tab] { margin-right: -1px; } #panel [data-sw] { width: 52px; } #panel [data-sw]:not(.on, :hover, :focus-visible) { color: #8fb4c2; border-color: rgba(143, 180, 194, .4); } .pbody canvas.spin { cursor: grab; touch-action: none; } .pbody canvas.held { cursor: grabbing; }
+  /* chat box off: the chat's own parts are away, the song strip and the apps stay. A question you ask elsewhere (voice, the cursor menu) brings it back until the box closes */
+  body.nochat #bubble > :is(.say, #pill, #hud, #todo, #spin, #ask, #queue, #pick, #cheat, #inrow, #foot, #gauge), body.nochat :is(#mdl, #ubtn, #tabs .tb, #tabs .add) { display: none !important; }
   /* no avatar: nothing comes out of anyone's mouth. Plain square boxes, no tail, and the space he took goes back to the chat */
   #bubble::after { transition: opacity .25s; } body.noav #bubble::after { opacity: 0; }
   body.app #stage { transition: height .3s cubic-bezier(.3, .7, .3, 1); } body.app #stage > #np { transition: left .3s cubic-bezier(.3, .7, .3, 1); } body.app.noav #stage > #np { left: 14px; } body.app.noav #stage { height: 88px; }
   body.noav.game:not(.app) #bubble { border: 1px solid rgba(0, 240, 255, .55); border-image: none; background: rgba(6, 18, 46, .88); }
-  #cameo.plain { white-space: normal; box-sizing: border-box; max-width: 300px; padding: 7px 12px; font: 12px/1.4 'Segoe UI', sans-serif; text-shadow: none; box-shadow: none; animation: panIn .22s ease-out both; } #cameo.plain.need { border-color: #FF2E4D; } #cameo.plain.bye { animation: panOut .2s ease-in both; }
+  #cameo.plain { white-space: normal; box-sizing: border-box; max-width: 300px; padding: 7px 12px; font: 12px/1.4 Consolas, 'Cascadia Mono', monospace; text-shadow: none; box-shadow: none; animation: panIn .16s steps(4) both; } #cameo.plain.need { border-color: #FF2E4D; } #cameo.plain.bye { animation: panOut .16s steps(4) both; }
   @media (prefers-reduced-motion: reduce) { #panel, #panel.out, #cameo.plain, #cameo.plain.bye { animation-duration: .01s; } #bubble, body.app #stage, body.app #stage > #np { transition: none; } }
   #tabs .add { cursor: pointer; color: #00F0FF; opacity: .6; padding: 0 5px; font-size: 13px; line-height: 1.1; } #tabs .add:hover { opacity: 1; }
   .say { overflow-y: auto; user-select: text; min-height: 1.4em; flex: 1 1 auto; padding-right: 4px; }
@@ -173,7 +179,7 @@
   #in::-webkit-scrollbar { width: 4px; } #in::-webkit-scrollbar-thumb { background: rgba(0, 240, 255, .4); }
   #in:focus { border-color: #00F0FF; }
   /* right-click menu: navy glass, cut corner, cyan/red neon */
-  #menu { position: absolute; z-index: 10; width: 214px; display: none; padding: 8px 0 6px; background: rgba(6, 18, 46, .95);
+  #menu { position: absolute; z-index: 10; width: 214px; display: none; -webkit-app-region: no-drag; padding: 8px 0 6px; background: rgba(6, 18, 46, .95);
     border: 1px solid rgba(0, 240, 255, .6); box-shadow: 0 0 22px rgba(0, 240, 255, .22), inset 0 0 18px rgba(0, 240, 255, .06);
     clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 14px 100%, 0 calc(100% - 14px));
     background-image: repeating-linear-gradient(0deg, rgba(0, 240, 255, .035) 0 1px, transparent 1px 3px); }
@@ -309,7 +315,7 @@
   /* volume knob: drag up/right = louder, down/left = quieter; scroll and arrow keys too. The song title shows the number while it turns */
   #npvol { width: 26px; height: 26px; cursor: ns-resize; touch-action: none; outline: none; border-radius: 50%; opacity: .85; } #npvol:hover, #npvol:focus-visible, #npvol.turn { opacity: 1; filter: drop-shadow(0 0 4px #1ED760); }
   #npvol.na { opacity: .3; cursor: default; filter: none; } #npvol svg { display: block; width: 100%; height: 100%; pointer-events: none; } #npvol .dial { transform-origin: 13px 13px; }
-  #npm[data-vol] #npt { opacity: 0; } #npm[data-vol]::before { content: attr(data-vol); position: absolute; left: 0; top: 0; font-size: 11px; letter-spacing: .12em; color: #1ED760; white-space: nowrap; }
+  #npm[data-vol] #npt, #npm[data-vol]:not([data-vol^=VOL]) > :not(.npsay) { opacity: 0; } .npsay { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); max-height: 30px; overflow: hidden; line-height: 1.25; overflow-wrap: anywhere; color: #1ED760; pointer-events: none; } #npm:not([data-vol]) .npsay { display: none; }
   /* Spotify logo: opens the Spotify panel in the big window (title-bar copy lights up while it's open) */
   .splogo { display: inline-flex; align-items: center; justify-content: center; } .splogo svg { width: 15px; height: 15px; display: block; pointer-events: none; }
   .npb.splogo.on svg { filter: drop-shadow(0 0 4px #1ED760); }
@@ -322,7 +328,7 @@
   @media (prefers-reduced-motion: reduce) { body.app.appin #bubble, body.app.appout #bubble, body.goout #bubble { animation: none; } }
   body.app #win i.sptb { display: inline-grid; place-items: center; height: 28px; color: #1ED760; } #win i.sptb svg { width: 15px; height: 15px; pointer-events: none; }   /* only while the hub is open */
   body.app #win i.cllogo { color: #D97757; opacity: .9; display: inline-grid; place-items: center; height: 28px; } body.app #win i.cllogo svg { display: block; pointer-events: none; }   /* claude.ai switch: the Claude mark */
-  body.app #win span { margin-right: 6px; }
+  body.app #win span { margin-right: 6px; } body.app #win #gbtn { margin: 0 6px; -webkit-app-region: no-drag; } body.app #win #gbtn i { width: auto; height: auto; line-height: inherit; color: inherit; background: none; opacity: .7; } @media (max-width: 480px) { body.app #win > span:first-child { display: none; } }
   /* usage gauge: 5-hour + weekly rows, shown only from the 5H button */
   #gauge { display: none; flex-shrink: 0; flex-direction: column; gap: 3px; font-size: 10px; letter-spacing: .1em; color: #7fbfd0; margin: 0 0 6px; }
   body.app #gauge { position: absolute; right: 16px; top: 40px; width: 300px; z-index: 6; margin: 0; padding: 6px 8px; background: rgba(4, 12, 32, .9); border: 1px solid rgba(0, 240, 255, .3); -webkit-app-region: no-drag; }   /* big window: up in the header, where the claude.ai view can't cover it */
@@ -531,7 +537,7 @@
   .spvol input::-webkit-slider-thumb { appearance: none; width: 12px; height: 12px; border-radius: 50%; background: #e8fbff; opacity: 0; transition: opacity .15s; } .spvol input:is(:hover, :focus-visible)::-webkit-slider-thumb { opacity: 1; }
   .spmute { display: grid; } .spmute:hover { color: #e8fbff; }
   /* motion: one curve everywhere (Spotify's), nothing longer than .4 s */
-  #spp { --ease: cubic-bezier(.3, 0, 0, 1); } body.app.sp #spp { animation: spFade .22s ease-out; } body.app.sp #spp.spout { animation: spFadeOut .16s ease-in forwards; pointer-events: none; }
+  #spp { --ease: cubic-bezier(.3, 0, 0, 1); } body.app.sp #spp { animation: mIn .16s steps(4); } body.app.sp #spp.spout { animation: mOut .16s steps(4) forwards; pointer-events: none; }   /* in and out like every other app */
   @keyframes spFade { from { opacity: 0; } } @keyframes spFadeOut { to { opacity: 0; } } @keyframes spPopOut { to { opacity: 0; transform: scale(.96); } } @keyframes spUp { from { opacity: 0; transform: translateY(10px); } } @keyframes spPop { from { opacity: 0; transform: scale(.94); } }
   .sppage.in { animation: spUp .32s var(--ease); }
   .sppop { border-radius: 8px; animation: spPop .14s var(--ease); } .sppop.out { animation: spPopOut .12s ease-in forwards; pointer-events: none; }
@@ -691,12 +697,13 @@
   #sug { display: none; cursor: pointer; color: #00F0FF; padding: 5px 8px 0; opacity: .7; } #sug.on { display: block; } #sug:hover { opacity: 1; text-shadow: 0 0 6px #00F0FF; }
 </style></head>
 <body>
-<img id="cshot" alt="" style="position:absolute;display:none;z-index:9;pointer-events:none"><canvas id="him"></canvas><div id="cameo"></div><div id="menu"></div><div id="bubble"><div id="holo"></div><div id="run" title="close chat"><svg width="14" height="14" viewBox="0 0 14 14"><g class="ring" fill="none" stroke-width="1.3"><path d="M7 .8 12.4 3.9" /><path d="M12.4 6.1v4" /><path d="M7 13.2 1.6 10.1" /><path d="M1.6 7.9v-4" /></g><path class="core" d="M7 4.2 9.4 5.6v2.8L7 9.8 4.6 8.4V5.6z"/></svg></div><div id="head"><div id="tag">//SYS::ONLINE</div><div id="mdl"></div><span id="ubtn" title="Claude usage (5-hour + weekly): click to check"><svg viewBox="0 0 24 16" width="19" height="13"><path d="M3 14a9 9 0 0 1 18 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M5.6 7.6l1.3.9M12 4.9v1.6M18.4 7.6l-1.3.9" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><path d="M12 14l4.6-5.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="14" r="1.7" fill="currentColor"/></svg></span><span id="gbtn" role="button" aria-haspopup="menu" title="Modes: focus, game, brightness">MODE<i>▾</i></span><span id="cbtn" title="claude.ai"></span></div><div id="lock" title="lock him here, on top of everything"><svg width="11" height="12" viewBox="0 0 11 12"><path d="M2.5 5.5V3.5a3 3 0 0 1 6 0V5.5" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="1" y="5.5" width="9" height="6" fill="currentColor"/></svg></div><div id="mbtn" title="settings">☰</div><div id="pop" title="pop out as an app window / dock back">⧉</div><div id="win"><span>//XXTREMEGOKU</span><i id="wneed" data-w="need" title="waiting on your answer: take me there">!</i><i id="wmenu" data-w="menu" title="settings">☰</i><i data-w="spotify" class="splogo sptb" title="Spotify"></i><i data-w="claude" class="cllogo" title="claude.ai / my chat"><svg viewBox="0 0 24 24" width="15" height="15"><path fill="currentColor" d="m4.7144 15.9555 4.7174-2.6471.079-.2307-.079-.1275h-.2307l-.7893-.0486-2.6956-.0729-2.3375-.0971-2.2646-.1214-.5707-.1215-.5343-.7042.0546-.3522.4797-.3218.686.0608 1.5179.1032 2.2767.1578 1.6514.0972 2.4468.255h.3886l.0546-.1579-.1336-.0971-.1032-.0972L6.973 9.8356l-2.55-1.6879-1.3356-.9714-.7225-.4918-.3643-.4614-.1578-1.0078.6557-.7225.8803.0607.2246.0607.8925.686 1.9064 1.4754 2.4893 1.8336.3643.3035.1457-.1032.0182-.0728-.164-.2733-1.3539-2.4467-1.445-2.4893-.6435-1.032-.17-.6194c-.0607-.255-.1032-.4674-.1032-.7285L6.287.1335 6.6997 0l.9957.1336.419.3642.6192 1.4147 1.0018 2.2282 1.5543 3.0296.4553.8985.2429.8318.091.255h.1579v-.1457l.1275-1.706.2368-2.0947.2307-2.6957.0789-.7589.3764-.9107.7468-.4918.5828.2793.4797.686-.0668.4433-.2853 1.8517-.5586 2.9021-.3643 1.9429h.2125l.2429-.2429.9835-1.3053 1.6514-2.0643.7286-.8196.85-.9046.5464-.4311h1.0321l.759 1.1293-.34 1.1657-1.0625 1.3478-.8804 1.1414-1.2628 1.7-.7893 1.36.0729.1093.1882-.0183 2.8535-.607 1.5421-.2794 1.8396-.3157.8318.3886.091.3946-.3278.8075-1.967.4857-2.3072.4614-3.4364.8136-.0425.0304.0486.0607 1.5482.1457.6618.0364h1.621l3.0175.2247.7892.522.4736.6376-.079.4857-1.2142.6193-1.6393-.3886-3.825-.9107-1.3113-.3279h-.1822v.1093l1.0929 1.0686 2.0035 1.8092 2.5075 2.3314.1275.5768-.3218.4554-.34-.0486-2.2039-1.6575-.85-.7468-1.9246-1.621h-.1275v.17l.4432.6496 2.3436 3.5214.1214 1.0807-.17.3521-.6071.2125-.6679-.1214-1.3721-1.9246L14.38 17.959l-1.1414-1.9428-.1397.079-.674 7.2552-.3156.3703-.7286.2793-.6071-.4614-.3218-.7468.3218-1.4753.3886-1.9246.3157-1.53.2853-1.9004.17-.6314-.0121-.0425-.1397.0182-1.4328 1.9672-2.1796 2.9446-1.7243 1.8456-.4128.164-.7164-.3704.0667-.6618.4008-.5889 2.386-3.0357 1.4389-1.882.929-1.0868-.0062-.1579h-.0546l-6.3385 4.1164-1.1293.1457-.4857-.4554.0608-.7467.2307-.2429 1.9064-1.3114Z"/></svg></i><b></b><i data-p="pc" role="button" title="PC health" aria-label="PC health"><svg viewBox="0 0 16 16"><path d="M1 8.5h3.2l1.6-4.5 3 8.5 2-6 1 2H15"/></svg></i><i data-p="vis" role="button" title="Graphics" aria-label="Graphics"><svg viewBox="0 0 16 16"><path d="M2 6.5v3M5 3.5v9M8 5.5v5M11 2v12M14 6v4"/></svg></i><i data-w="min" title="minimise">–</i><i data-w="dock" title="normal mode: dock back to the bubble">⧉</i><i data-w="max" title="full screen (F11)"><span>□</span></i></div><div id="stage"></div><div id="grip"></div><div id="griptl"></div><div id="gauge" title="Claude usage: 5-hour window and weekly limit"><div class="grow" data-w="5h"><span>5H</span><div class="gbar"><div class="gfill"></div></div><span class="gtxt"></span></div><div class="grow" data-w="7d"><span>7D</span><div class="gbar"><div class="gfill"></div></div><span class="gtxt"></span></div></div><div id="np"><img id="npart" alt="" role="button" tabindex="0" title="view the artwork" aria-label="View the artwork"><div id="npm"><div id="npt">nothing playing</div><div id="npbar"><i></i><input type="range" class="npseek" step="any" value="0" aria-label="Song position"></div></div><span class="npb npsh" data-a="shuffle" title="shuffle"><svg viewBox="0 0 16 16"><path d="M1 4.5h2.6l5.8 7h2.8M1 11.5h2.6l1.9-2.3M10.5 4.5h2.7M11.4 2.6l1.9 1.9-1.9 1.9M11.4 9.6l1.9 1.9-1.9 1.9M7.6 6.8l1.8-2.3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="npb npsh nprep" data-a="repeat" title="Enable repeat"><svg viewBox="0 0 16 16"><path d="M3 7V5.5A1.5 1.5 0 0 1 4.5 4h8.5M11 2l2 2-2 2M13 9v1.5a1.5 1.5 0 0 1-1.5 1.5H3M5 14l-2-2 2-2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="npb" data-a="prev">⏮</span><span class="npb" id="npp" data-a="toggle">▶</span><span class="npb" data-a="next">⏭</span><span class="npbpm off" role="slider" tabindex="0" aria-label="Beats per minute"><b></b><span>BPM</span></span><span id="npvol" class="na" role="slider" tabindex="0" aria-label="Volume" aria-valuemin="0" aria-valuemax="100"><svg viewBox="0 0 26 26" fill="none" stroke-linecap="round"><path d="M5.2 20.8a11 11 0 1 1 15.6 0" stroke="#1ED760" stroke-opacity=".22" stroke-width="2"/><path class="lvl" d="M5.2 20.8a11 11 0 1 1 15.6 0" pathLength="100" stroke="#1ED760" stroke-width="2" stroke-dasharray="0 200"/><g class="dial"><circle cx="13" cy="13" r="7.4" fill="#0b2a2a" stroke="#1ED760" stroke-opacity=".6"/><path d="M13 7.6v3.6" stroke="#e8fbff" stroke-width="2"/></g></svg></span><span class="npb splogo" data-a="sp" title="open Spotify in the big window">SPL</span></div><div id="tabs"></div><div id="say" class="say"></div><div id="pill">↓ new output</div><div id="hud"></div><div id="todo"></div><div id="spin"></div><div id="ask"></div><div id="queue"></div><div id="pick"></div><div id="cheat"></div><div id="inrow"><div id="isz" title="drag to resize"></div><span id="prompt">&gt;</span><textarea id="in" rows="1"></textarea><span id="sug" title="use the suggestion (→ or Tab)">→</span></div><div id="foot"><span id="fl"></span><span id="fr"></span></div></div>
+<img id="cshot" alt="" style="position:absolute;display:none;z-index:9;pointer-events:none"><canvas id="him"></canvas><div id="cameo"></div><div id="menu"></div><div id="bubble"><div id="holo"></div><div id="run" title="close chat"><svg width="14" height="14" viewBox="0 0 14 14"><g class="ring" fill="none" stroke-width="1.3"><path d="M7 .8 12.4 3.9" /><path d="M12.4 6.1v4" /><path d="M7 13.2 1.6 10.1" /><path d="M1.6 7.9v-4" /></g><path class="core" d="M7 4.2 9.4 5.6v2.8L7 9.8 4.6 8.4V5.6z"/></svg></div><div id="head"><div id="tag">//SYS::ONLINE</div><div id="mdl"></div><span id="ubtn" title="Claude usage (5-hour + weekly): click to check"><svg viewBox="0 0 24 16" width="19" height="13"><path d="M3 14a9 9 0 0 1 18 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M5.6 7.6l1.3.9M12 4.9v1.6M18.4 7.6l-1.3.9" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><path d="M12 14l4.6-5.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="14" r="1.7" fill="currentColor"/></svg></span><span id="gbtn" role="button" aria-haspopup="menu" title="Modes: focus, game, brightness">MODE<i>▾</i></span><span id="cbtn" title="claude.ai"></span></div><div id="lock" title="lock him here, on top of everything"><svg width="11" height="12" viewBox="0 0 11 12"><path d="M2.5 5.5V3.5a3 3 0 0 1 6 0V5.5" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="1" y="5.5" width="9" height="6" fill="currentColor"/></svg></div><div id="mbtn" title="settings">☰</div><div id="pop" title="pop out as an app window / dock back">⧉</div><div id="win"><span>//XXTREMEGOKU</span><i id="wneed" data-w="need" title="waiting on your answer: take me there">!</i><i id="wmenu" data-w="menu" title="settings">☰</i><i data-w="spotify" class="splogo sptb" title="Spotify"></i><i data-w="claude" class="cllogo" title="claude.ai / my chat"><svg viewBox="0 0 24 24" width="15" height="15"><path fill="currentColor" d="m4.7144 15.9555 4.7174-2.6471.079-.2307-.079-.1275h-.2307l-.7893-.0486-2.6956-.0729-2.3375-.0971-2.2646-.1214-.5707-.1215-.5343-.7042.0546-.3522.4797-.3218.686.0608 1.5179.1032 2.2767.1578 1.6514.0972 2.4468.255h.3886l.0546-.1579-.1336-.0971-.1032-.0972L6.973 9.8356l-2.55-1.6879-1.3356-.9714-.7225-.4918-.3643-.4614-.1578-1.0078.6557-.7225.8803.0607.2246.0607.8925.686 1.9064 1.4754 2.4893 1.8336.3643.3035.1457-.1032.0182-.0728-.164-.2733-1.3539-2.4467-1.445-2.4893-.6435-1.032-.17-.6194c-.0607-.255-.1032-.4674-.1032-.7285L6.287.1335 6.6997 0l.9957.1336.419.3642.6192 1.4147 1.0018 2.2282 1.5543 3.0296.4553.8985.2429.8318.091.255h.1579v-.1457l.1275-1.706.2368-2.0947.2307-2.6957.0789-.7589.3764-.9107.7468-.4918.5828.2793.4797.686-.0668.4433-.2853 1.8517-.5586 2.9021-.3643 1.9429h.2125l.2429-.2429.9835-1.3053 1.6514-2.0643.7286-.8196.85-.9046.5464-.4311h1.0321l.759 1.1293-.34 1.1657-1.0625 1.3478-.8804 1.1414-1.2628 1.7-.7893 1.36.0729.1093.1882-.0183 2.8535-.607 1.5421-.2794 1.8396-.3157.8318.3886.091.3946-.3278.8075-1.967.4857-2.3072.4614-3.4364.8136-.0425.0304.0486.0607 1.5482.1457.6618.0364h1.621l3.0175.2247.7892.522.4736.6376-.079.4857-1.2142.6193-1.6393-.3886-3.825-.9107-1.3113-.3279h-.1822v.1093l1.0929 1.0686 2.0035 1.8092 2.5075 2.3314.1275.5768-.3218.4554-.34-.0486-2.2039-1.6575-.85-.7468-1.9246-1.621h-.1275v.17l.4432.6496 2.3436 3.5214.1214 1.0807-.17.3521-.6071.2125-.6679-.1214-1.3721-1.9246L14.38 17.959l-1.1414-1.9428-.1397.079-.674 7.2552-.3156.3703-.7286.2793-.6071-.4614-.3218-.7468.3218-1.4753.3886-1.9246.3157-1.53.2853-1.9004.17-.6314-.0121-.0425-.1397.0182-1.4328 1.9672-2.1796 2.9446-1.7243 1.8456-.4128.164-.7164-.3704.0667-.6618.4008-.5889 2.386-3.0357 1.4389-1.882.929-1.0868-.0062-.1579h-.0546l-6.3385 4.1164-1.1293.1457-.4857-.4554.0608-.7467.2307-.2429 1.9064-1.3114Z"/></svg></i><b></b><i data-p="apps" role="button" title="Apps" aria-label="Apps"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="2"/><circle cx="8" cy="2.8" r="1.5"/><circle cx="12.6" cy="5.4" r="1.5"/><circle cx="12.6" cy="10.6" r="1.5"/><circle cx="8" cy="13.2" r="1.5"/><circle cx="3.4" cy="10.6" r="1.5"/><circle cx="3.4" cy="5.4" r="1.5"/></svg></i><i data-w="min" title="minimise">–</i><i data-w="dock" title="normal mode: dock back to the bubble">⧉</i><i data-w="max" title="full screen (F11)"><span>□</span></i></div><div id="stage"></div><div id="grip"></div><div id="griptl"></div><div id="gauge" title="Claude usage: 5-hour window and weekly limit"><div class="grow" data-w="5h"><span>5H</span><div class="gbar"><div class="gfill"></div></div><span class="gtxt"></span></div><div class="grow" data-w="7d"><span>7D</span><div class="gbar"><div class="gfill"></div></div><span class="gtxt"></span></div></div><div id="np"><img id="npart" alt="" role="button" tabindex="0" title="view the artwork" aria-label="View the artwork"><div id="npm"><div id="npt">nothing playing</div><div id="npbar"><i></i><input type="range" class="npseek" step="any" value="0" aria-label="Song position"></div></div><span class="npb npsh" data-a="shuffle" title="shuffle"><svg viewBox="0 0 16 16"><path d="M1 4.5h2.6l5.8 7h2.8M1 11.5h2.6l1.9-2.3M10.5 4.5h2.7M11.4 2.6l1.9 1.9-1.9 1.9M11.4 9.6l1.9 1.9-1.9 1.9M7.6 6.8l1.8-2.3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="npb npsh nprep" data-a="repeat" title="Enable repeat"><svg viewBox="0 0 16 16"><path d="M3 7V5.5A1.5 1.5 0 0 1 4.5 4h8.5M11 2l2 2-2 2M13 9v1.5a1.5 1.5 0 0 1-1.5 1.5H3M5 14l-2-2 2-2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="npb" data-a="prev">⏮</span><span class="npb" id="npp" data-a="toggle">▶</span><span class="npb" data-a="next">⏭</span><span class="npbpm off" role="slider" tabindex="0" aria-label="Beats per minute"><b></b><span>BPM</span></span><span id="npvol" class="na" role="slider" tabindex="0" aria-label="Volume" aria-valuemin="0" aria-valuemax="100"><svg viewBox="0 0 26 26" fill="none" stroke-linecap="round"><path d="M5.2 20.8a11 11 0 1 1 15.6 0" stroke="#1ED760" stroke-opacity=".22" stroke-width="2"/><path class="lvl" d="M5.2 20.8a11 11 0 1 1 15.6 0" pathLength="100" stroke="#1ED760" stroke-width="2" stroke-dasharray="0 200"/><g class="dial"><circle cx="13" cy="13" r="7.4" fill="#0b2a2a" stroke="#1ED760" stroke-opacity=".6"/><path d="M13 7.6v3.6" stroke="#e8fbff" stroke-width="2"/></g></svg></span><span class="npb splogo" data-a="sp" title="open Spotify in the big window">SPL</span></div><div id="tabs"></div><div id="say" class="say"></div><div id="pill">↓ new output</div><div id="hud"></div><div id="todo"></div><div id="spin"></div><div id="ask"></div><div id="queue"></div><div id="pick"></div><div id="cheat"></div><div id="inrow"><div id="isz" title="drag to resize"></div><span id="prompt">&gt;</span><textarea id="in" rows="1"></textarea><span id="sug" title="use the suggestion (→ or Tab)">→</span></div><div id="foot"><span id="fl"></span><span id="fr"></span></div></div>
 <script src="exit.js"></script><script src="walkman.js"></script><script src="models.js"></script>
 <script>
 addEventListener('error', e => console.log('[page error]', e.message, 'line', e.lineno));
 addEventListener('unhandledrejection', e => console.log('[page error] promise', e.reason?.message || e.reason));
 const bubble = document.getElementById('bubble');
+document.getElementById('bubble').after(document.getElementById('menu'));   // same for the menus: Windows took every click on what hangs over the stage or the title bar for a drag
 document.getElementById('grip').after(document.getElementById('head'), document.getElementById('run'));   // header after the stage: Chromium applies drag regions in page order, so a later drag (the big window's stage) beats the header buttons' no-drag
 let say = document.getElementById('say');   // the log of the tab whose state is loaded (see inTab)
 const hud = document.getElementById('hud'),
@@ -740,7 +747,7 @@ function hideBubble() {                          // play the glitch-out, then re
   closeMenu(); window.PANEL?.close(false); window.EQ?.close(); endNudge(); inp.style.display = 'none'; if (!busy) setMood('idle');   // his side-line goes with the chat
   if (!bubble.classList.contains('show') || bubble.classList.contains('out')) return;
   cc.focusBack(true);                              // at once, not after the animation
-  bubble.classList.add('out'); boxFx('out', () => { if (bubble.classList.contains('out')) { bubble.classList.remove('show', 'out'); if (cfg.noAvatar && pinned && !locked) { pinned = false; cc.unpin(); } } });   // with him, drawCopy unpins once he has left
+  bubble.classList.add('out'); boxFx('out', () => { if (bubble.classList.contains('out')) { bubble.classList.remove('show', 'out'); talking = false; chatLook(); if (cfg.noAvatar && pinned && !locked) { pinned = false; cc.unpin(); } } });   // with him, drawCopy unpins once he has left
 }
 const GREET = {"neutral": {"m": ["Morning! What can I help with?", "Good morning. What are we working on?", "Morning. What's first today?", "Hey, early start. What do you need?", "Morning! Coffee first, or straight to it?", "Good morning. What's on the list?", "Up and running. What's the plan?", "Morning. Ready when you are.", "Fresh start. What are we tackling?", "Morning! Anything I can take off your plate?"],
     "a": ["Hi! What can I help with?", "Afternoon. What do you need?", "Hey. What are we doing?", "Good afternoon. What's up?", "Afternoon! How's the day going?", "Hey there. Need a hand with something?", "What's next on the list?", "Back again. What can I do?", "Afternoon. Ask away.", "Hey! What are we working on?"],
@@ -791,19 +798,23 @@ setInterval(() => {   // every ~45-90 s of a quiet open chat (not typing, not wo
 function openInput() { endCameo(); wakeLoop();
   if (!appMode && (!bubble.classList.contains('show') || bubble.classList.contains('out'))) arrive();
   if (alertOn) endAlert();
-  if (!tab().greeted && !busy && !tab().setup && !cfg.noAvatar) { tab().greeted = true; cur = null; placeholder = false; speak(tab().greetLine = greet()); }   // hello once per conversation (remembered so the model knows what it said)
+  chatLook();
+  if (!tab().greeted && !busy && !tab().setup && !cfg.noAvatar && !document.body.classList.contains('nochat')) { tab().greeted = true; cur = null; placeholder = false; speak(tab().greetLine = greet()); }   // hello once per conversation (remembered so the model knows what it said)
   showBubble(); inp.style.display = 'block'; inp.focus();
   if (!busy) { setMood('listen'); if (!target) { tag.textContent = '//LISTENING'; } }
 }
 
 let cfg = {}, voiceTurn = false;
+let talking = false;   // chat box off, but something needs it: it shows until the box closes
+const chatLook = need => { talking = !!cfg.noChat && (talking || !!need || anyBusy()); const off = !!cfg.noChat && !talking; if (off !== document.body.classList.contains('nochat')) { document.body.classList.toggle('nochat', off); place(); } if (off && appMode && !cfg.claudeWeb && !document.body.classList.contains('sp') && window.PANEL && !PANEL.isOpen()) PANEL.open('apps'); };
 cc.on('settings', s => { if (appMode && s.claudeWeb && !cfg.claudeWeb) setTimeout(() => nudge(CP() ? 'claude.ai is a web page, choom: run it with your mouse. Keys go straight to the page.' : 'claude.ai is a web page: use your mouse in there. Arrow keys and WASD go to the page.', false, 5000), 400);   // switching to claude.ai: keyboard nav stops at the web page
-  applyModels(s.modelNews); cfg = s; modeLook(); avatarLook(); document.body.classList.toggle('cw', !!s.claudeWeb); const p = s.provider || 'claude'; document.getElementById('mdl').textContent = (p === 'claude' ? modelShort(s.model || 'haiku') : (s.pmodel || {})[p] || p).toUpperCase() + ' · ' + (s.style || 'neutral').toUpperCase(); });
+  applyModels(s.modelNews); if (s.noChat && !cfg.noChat) talking = false; cfg = s; modeLook(); avatarLook(); chatLook(); document.body.classList.toggle('cw', !!s.claudeWeb); const p = s.provider || 'claude'; document.getElementById('mdl').textContent = (p === 'claude' ? modelShort(s.model || 'haiku') : (s.pmodel || {})[p] || p).toUpperCase() + ' · ' + (s.style || 'neutral').toUpperCase(); });
 // screen vision: the menu / hotkey grabs the screen; the next question carries the screenshot's path for him to read
 let shot = null;
 // model / provider changed (menu, "switch to ...", or Claude's set_model): a small line in the chat says so
 let lastModel = null;
 cc.on('settings', s => {
+  document.body.classList.toggle('web', !!s.claudeWeb);
   const p = s.provider || 'claude', mk = p === 'claude' ? 'CLAUDE ' + modelShort(s.model || 'haiku').toUpperCase() : p.toUpperCase() + ((s.pmodel || {})[p] ? ' · ' + s.pmodel[p].toUpperCase() : '');
   if (lastModel && mk !== lastModel) { line('sys', '⟳ switched to ' + mk); say.scrollTop = 1e9; }
   lastModel = mk;
@@ -814,7 +825,7 @@ cc.on('ocr-text', t => {   // cursor menu "Copy out the text": read by Windows O
   line('sys', '⧉ Copied (read on this PC, no AI):\n' + t); say.scrollTop = 1e9;
 });
 cc.on('quick-ask', d => {
-  if (!appMode && !bubble.classList.contains('show')) openInput();
+  chatLook(true); if (!appMode && !bubble.classList.contains('show')) openInput();
   if (!d.q) { if (d.img) attachPath(d.img); if (d.add) addQuote(d.add); return inp.focus(); }   // "add to chat": attached, not sent
   if (d.img) shot = d.img; if (!busy) tab().replace = d.paste || 0; ask(d.q);
 });
@@ -853,7 +864,7 @@ function renderTabs(fresh) {
   requestAnimationFrame(() => tabsEl.querySelector('.tb.on')?.scrollIntoView({ inline: 'nearest', block: 'nearest' }));   // the active tab is always in view
   const needs = tabList.some(t => (t.id === loaded ? asks : t.s?.asks)?.length); document.body.classList.toggle('needs', needs);
   if (!needs && nudgeNeed) endNudge();   // a tab waits on an answer: '!' in the title bar, tabs and menu
-  tabsEl.innerHTML = tabList.map(t => `<div class="tb ${t.id === tabOn ? 'on' : ''} ${t.id === fresh ? 'new' : ''} ${(t.id === loaded ? busy : t.s?.busy) ? 'busy' : ''} ${t.unread ? 'unread' : ''} ${(t.id === loaded ? asks : t.s?.asks)?.length ? 'wait' : ''}" data-id="${t.id}"><span>${esc(t.title)}</span><b class="x" data-x="${t.id}">×</b></div>`).join('') + (tabList.length < MAX_TABS ? '<div class="add" title="new chat (Ctrl+T)">+</div>' : '') + '<div class="chips"><button data-p="pc" title="PC health" aria-label="PC health"><svg viewBox="0 0 16 16"><path d="M1 8.5h3.2l1.6-4.5 3 8.5 2-6 1 2H15"/></svg></button><button data-p="vis" title="Graphics" aria-label="Graphics"><svg viewBox="0 0 16 16"><path d="M2 6.5v3M5 3.5v9M8 5.5v5M11 2v12M14 6v4"/></svg></button></div>'; window.PANEL?.look();
+  tabsEl.innerHTML = tabList.map(t => `<div class="tb ${t.id === tabOn ? 'on' : ''} ${t.id === fresh ? 'new' : ''} ${(t.id === loaded ? busy : t.s?.busy) ? 'busy' : ''} ${t.unread ? 'unread' : ''} ${(t.id === loaded ? asks : t.s?.asks)?.length ? 'wait' : ''}" data-id="${t.id}"><span>${esc(t.title)}</span><b class="x" data-x="${t.id}">×</b></div>`).join('') + (tabList.length < MAX_TABS ? '<div class="add" title="new chat (Ctrl+T)">+</div>' : '') + '<div class="chips"><button data-p="apps" title="Apps" aria-label="Apps"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="2"/><circle cx="8" cy="2.8" r="1.5"/><circle cx="12.6" cy="5.4" r="1.5"/><circle cx="12.6" cy="10.6" r="1.5"/><circle cx="8" cy="13.2" r="1.5"/><circle cx="3.4" cy="10.6" r="1.5"/><circle cx="3.4" cy="5.4" r="1.5"/></svg><span>APPS</span></button></div>'; window.PANEL?.look();
 }
 function leaveTab() { finishTyping(); stash(tab()); tab().draft = inp.value; say.style.display = 'none'; dropAttachment(); }
 function enterTab(t) {   // each tab keeps its own draft: the box never carries text into another tab
@@ -908,7 +919,7 @@ function finishPicker(t) {
   if (newProv) cc.act('provider', pick.provider);   // main handles these in order: provider first, so the model lands on it
   if (newProv || pick.model !== curModel(pick.provider)) cc.act('model', pick.model);
   if (pick.style !== cfg.style) { cfg.style = pick.style; cc.act('style', pick.style); }   // cfg now, so the greeting uses the new voice
-  if (!t.greeted && t.id === tabOn && !cfg.noAvatar) { t.greeted = true; cur = null; placeholder = false; speak(t.greetLine = greet()); }
+  if (!t.greeted && t.id === tabOn && !cfg.noAvatar && !document.body.classList.contains('nochat')) { t.greeted = true; cur = null; placeholder = false; speak(t.greetLine = greet()); }
   inp.focus();
 }
 function switchTab(id) {
@@ -938,7 +949,7 @@ tabsEl.addEventListener('click', e => {
 tabsEl.addEventListener('wheel', e => { e.preventDefault(); tabsEl.scrollBy({ left: e.deltaY + e.deltaX, behavior: 'smooth' }); }, { passive: false });   // wheel scrolls the tabs sideways
 tabsEl.addEventListener('auxclick', e => { const t = e.target.closest('.tb'); if (e.button === 1 && t) closeTab(+t.dataset.id); });   // middle-click closes
 addEventListener('keydown', e => {
-  if (!e.ctrlKey || !bubble.classList.contains('show')) return;
+  if (!e.ctrlKey || !bubble.classList.contains('show') || document.body.classList.contains('nochat')) return;
   if (e.key.toLowerCase() === 't' && !e.shiftKey) { e.preventDefault(); newTab(); }   // Ctrl+Shift+T = todo list (cli.js)
   if (e.key.toLowerCase() === 'w') { e.preventDefault(); closeTab(tabOn); }
   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {          // Ctrl+<- / -> : previous / next tab (wraps around)
@@ -990,7 +1001,7 @@ function ask(q, viaVoice, queued, now, addTo) { endCameo();    // now: Ctrl+Ente
   }
   // a queued message going out leaves the box (your next draft) alone
   if (!bg) { if (!queued) inp.value = ''; voiceTurn = viaVoice; tag.textContent = '//PROCESSING'; hud.textContent = viaVoice ? '◂ voice' : ''; }
-  busy = true; setMood('think');
+  busy = true; chatLook(true); setMood('think');
   if (tab().title === 'new chat') { tab().title = q.slice(0, 18); renderTabs(); }
   finishTyping();                                // a greeting/answer still typing out shows in full, not cut off
   const me = queued || meEl(q + (shot ? '  [screen]' : '')); say.appendChild(me); renderQueue();
@@ -1045,7 +1056,7 @@ function report(force) {
     lastEng = engaged; lastCopy = copy; cc.state({ mood, mouth: false, engaged, copy }); }
 }
 
-cc.on('open', () => { openInput(); arrive(); });   // the hotkey: he shows himself even if the chat was already open
+cc.on('open', i => { if (i && !gone() && !appMode) { ice = i; copyGlitch = 0; } openInput(); arrive(); });   // the hotkey: he shows himself even if the chat was already open
 // new conversation: old lines slide up and dissolve, a thin cyan scan line sweeps down, the tag flickers
 cc.on('reset', () => {
   tab().greeted = false; tab().title = 'new chat'; renderTabs(); dropAttachment(); target = ''; cur = null; hud.textContent = ''; busy = false; setMood('idle');
@@ -1067,7 +1078,7 @@ function answerAsk(how) {
   if (a.tool === 'ExitPlanMode' && how !== 'deny') setMode('default');   // plan approved: out of plan mode
   if (how === 'deny') inp.focus();               // "No, and tell Claude what to do differently": type it now
 }
-cc.on('approve', (a, id) => inTab(id, () => { asks.push(a); if (bubble.classList.contains('show')) nudge((CP() ? 'Need your call' : 'Need your answer') + (bg ? ' · ' + tab().title : '') + (CP() ? ', choom.' : '.'), true); if (!bg) showAsk(); }));
+cc.on('approve', (a, id) => inTab(id, () => { asks.push(a); chatLook(true); if (bubble.classList.contains('show')) nudge((CP() ? 'Need your call' : 'Need your answer') + (bg ? ' · ' + tab().title : '') + (CP() ? ', choom.' : '.'), true); if (!bg) showAsk(); }));
 askBox.addEventListener('click', e => { const o = e.target.closest('.o'); if (o) answerAsk(o.dataset.how); });
 
 cc.on('tool', (t, id) => inTab(id, () => {
@@ -1134,7 +1145,7 @@ cc.on('wp-box', d => { if (cfg.noAvatar) { if (d.pose) { wpPose = d.pose; wpFlip
 let appMode = false;
 // claude.ai's still picture while the ☰ menu is open (main: freezeClaude); the menu (z-index 10) draws over it
 cc.on('claude-shot', s => { const im = document.getElementById('cshot'); im.classList.remove('fxin', 'fxout'); if (!s) { im.style.display = 'none'; im.removeAttribute('src'); return; }
-  im.src = s.url; Object.assign(im.style, { left: s.b.x + 'px', top: s.b.y + 'px', width: s.b.width + 'px', height: s.b.height + 'px', display: 'block' });
+  if (s.url) im.src = s.url; else im.removeAttribute('src'); Object.assign(im.style, { background: '#06122e' }, { left: s.b.x + 'px', top: s.b.y + 'px', width: s.b.width + 'px', height: s.b.height + 'px', display: 'block' });
   if (s.fx) { void im.offsetWidth; im.classList.add('fx' + s.fx); }
   if (s.fx === 'out') { chatIn(); setTimeout(() => { if (im.classList.contains('fxout')) { im.style.display = 'none'; im.classList.remove('fxout'); } }, 170); } });
 function chatIn() { for (const id of ['say', 'inrow', 'tabs']) { const e = document.getElementById(id); if (!e) continue; e.classList.remove('vin'); void e.offsetWidth; e.classList.add('vin'); setTimeout(() => e.classList.remove('vin'), 200); } }
@@ -1154,7 +1165,8 @@ cc.on('appout', () => { copyGlitch = performance.now() + 300; wakeLoop(); goAway
 // every opening: he teleports in and waves, whatever hid him before
 function arrive() {
   if (gone()) return;
-  him.style.visibility = ''; const now = performance.now(); if (now < cameoUntil) return;   // already waving / saying something
+  him.style.visibility = ''; if (ice) return;   // frozen: no wave
+  const now = performance.now(); if (now < cameoUntil) return;   // already waving / saying something
   copyGlitch = now + 300; cameoPose = 'wave'; cameoUntil = now + 2300; wakeLoop();
 }
 // back in the small window (docked): he teleports in at his spot, then the chat box appears
@@ -1165,10 +1177,11 @@ cc.on('app', on => { called = on; goT.forEach(clearTimeout); stageCache = null; 
   if (on) { void document.body.offsetWidth; document.body.classList.add('appin'); him.style.visibility = 'hidden';
     setTimeout(() => { document.body.classList.remove('appin'); if (!appMode) return; stageCache = null; arrive(); }, 420); }   // measured fresh once the window has settled
   else him.style.visibility = '';
-  appMode = on; document.body.classList.toggle('app', on); copyGlitch = performance.now() + 300;   // he glitches into his new spot
-  if (on) document.getElementById('stage').append(npEl); else document.getElementById('tabs').before(npEl);   // the mini Spotify bar: in his stage in the big window
+  appMode = on; document.body.classList.toggle('app', on); window.PANEL?.app(on); copyGlitch = performance.now() + 300;   // he glitches into his new spot
+  if (on) document.getElementById('stage').append(npEl); else document.getElementById('tabs').before(npEl); if (on) document.querySelector('#win .cllogo').after(gbtn); else document.getElementById('cbtn').before(gbtn);   // MODE: in the title bar there, so it's in reach from every app
+    // the mini Spotify bar: in his stage in the big window
   if (on) { for (const k of ['left', 'right', 'top', 'bottom']) bubble.style[k] = ''; bubble.classList.remove('out', 'below', 'flip'); bubble.classList.add('show'); openInput();
-    if (!localStorage.neonBigIntro) setTimeout(() => appMode && nudge(BIG_INTRO[CP() ? 1 : 0], false, 9000) && (localStorage.neonBigIntro = 1), 700); }   // first time only: what the big window adds
+    if (!localStorage.neonBigIntro) setTimeout(() => appMode && !window.PANEL?.isOpen() && !document.body.matches('.sp, .web') && nudge(BIG_INTRO[CP() ? 1 : 0], false, 9000) && (localStorage.neonBigIntro = 1), 700); }   // first time only: what the big window adds
   else {                                       // closed: gone at once, no glitch-out of him or the box; the wallpaper has him again
     wbox = homeBox; wboxT = performance.now(); copyOn = false; copyLeave = 0; him.style.display = 'none'; closeMenu();   // straight back to his remembered spot
     bubble.classList.remove('show', 'out', 'holo-in', 'holo-out'); inp.style.display = 'none'; if (!anyBusy()) setMood('idle'); report(true); place();
@@ -1178,12 +1191,14 @@ let beatAt = -1e9; cc.on('beat', () => beatAt = performance.now());   // app mod
 cc.on('wp-pose', d => { if (d.pose) { wpPose = d.pose; wpFlip = !!d.flip; } });
 document.getElementById('pop').addEventListener('click', () => cc.app(appMode ? 'dock' : 'on'));
 document.getElementById('win').addEventListener('click', e => { const p = e.target.closest('[data-p]')?.dataset.p; if (p) return PANEL.open(p); const w = e.target.closest('[data-w]')?.dataset.w, sp = document.body.classList.contains('sp');
-  if (PANEL.isOpen() && (w === 'spotify' || w === 'claude')) { PANEL.close(false); if (w === 'spotify' ? sp : cfg.claudeWeb && !sp) return; }   // already under the panel: closing that is enough
+  if (PANEL.isOpen() && (w === 'spotify' || w === 'claude')) { const under = w === 'spotify' ? sp : cfg.claudeWeb && !sp; if (w === 'claude') document.body.classList.add('web'); if (w === 'claude' || under) PANEL.close(false); if (!under) cc.app(w === 'claude' ? 'claudeai' : w); return; }   // already under the panel: closing that is enough
   if (w === 'menu') return toggleMenu(); if (w === 'need') return goNeed(); if (w) cc.app(w); });
+// Windows learns where the buttons are while the opening glitch still skews them, and keeps that: a layout change of a hair makes the page tell it again
+addEventListener('animationend', e => { if (appMode && /^(mIn|panIn)$/.test(e.animationName)) { const w = document.getElementById('win').style; w.paddingRight = w.paddingRight ? '' : '.1px'; } });
 // full screen (big window only): □ in the title bar, F11, or double-click the title bar; the icon shows which way it goes
 const maxBtn = document.querySelector('#win [data-w=max]');
 cc.on('max', on => { document.body.classList.toggle('max', !!on); maxBtn.firstChild.textContent = on ? '❐' : '□'; maxBtn.title = on ? 'back to window size (F11)' : 'full screen (F11)'; });
-document.getElementById('win').addEventListener('dblclick', e => { if (!e.target.closest('[data-w], [data-p]')) cc.app('max'); });
+document.getElementById('win').addEventListener('dblclick', e => { if (!e.target.closest('[data-w], [data-p], #gbtn')) cc.app('max'); });
 addEventListener('keydown', e => { if (e.key === 'F11' && appMode) { e.preventDefault(); cc.app('max'); } });
 for (const id of ['grip', 'griptl']) document.getElementById(id).addEventListener('mousedown', e => { if (e.button === 0) { e.preventDefault(); cc.resize(true, id === 'griptl'); } });
 addEventListener('mouseup', () => appMode && cc.resize(false));
@@ -1273,7 +1288,10 @@ addEventListener('contextmenu', e => { e.preventDefault(); if (overHim(e)) cc.ac
 // ---- the styled right-click menu (main sends the current settings; choices go back as cc.act) ----
 const menuEl = document.getElementById('menu'), mbtn = document.getElementById('mbtn');   // ☰ dropdown in the chat bubble
 const gbtn = document.getElementById('gbtn'), wmenu = document.getElementById('wmenu'), anchor = () => ['modes', 'night', 'focus'].includes(mview) ? gbtn : appMode ? wmenu : mbtn;   // app mode: the title bar's ☰
-const toggleMenu = () => menuEl.classList.contains('show') ? closeMenu() : cc.menu();
+// one menu at a time: whatever opens puts the others away first. k = the one that opens
+const solo = k => { if (k !== 'menu') closeMenu(); if (k !== 'eq') window.EQ?.close(); if (k !== 'panel' && !window.PANEL?.page()) window.PANEL?.close(false); if (k !== 'mini' && miniOn) cc.call('spmini', { op: 'close' }); };
+const askMenu = (v, mine) => { if (menuEl.matches('.show:not(.out)')) { const same = mine(); closeMenu(); if (same) return; } solo('menu'); nextView = v; cc.menu(); };
+const toggleMenu = () => askMenu('', () => anchor() !== gbtn);
 mbtn.addEventListener('click', toggleMenu);
 const up = t => t.toUpperCase();
 let lastMenu = null, pend = null, mview = '', nextView = '';   // mview: '' = settings, 'models' = the Models page, 'modes' = the header's mode drop-down, 'focus' = the block list   // pend: provider + model being looked at; applied only by Confirm, dropped when the menu closes
@@ -1297,11 +1315,11 @@ function renderModels(m) {
 const MOON = '<svg class="moon" viewBox="0 0 16 16"><path fill="currentColor" d="M9.6 1.2a6.9 6.9 0 1 0 5.2 9.3 5.7 5.7 0 0 1-5.2-9.3z"/></svg>', PAD = '<svg viewBox="0 0 16 10" shape-rendering="crispEdges"><path fill="currentColor" d="M3 1h10v1h1v1h1v5h-1v1h-3v-1h-1v-1h-4v1h-1v1h-3v-1h-1v-5h1v-1h1z"/><path fill="#061029" d="M4 3h1v1h1v1h-1v1h-1v-1h-1v-1h1zM11 3h1v1h-1zM12 5h1v1h-1z"/></svg>';
 const modeNow = () => cfg.focus ? 'focus' : gameOn ? 'game' : 'off';
 function modeLook() { const k = modeNow(); document.body.classList.toggle('focusm', k === 'focus'); gbtn.innerHTML = ({ focus: MOON, game: PAD }[k] || 'MODE') + '<i>▾</i>'; gbtn.setAttribute('aria-label', 'Mode: ' + k); }
-gbtn.onclick = e => { e.stopPropagation(); if (menuEl.matches('.show:not(.out)')) { const mine = mview === 'modes'; closeMenu(); if (mine) return; } nextView = 'modes'; cc.menu(); };
+gbtn.onclick = e => { e.stopPropagation(); askMenu('modes', () => mview === 'modes'); };
 function renderModes(m) {
   const k = modeNow(), row = (v, ic, name, t, off) => `<div class="it md${k === v ? ' on' : ''}${off ? ' off' : ''}" data-act="mode" data-v="${v}" role="menuitemradio" aria-checked="${k === v}" title="${t}"><span class="ic">${ic}</span>${name}</div>`;
   menuEl.innerHTML = '<div class="hd">' + EXIT() + '//MODES</div>' + row('off', '○', 'Normal', 'No mode') + row('focus', MOON, 'Focus', 'Mutes notifications, blocks the apps on your list, darkens what is behind the chat. For a set time, type .focus 50') +
-    row('game', PAD, 'Game', appMode ? 'Not in the big window' : 'Chat, usage + Spotify only, Haiku-class models, no local models', appMode) +
+    row('game', PAD, 'Game', (appMode ? 'Goes back to the small chat. ' : '') + 'Chat, usage + Spotify only, Haiku-class models, no local models') +
     `<div class="sep"></div><div class="it" data-act="vig" role="switch" aria-checked="${!!cfg.vignette}" title="Darkens the edges of the screen over every app, and everything behind the chat while you're in it. Focus mode switches this on, and back to how it was afterwards">Vignette <span class="sw${cfg.vignette ? ' on' : ''}">${cfg.vignette ? 'ON' : 'OFF'}</span></div>` +
     (v => `<div class="it" data-act="nnow" role="switch" aria-checked="${v.on}" title="A warmer screen, right now, whatever the schedule says. On lasts until you wake up, off until bedtime">Night Shift${v.until ? ` <small class="til">till ${new Date(v.until).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</small>` : ''} <span class="sw${v.on ? ' on' : ''}">${v.on ? 'ON' : 'OFF'}</span></div>`)(m.night ||= { on: false, until: 0 }) +
     '<div class="sep"></div><div class="it" data-act="fapps">Focus: blocked apps</div><div class="it" data-act="night">Bedtime schedule</div><div class="sep"></div><div class="sec">SCREEN BRIGHTNESS</div>' +
@@ -1356,6 +1374,7 @@ menuEl.addEventListener('input', e => { if (e.target.id === 'fq') { fq = e.targe
   if (e.target.id === 'brt') { lastMenu.bright = +e.target.value; e.target.nextElementSibling.textContent = e.target.value + '%'; cc.call('bright', +e.target.value); } });
 // the ☰ menu's switches: name, what it does, is it on, the settings once it's flipped
 const SWS = {
+  talk: ['Chat box', 'The box you type to him in. Off = just the music strip and the apps. Asking by voice or from the cursor menu still shows it', s => !s.noChat, s => ({ ...s, noChat: !s.noChat })],
   avatar: ['Avatar', 'xxtremegoku himself. Off = plain boxes, and only messages you need', s => !s.noAvatar, s => ({ ...s, noAvatar: !s.noAvatar })],
   float: ['Float in space', 'He drifts weightless about the wallpaper, with or without music, instead of changing poses. Click him for a push', s => !!s.float, s => ({ ...s, float: !s.float })],
   vinyl: ['Vinyl sound', 'With Cover Sculpture on, Spotify plays through the record: grab it and turn it. Clockwise is faster, anticlockwise backwards. The sound runs a few seconds behind Spotify', s => !!s.vinyl, s => ({ ...s, vinyl: !s.vinyl })],
@@ -1384,7 +1403,7 @@ function renderMenu(m) {
     (changed ? `<div class="it go" data-act="confirm">CONFIRM · ${up(m.providers[p])}${pend.model ? ' · ' + esc(up((models.find(x => x[0] === pend.model) || [, pend.model])[1])) : ''}${restyle ? ' · ' + up(pend.style) + ' STYLE' : ''}</div>` : '') +
     '<div class="sep"></div>' +
     (G ? '<div class="it off">Models &amp; updates · off in game mode</div>' : `<div class="it" data-act="models">Models &amp; updates${(m.updates || []).length ? ` <span class="cnt">${m.updates.length}</span>` : ''}</div>`) +
-    '<div class="sep"></div>' + swRow('avatar', m.st) + (m.st.noAvatar ? '' : swRow('float', m.st)) + swRow('vinyl', m.st) + swRow('clear', m.st) + (m.st.clear ? `<label class="rng"><span>Opacity</span><input type="range" id="clr" min="15" max="100" value="${m.st.clearAt || 45}" aria-label="Opacity of the apps"><b>${m.st.clearAt || 45}%</b></label>` : '') +
+    '<div class="sep"></div>' + swRow('talk', m.st) + swRow('avatar', m.st) + (m.st.noAvatar ? '' : swRow('float', m.st)) + swRow('vinyl', m.st) + swRow('clear', m.st) + (m.st.clear ? `<label class="rng"><span>Opacity</span><input type="range" id="clr" min="15" max="100" value="${m.st.clearAt || 45}" aria-label="Opacity of the apps"><b>${m.st.clearAt || 45}%</b></label>` : '') +
     '<div class="it" data-act="restart">Restart</div><div class="it quit" data-act="quit">Quit</div>';
   placeMenu();
 }
@@ -1566,6 +1585,11 @@ cc.on('cameo', t => {
     cameoEl.style.top = Math.max(V[1] + 4, wbox[1] - 8 * S - cameoEl.offsetHeight) + 'px'; keepOnScreen(cameoEl); }; placeLine();
   clearTimeout(cameoT); cameoT = setTimeout(() => { cameoEl.classList.remove('on'); delete cameoEl.dataset.kind; }, 4700);
 });
+// thrown about when the chat was opened: he's in a block of ice, and breaks out of it. ice = { at, ang, flip } from the wallpaper, which started it
+let ice = null; const iceEl = document.createElement('canvas'); iceEl.id = 'ice'; iceEl.style.cssText = 'position:absolute;display:none;pointer-events:none'; him.after(iceEl); const thaw = () => { ice = null; iceEl.style.display = 'none'; };
+// the Apps menu is open: he stands (or floats) looking at his watch. wristW = how far his arm is up
+let wrist = false, wristW = 0, wristT = 0, posed = '';
+const wristUp = on => { if (on !== wrist) { wrist = on; wristT = performance.now(); wakeLoop(); } };
 function drawCopy(now) {
   if (appMode) wbox = stageCache ||= stageBox();   // measured once per layout change, not every frame
   else if (wbox) homeBox = wbox;                   // keep the memory current (drags move wbox)
@@ -1575,10 +1599,10 @@ function drawCopy(now) {
   // the chat's own open/close animation never touches him; while the chat is open he stays frozen in place
   const want = !!wbox && now >= copyHold && !gone() && (locked || bubble.classList.contains('show') || now < cameoUntil);   // chat open: always drawn here, so focus changes never swap him with the wallpaper
   // he teleports in when the chat opens and out when it closes (his normal 300 ms glitch); after a drag he then goes home to the wallpaper
-  if (!want && copyOn) {
+  if (!want && copyOn) { if (ice) thaw();
     if (!copyLeave) copyLeave = now + 300;   // he always glitches out first; the wallpaper then glitches him back in (walkman.js handBack)
     if (now >= copyLeave) { copyLeave = 0; copyOn = false; him.style.display = 'none'; if (pinned && !locked) { pinned = false; cc.unpin(); } return; }
-  } else if (want && !copyOn) { copyOn = true; copyLeave = 0; copyGlitch = now + 300; him.style.display = 'block'; }
+  } else if (want && !copyOn) { copyOn = true; copyLeave = 0; if (!ice) copyGlitch = now + 300; him.style.display = 'block'; }
   else if (want) copyLeave = 0;                    // reopened mid-teleport: stay
   if (!copyOn || !wbox) return;
 const UP = 30;                                  // art px of headroom above him: the ball flies up to ~26 px
@@ -1589,8 +1613,11 @@ const UP = 30;                                  // art px of headroom above him:
   // pixel art moves in ~150 ms steps: 30 redraws/s is plenty (was every monitor frame, up to 144/s). Glitches stay full rate
   const glitching = copyLeave > now || shootT > now || now < copyGlitch + 50;
   if (!glitching && now - (drawCopy.t || 0) < 33) return; drawCopy.t = now;
-  const on1 = now < cameoUntil - 300, space = cfg.float && !(on1 && cameoPose === 'bed'), pz = space ? 'float' : on1 ? cameoPose : MOOD_POSE[mood] || (appMode ? 'phone' : wpPose === 'float' ? 'phone' : wpPose), act = !space ? '' : on1 && cameoPose === 'wave' ? 'wave' : mood === 'think' ? 'rest' : 'drift';   // app window: standing, holding one earphone
-  const spr = walkmanFrame({ pose: pz, act, n: appMode && pz === 'phone' && now - beatAt < 110 ? 1 : 0, k: 1, now, t: now - bedAt, mouth: false });   // nod only on real beats: no music, he stands still
+  wristW = Math.max(0, Math.min(1, wristW + (wrist ? 1 : -1) * Math.min(60, now - wristT) / 260)); wristT = now; const looks = wrist || wristW > 0;
+  if (ice) { const e = Date.now() - ice.at; if (e > ICE.end) thaw(); else { const N = 104 * S; if (iceEl.width !== N) iceEl.width = iceEl.height = N; iceEl.style.display = 'block'; iceEl.style.left = wbox[0] + 24 * S - N / 2 + 'px'; iceEl.style.top = wbox[1] + 20 * S - N / 2 + 'px'; const c = iceEl.getContext('2d'); c.clearRect(0, 0, N, N); iceDraw(c, N / 2, N / 2, S, ice, e); if (e < ICE.burst) return hx.clearRect(0, 0, w, him.height); } }
+  const on1 = now < cameoUntil - 300, space = cfg.float && !(on1 && cameoPose === 'bed'), pz = space ? 'float' : looks ? 'watch' : on1 ? cameoPose : MOOD_POSE[mood] || (appMode ? 'phone' : wpPose === 'float' ? 'phone' : wpPose), act = !space ? '' : looks ? 'watch' : on1 && cameoPose === 'wave' ? 'wave' : mood === 'think' ? 'rest' : 'drift';   // app window: standing, holding one earphone
+  if (pz !== posed) { if ((pz === 'watch' || posed === 'watch') && /lay|couch|sleep|bed|kneel/.test(pz + posed)) copyGlitch = now + 300; posed = pz; }   // lying or sitting: he teleports to his feet and back
+  const spr = walkmanFrame({ pose: pz, act, w: wristW * wristW * (3 - 2 * wristW), n: appMode && pz === 'phone' && now - beatAt < 110 ? 1 : 0, k: 1, now, t: now - bedAt, mouth: false });   // nod only on real beats: no music, he stands still
   hx.clearRect(0, 0, w, him.height); hx.imageSmoothingEnabled = false; hx.save(); hx.translate(0, top);
   if (wpFlip) { hx.translate(w, 0); hx.scale(-1, 1); }
   if (space) { hx.translate(w / 2, h / 2 + Math.sin(now / 950) * 2 * S); hx.rotate((act === 'rest' ? -.95 : 0) + Math.sin(now / 1500) * .12); hx.translate(-w / 2, -h / 2); }   // weightless, but in one place
@@ -1724,7 +1751,9 @@ function seekBar(r, fail) { let t = 0;
 seekBar(npEl.querySelector('.npseek'));
 // volume knob: the turn shows at once, Spotify gets the newest value at most every 200 ms; for 3 s after a turn a poll may still carry the old volume, so keep ours
 const volEl = document.getElementById('npvol'), npmEl = document.getElementById('npm'); let volV = null, volAt = -1e9, volT = 0, volTxt = 0, volXY = 0;
-const volSay = (t, ms) => { npmEl.dataset.vol = t; clearTimeout(volTxt); volTxt = setTimeout(() => { delete npmEl.dataset.vol; }, ms); };
+const npSay = document.createElement('span'); npSay.className = 'npsay'; npSay.setAttribute('role', 'status'); npmEl.append(npSay);
+const volSay = (t, ms) => { npmEl.dataset.vol = npSay.textContent = t; for (let f = 11; f > 7; f--) { npSay.style.fontSize = f + 'px'; if (npSay.scrollHeight <= 30) break; }   // wraps, and shrinks until all of it fits beside the buttons
+  clearTimeout(volTxt); volTxt = setTimeout(() => { delete npmEl.dataset.vol; }, ms); };
 function volDraw(v) { volV = v; const na = v == null; volEl.classList.toggle('na', na); volEl.title = na ? 'this device has no volume control' : 'volume ' + Math.round(v) + '%: drag, scroll or arrow keys · right-click for the equalizer';
   volEl.setAttribute('aria-valuenow', Math.round(v || 0)); volEl.querySelector('.dial').style.transform = `rotate(${(v || 0) * 2.7 - 135}deg)`; volEl.querySelector('.lvl').setAttribute('stroke-dasharray', v ? v + ' 200' : '0 200'); volEl.querySelector('.lvl').style.opacity = v ? 1 : 0; }
 function volSet(v) { if (volV == null) return; volDraw(Math.max(0, Math.min(100, v))); volAt = performance.now(); volSay('VOL ' + Math.round(volV) + '%', 1200);
@@ -1794,13 +1823,13 @@ artClick(artEl);   // and the queue's big cover (sp.js)
 let warmT = 0; addEventListener('pointerover', e => { clearTimeout(warmT); if (e.target.closest?.('#npart, .spbignow img, .spzoom')) warmT = setTimeout(() => cc.call('art-warm'), 120); });   // pointing at a cover gets the viewer ready
 const npFlash = b => { if (!b) return; b.classList.remove('flash'); void b.offsetWidth; b.classList.add('flash'); };   // same flash for a click and a . command
 npEl.addEventListener('click', e => { const b = e.target.closest('[data-a]'), a = b?.dataset.a; if (!a || (a === 'sp' && document.body.classList.contains('game'))) return; npFlash(b);   // game mode: the logo is greyed out
-  if (a === 'sp') return npEl.classList.contains('mini') && !appMode ? npSend('play') : cc.app('spotify');   // folded logo = play in the bubble (boots the Spotify app if it's closed); the big window always opens the panel (no title-bar Spotify button now)
+  if (a === 'sp') return npEl.classList.contains('mini') && !appMode ? npSend('play') : window.PANEL?.isOpen() && document.body.classList.contains('sp') ? PANEL.close(false) : cc.app('spotify');   // folded logo = play in the bubble (boots the Spotify app if it's closed); the big window always opens the panel (no title-bar Spotify button now)
   npDo(a === 'toggle' ? (np && np.playing ? 'pause' : 'play') : a); });
 // right-click the logo: the small Spotify pops out of it, or goes back in (spmini.html; main.js places it, miniAt is where the chat was last time it was told)
 let miniOn = false, miniAt = ''; cc.on('spmini', on => { miniOn = on; spLogo.classList.toggle('on', on); }); cc.on('spmini-live', () => { lastAct = performance.now(); });
 const miniBox = () => ({ logo: (r => [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)])(spLogo.getBoundingClientRect()), box: [bubble.offsetLeft, bubble.offsetTop, bubble.offsetLeft + bubble.offsetWidth, bubble.offsetTop + bubble.offsetHeight], low: !bubble.classList.contains('below') });
 const miniTell = op => { const b = miniBox(), k = JSON.stringify(b); if (op === 'box' && k === miniAt) return; miniAt = k; cc.call('spmini', { op, ...b }); };
-spLogo.addEventListener('contextmenu', e => { e.preventDefault(); e.stopPropagation(); if (appMode || document.body.classList.contains('game')) return; npFlash(spLogo); miniTell('toggle'); });
+spLogo.addEventListener('contextmenu', e => { e.preventDefault(); e.stopPropagation(); if (appMode || document.body.classList.contains('game')) return; npFlash(spLogo); if (!miniOn) solo('mini'); miniTell('toggle'); });
 setInterval(() => { if (bubble.classList.contains('show')) cc.np(); }, 4000);
 // a . music command landed: flash the strip button it maps to; .queue "song": a card pops up under the strip, then flies into it
 cc.on('npfx', d => {
@@ -1843,6 +1872,6 @@ let loopT = 0;
 const wakeLoop = () => { if (loopT) { clearTimeout(loopT); loopT = 0; requestAnimationFrame(loop); } };   // chat opening: no 250 ms lag
 requestAnimationFrame(loop);
 </script>
-<script src="pc.js"></script><script src="panel.js"></script><script src="cli.js"></script>
+<script src="pc.js"></script><script src="stage-sets.js"></script><script src="stage.js"></script><script src="apps.js"></script><script src="panel.js"></script><script src="cli.js"></script>
 <script src="mix.js"></script><script src="eq.js"></script><script src="sp.js"></script>
 </body></html>

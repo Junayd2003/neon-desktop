@@ -5,7 +5,7 @@
   html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; user-select: none; }
   body { opacity: 0; background: #000; transition: opacity .4s ease; } body.on { opacity: 1; } body:not(.ui, .mouse) { cursor: none; }
   canvas { position: fixed; inset: 0; width: 100%; height: 100%; }
-  #bar { position: fixed; left: 50%; top: 28px; transform: translate(-50%, -8px); display: flex; align-items: center; gap: 12px; padding: 8px 12px; font: 13px 'Segoe UI', sans-serif; color: #dff6fb; background: rgba(6, 18, 46, .86); border: 1px solid rgba(0, 240, 255, .45); opacity: 0; transition: opacity .3s, transform .3s; pointer-events: none; }
+  #bar { position: fixed; left: 50%; top: 28px; transform: translate(-50%, -8px); display: flex; align-items: center; gap: 12px; padding: 8px 12px; font: 12px/1.4 Consolas, 'Cascadia Mono', monospace; color: #dff6fb; background: rgba(6, 18, 46, .86); border: 1px solid rgba(0, 240, 255, .45); opacity: 0; transition: opacity .3s, transform .3s; pointer-events: none; }
   .ui #bar { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; } #bar div { min-width: 190px; text-align: center; } #bar small { display: block; font-size: 11px; color: #8fb4c2; }
   button { padding: 5px 11px; font: inherit; cursor: pointer; color: #00F0FF; background: none; border: 1px solid rgba(0, 240, 255, .4); } button:is(:hover, :focus-visible) { color: #020713; background: #00F0FF; outline: none; }
   @media (prefers-reduced-motion: reduce) { body, #bar { transition: none; } }

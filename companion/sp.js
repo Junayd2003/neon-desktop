@@ -890,7 +890,7 @@
   vol.addEventListener('input', () => setVol(vol.value)); volDraw();
   $('.spmute').addEventListener('click', () => { if (+vol.value) { volWas = vol.value; setVol(0); } else setVol(volWas); });
   // equalizer (eq.js): its page here, the short list on a right-click of the volume; its messages go to the panel's own line while that's open
-  const goEq = () => { if (cur?.type !== 'eq') go({ type: 'eq' }); }; EQ.open = () => { if (!open()) cc.app('spotify'); goEq(); }; EQ.sayWith(t => open() && (say(t), true));
+  const goEq = () => { if (cur?.type !== 'eq') go({ type: 'eq' }); }; EQ.open = () => { if (!open()) cc.app('spotify'); else window.PANEL?.close(false); goEq(); }; EQ.sayWith(t => open() && (say(t), true));
   EQ.watch(k => { const b = $('.speqbtn'), on = !!k && k !== 'off'; b.classList.toggle('on', on); b.title = 'Equalizer: ' + EQ.label(k); });
   $('.speqbtn').addEventListener('click', goEq); for (const s of ['.spmute', '.spvol > input', '.speqbtn']) $(s).addEventListener('contextmenu', e => { e.preventDefault(); EQ.menu(e.currentTarget); });
   $('.spvol').addEventListener('wheel', e => { e.preventDefault(); setVol(+vol.value - Math.sign(e.deltaY) * 5); }, { passive: false });

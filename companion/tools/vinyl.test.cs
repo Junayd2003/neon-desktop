@@ -1,4 +1,4 @@
-// Silent: runs the record on numbers only, no sound device is opened.  csc /main:T vinyl.cs vinyl.test.cs && vinyl.exe
+// Silent: runs the record on numbers only, no sound device is opened.  csc /main:T vinyl.cs stage.cs vinyl.test.cs && vinyl.exe
 // The song is a fixed 400 Hz tone (its pitch in the output = the speed) and one that rises 30 Hz a second (= the place in the song)
 using System; using System.Diagnostics; using System.Reflection;
 static class T {

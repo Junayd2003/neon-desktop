@@ -69,7 +69,7 @@ window.EQ = (() => {     // on window: index.html asks EQ?.isOpen() before this 
   const box = document.createElement('div'); box.id = 'eqbox'; document.body.append(box); let outT = 0;
   const isOpen = () => box.matches('.show:not(.out)');
   function close() { if (!isOpen()) return; box.classList.add('out'); outT = setTimeout(() => { box.classList.remove('show', 'out'); box.innerHTML = ''; }, 160); }
-  function place(at) { clearTimeout(outT); box.classList.remove('out'); box.classList.add('show'); const w = box.offsetWidth, h = box.offsetHeight, r = at.getBoundingClientRect();
+  function place(at) { solo('eq'); clearTimeout(outT); box.classList.remove('out'); box.classList.add('show'); const w = box.offsetWidth, h = box.offsetHeight, r = at.getBoundingClientRect();
     box.style.left = Math.max(4, Math.min(innerWidth - w - 4, r.right - w + 4)) + 'px'; box.style.top = Math.max(4, Math.min(innerHeight - h - 4, r.bottom + 6 + h < innerHeight ? r.bottom + 6 : r.top - h - 6)) + 'px'; }
   async function menu(at) {
     if (isOpen()) return close(); await seed();

@@ -1,4 +1,4 @@
-// The two panels over the chat, opened from the tab row: PC health and Graphics (the visualiser, the hologram and what's on the wallpaper). The same button, × or Esc closes
+// The apps: one button opens them all, laid out like a smartwatch's (apps.js). PC health, the sound stage (stage.js) and Graphics (the visualiser, the hologram and what's on the wallpaper) open here, over the chat. The same button, × or Esc closes
 window.PANEL = (() => {
 let pcOut = false; cc.on('pc-out', v => { pcOut = v; look(); }); cc.call('pc-win', 'state')?.then?.(s => { pcOut = !!s; look(); });   // PC health is in its own window
 const box = document.createElement('div'); box.id = 'panel'; box.hidden = true; box.setAttribute('role', 'dialog'); bubble.append(box);
@@ -35,7 +35,7 @@ function visual(el) {
   const scenes = dim => { const x = cur(), row = v => [v.name, () => pick(v.id), v === x], l = L().filter(v => holo() || v.dim === dim); return [['AROUND THE ALBUM COVER'], ...l.filter(v => v.art).map(row), '-', [holo() ? 'SHAPES' : dim === 2 ? 'PATTERNS' : 'SPACE AND SHAPES'], ...l.filter(v => !v.art).map(row)]; };
   function frame(t) {
     raf = 0; if (dead) return; if (!bubble.classList.contains('show') || document.hidden) return close(false); raf = requestAnimationFrame(frame); if (t - last < 15) return; const dt = Math.min(.05, (t - last) / 1000); last = t;
-    if (ear) { quiet = ear.read() > .02 ? 0 : quiet + dt; note(); } const c = $('canvas'), w = Math.min(960, c.clientWidth), h = Math.round(w * c.clientHeight / (c.clientWidth || 1)); if (!w || !h) return; const now = w + 'x' + h, calm = now === size; size = now; if (calm && (c.width !== w || c.height !== h)) {   // not while the box is still growing
+    if (ear) { quiet = ear.read() > .02 ? 0 : quiet + dt; note(); } const c = $('canvas'), w = Math.min(appMode ? 1280 : 960, c.clientWidth), h = Math.round(w * c.clientHeight / (c.clientWidth || 1)); if (!w || !h) return; const now = w + 'x' + h, calm = now === size; size = now; if (calm && (c.width !== w || c.height !== h)) {   // not while the box is still growing
       c.width = w; c.height = h; V.size(w, h); }
     V.step(dt * slow, ear?.spec, ear?.wave); const x = c.getContext('2d'); x.clearRect(0, 0, w, h); V.draw(x, 0, 0, w, h);
   }
@@ -56,27 +56,42 @@ function visual(el) {
   return { tall: true, show, stop() { dead = true; cc.call('vis-menu', false); cancelAnimationFrame(raf); ear?.stop(); V?.end(); unart?.(); menu.end(); el.onclick = el.onpointerdown = el.oninput = el.onchange = null; inking = false; }, esc: () => menu.shut(true), key: (k, e) => menu.on ? menu.key(k) : e?.target.matches?.('input') ? false : e?.target.matches?.('.wheel') && /^Arrow/.test(k) ? turn(k) : V && (k === 'ArrowRight' ? (step(1), true) : k === 'ArrowLeft' && (step(-1), true)) };
 }
 
-const VIEWS = { pc: ['PC HEALTH', el => PCPANEL(el)], vis: ['GRAPHICS', visual] };
-const look = () => document.querySelectorAll('#tabs .chips button, #win [data-p]').forEach(b => { const v = b.dataset.p === on || b.dataset.p === 'pc' && pcOut; b.classList.toggle('on', v); b.setAttribute('aria-pressed', v); });
-const tall = () => bubble.style.setProperty('--tall', (on === 'vis' ? visH : 500) + 'px');
+const VIEWS = { apps: ['APPS', el => APPS(el, launch)], pc: ['PC HEALTH', el => PCPANEL(el)], vis: ['GRAPHICS', visual], stage: ['SOUND STAGE', el => STAGEPANEL(el)] };
+const look = () => { if (on) document.body.dataset.app = on; document.body.classList.toggle('inapp', !!on); btns(); };   // inapp: nothing of the big window is drawn behind an app (index.html)
+const btns = () => document.querySelectorAll('#tabs .chips button, #win [data-p]').forEach(b => { const v = !!on; b.classList.toggle('on', v); b.setAttribute('aria-pressed', v); });
+const tall = () => bubble.style.setProperty('--tall', (on === 'vis' ? visH : on === 'stage' ? 620 : 500) + 'px');
 // the mouse is on a button: what takes a moment is fetched now, so the panel opens with everything in it. Not opened after all: put away again
-function warm(k) { if (on === k) return; if (k === 'vis') return need().catch(() => {}); if (pcOut) return; clearTimeout(warmT); cc.call('health', { op: 'start' }); warmT = setTimeout(() => on === 'pc' || pcOut || cc.call('health', { op: 'stop' }), 4000); }
-document.addEventListener('pointerover', e => { const b = e.target.closest?.('#tabs .chips button, #win [data-p]'); if (b && !b.contains(e.relatedTarget)) warm(b.dataset.p); });
+function warm(k) { if (on === k) return; if (k === 'vis') return need().catch(() => {}); if (k !== 'pc' || pcOut) return; clearTimeout(warmT); cc.call('health', { op: 'start' }); warmT = setTimeout(() => on === 'pc' || pcOut || cc.call('health', { op: 'stop' }), 4000); }
+document.addEventListener('pointerover', e => { const b = e.target.closest?.('.agrid button'); if (b && !b.contains(e.relatedTarget)) warm(b.dataset.app); });
 // over claude.ai the panel can only be seen once that has made way: it comes in then
 const go = () => { box.style.animationPlayState = ''; }; cc.on('claude-shot', s => s && requestAnimationFrame(go));
+let due = '', dueT = 0, small = false, leaving = false;   // due: the app to open once the big window is there. small: it was opened from the small chat, so closing it goes back there
+const gone = () => { clearTimeout(outT); box.hidden = true; box.innerHTML = ''; };   // at once, without the glitch
+function app(big) { if (!big) { small = leaving = false; close(false); gone(); return; } if (!due) return; const k = due; due = ''; clearTimeout(dueT); small = true; if (!VIEWS[k]) { close(false); return gone(); } open(k); go(); setTimeout(() => on && box.querySelector('[data-x]')?.focus({ focusVisible: false }), 60); }
 function open(k) {
-  if (k === 'pc' && pcOut) return cc.call('pc-win', 'open');
-  if (on === k) return close(); if (!on) { from = document.activeElement; cc.app('panelon'); } const on0 = on; view?.stop(); closeMenu(); clearTimeout(outT); on = k; tall(); look();
+  if (k === 'pc' && pcOut) { close(false); return cc.call('pc-win', 'open'); }
+  if (leaving) return; if (on === k) return close(); if (!on) { from = document.activeElement; cc.app('panelon'); } const on0 = on; view?.stop(); solo('panel'); clearTimeout(outT); on = k; tall(); look(); wristUp(k === 'apps');
   if (!on0 && appMode && cfg.claudeWeb && !document.body.classList.contains('sp')) { box.style.animationPlayState = 'paused'; setTimeout(go, 250); }
   box.className = ''; box.dataset.k = k; box.hidden = false; box.setAttribute('aria-label', VIEWS[k][0].toLowerCase()); bubble.classList.add('paneled'); void box.offsetWidth;
-  box.innerHTML = `<div class="ptop">${EXIT('data-x')}<span>${VIEWS[k][0]}</span>${k === 'pc' ? '<button data-pop aria-label="Open in its own window" title="Open in its own window">⧉</button>' : ''}</div><div class="pbody"></div>`; view = VIEWS[k][1](box.lastChild); bubble.classList.toggle('tall', !!view.tall); place(); box.querySelector('[data-x]').focus({ focusVisible: false });
+  box.innerHTML = `<div class="ptop">${EXIT('data-x')}<span>${VIEWS[k][0]}</span>${k === 'apps' ? '' : '<button data-home aria-label="All apps" title="All apps">' + document.querySelector('#win [data-p=apps]').innerHTML + '</button>'}${k === 'pc' ? '<button data-pop aria-label="Open in its own window" title="Open in its own window">⧉</button>' : ''}</div><div class="pbody"></div>`; view = VIEWS[k][1](box.lastChild); bubble.classList.toggle('tall', !!view.tall); place(); box.querySelector('[data-x]').focus({ focusVisible: false });
 }
-function close(back = true) { if (!on) return; on = ''; look(); cc.app('paneloff'); view.stop(); view = null; bubble.classList.remove('paneled', 'tall'); place(); box.classList.add('out'); outT = setTimeout(() => { box.hidden = true; box.innerHTML = ''; }, 180); if (back) (from?.isConnected && from !== document.body ? from : inp).focus(); }
-box.addEventListener('click', e => { if (e.target.closest('[data-x]')) close(); else if (e.target.closest('[data-pop]')) { close(false); cc.call('pc-win', 'open'); } });
+function close(back = true) { if (!on || back && leaving) return; if (back && small && appMode) { small = false; leaving = true; return cc.app('dock'); }   // it stays up while the window collapses: app(false) clears it
+  on = ''; look(); wristUp(false); cc.app('paneloff'); view.stop(); view = null; bubble.classList.remove('paneled', 'tall'); place(); box.classList.add('out'); outT = setTimeout(() => { box.hidden = true; box.innerHTML = ''; }, 180); if (back) (from?.isConnected && from !== document.body ? from : inp).focus(); }
+box.addEventListener('click', e => { if (e.target.closest('[data-x]')) close(); else if (e.target.closest('[data-home]')) open('apps'); else if (e.target.closest('[data-pop]')) { close(); setTimeout(() => cc.call('pc-win', 'open'), leaving ? 800 : 0); } });
 tabsEl.addEventListener('click', e => { const b = e.target.closest('.chips button'); if (b) { e.stopImmediatePropagation(); open(b.dataset.p); } }, true);
+// what each app's icon opens. From the small chat the Apps menu stays up while the window changes, and the app takes its place there: nothing else is ever seen in between
+function launch(k) {
+  if (k === 'pc' && pcOut) return open(k);
+  if (!appMode) { due = k; clearTimeout(dueT); dueT = setTimeout(() => { due = ''; if (!appMode) close(false); }, 3000); return cc.app(VIEWS[k] ? 'on' : k === 'claude' ? 'claudeai' : k); }
+  if (VIEWS[k]) return open(k); const sp = document.body.classList.contains('sp');
+  if (k === 'spotify') return sp ? close(false) : cc.app(k);   // 'spview' puts the menu away
+  document.body.classList.add('web'); close(false); if (!cfg.claudeWeb || sp) cc.app('claudeai');
+}
+cc.on('spview', v => v && appMode && close(false));   // Spotify was opened from the music strip in an app
 // ahead of the chat's own keys (this file loads before cli.js)
-addEventListener('keydown', e => { if (!on || e.isComposing) return; if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); return view.esc?.() || close(); }
-  if (!box.contains(e.target)) return; e.stopImmediatePropagation(); if (!e.ctrlKey && !e.altKey && view.key?.(e.key, e)) e.preventDefault(); }, true);
+addEventListener('keydown', e => { if (!on || e.isComposing || e.key === 'F11' || menuEl.matches('.show:not(.out)') || window.EQ?.isOpen()) return; if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); return view.esc?.() || close(); }
+  if (!box.contains(e.target) && !(appMode && e.target === document.body)) return; e.stopImmediatePropagation(); if (!e.ctrlKey && !e.altKey && view.key?.(e.key, e)) e.preventDefault(); }, true);
 cc.on('vis-menu', () => { if (document.body.classList.contains('game') && !appMode) return; tab = 'holo'; openInput(); on === 'vis' ? view.show() : open('vis'); });   // the hologram was put away: back to its menu
-return { open, close, look, isOpen: () => !!on, whole: () => on === 'vis' };
+const leave = () => small && appMode && (small = false, cc.app('dock'), true);   // Esc on Spotify's first page: back to the small chat, if it was opened from there
+return { open, close, look, app, leave, isOpen: () => !!on, page: () => appMode && !!on && on !== 'apps', whole: () => on === 'vis' || on === 'stage' };
 })();
