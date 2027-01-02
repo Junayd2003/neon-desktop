@@ -151,7 +151,7 @@ behind his head. Click him for a push, or hold the left button to pick him up an
 
 <img src="docs/media/float.webp" width="640" alt="xxtremegoku picked up with the mouse, thrown across the wallpaper, bouncing off the edge and floating on">
 
-Open the chat while he's still flying and he freezes in a block of ice, slides to a stop and breaks out of it.
+Open the chat while he's still flying and he freezes in a block of ice, slides on until it has lost its speed, and breaks out of it.
 
 <img src="docs/media/ice.webp" width="300" alt="xxtremegoku frozen in a block of ice that cracks and shatters">
 
@@ -291,6 +291,7 @@ And [lessons learned](docs/gotchas.md): everything that broke along the way, and
 - Nothing here patches Windows system files.
 - Most of it only changes your own user settings. The Windhawk glass and the lock screen need admin, and the
   installer only asks if you pick those.
+- Your assistant always asks before a command that deletes, overwrites or shuts something down.
 - Everything gets backed up first, and the uninstaller puts it all back. Every guide has an **Undo** section too.
 
 ## License

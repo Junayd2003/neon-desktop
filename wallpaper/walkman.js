@@ -260,17 +260,19 @@ function frame(o) {
   return { head, hand };
 }
 
-// ---- the ice block: thrown about, then the chat is opened = he freezes, slides a little, and breaks out. Drawn on a coarse grid in steps of 70 ms, like stop motion
+// ---- the ice block: thrown about, then the chat is opened = he freezes, slides until the ice has lost its speed, and breaks out. Drawn on a coarse grid in steps of 70 ms, like stop motion
 // e = ms since he froze. Both the wallpaper and the chat's copy of him draw it from the same clock, so he can change hands in the middle
-const ICE = { slide: 420, crack: 2150, burst: 2600, end: 3230 }, IB = 46, IC = 104, ik = document.createElement('canvas'), ix = ik.getContext('2d'), ip = document.createElement('canvas'), iy = ip.getContext('2d'); ik.width = ik.height = ip.width = ip.height = IC;
+const ICE = { slide: 850, crack: 2450, burst: 2900, end: 3530 }, IB = 46, IC = 104, ik = document.createElement('canvas'), ix = ik.getContext('2d'), ip = document.createElement('canvas'), iy = ip.getContext('2d'); ik.width = ik.height = ip.width = ip.height = IC;
 const rnd = (a, b) => { const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return v - Math.floor(v); };
 const SHARD = Array.from({ length: 20 }, (_, i) => [(i % 5 + .2 + .6 * rnd(i, 1)) * IB / 5, ((i / 5 | 0) + .2 + .6 * rnd(i, 2)) * IB / 4]);
 let icePix = null, iceKey = '', iceHim = null;
 function iceBlock() {                                    // every pixel of the block: colour, and which shard it goes with
   const id = (a, b) => { let m = 1e9, k = 0; SHARD.forEach(([p, q], i) => { const d = (a - p) ** 2 + (b - q) ** 2; if (d < m) { m = d; k = i; } }); return k; }, out = [];
   for (let b = 0; b < IB; b++) for (let a = 0; a < IB; a++) { const u = Math.min(a, IB - 1 - a), v = Math.min(b, IB - 1 - b); if (u + v < 5) continue;
-    const rim = u < 1 || v < 1 || u + v < 6, lit = a + b < IB, band = (a - b + 60) % 30, k = id(a, b);
-    out.push({ a, b, k, edge: id(a + 1, b) !== k || id(a, b + 1) !== k, c: rim ? lit ? [236, 253, 255, 245] : [0, 200, 240, 235] : u < 3 || v < 3 ? [150, 226, 255, 165] : band < 4 || band === 6 ? [225, 250, 255, 96] : rnd(a, b) < .014 ? [255, 255, 255, 170] : [110, 205, 255, 44 + (b >> 3) * 5] }); }
+    const rim = u < 1 || v < 1 || u + v < 6, lit = a + b < IB, top = Math.min(a, b) < Math.min(IB - 1 - a, IB - 1 - b), in_ = Math.min(u, v, (u + v - 5) / 1.4), band = (a - b + 60) % 34, k = id(a, b), deep = (a + b) / (2 * IB);
+    const frost = in_ < 13 && rnd(a >> 1, b >> 1) * .6 + rnd(a, b) * .4 > .36 + in_ * .055, vein = Math.abs((a * 7 + b * 3 + 5 * Math.sin(b / 4)) % 61 - 30) < 1.6 && rnd(a >> 2, b >> 2) < .5;
+    out.push({ a, b, k, edge: id(a + 1, b) !== k || id(a, b + 1) !== k, c: rim ? lit ? [214, 244, 255, 255] : [22, 92, 214, 255] : in_ < 4 ? top ? [124, 200, 255, 215] : [30, 122, 226, 215]   // the bevel: lit sides, dark sides
+      : in_ < 5 ? top ? [226, 247, 255, 190] : [92, 176, 255, 170] : band < 5 || band === 7 ? [104, 200, 255, 120] : frost ? [170, 224, 255, 150] : rnd(a, b) < .016 ? [240, 251, 255, 220] : vein ? [170, 220, 255, 120] : [Math.round(70 - 46 * deep), Math.round(168 - 72 * deep), 255, 74 + Math.round(52 * deep)] }); }
   return out;
 }
 function iceDraw(c, cx, cy, S, o, e) {                  // cx, cy: his middle. o: { ang, flip }
@@ -278,12 +280,14 @@ function iceDraw(c, cx, cy, S, o, e) {                  // cx, cy: his middle. o
   if (key !== iceKey) { iceKey = key; icePix ||= iceBlock(); ix.clearRect(0, 0, IC, IC); const M = (IC - IB) / 2, im = iy.createImageData(IC, IC), d = im.data, put = (x0, y0, r0, g0, b0, a0) => { if (x0 < 0 || y0 < 0 || x0 >= IC || y0 >= IC) return; const i = (y0 * IC + x0) * 4; d[i] = r0; d[i + 1] = g0; d[i + 2] = b0; d[i + 3] = a0; };
     const n = Math.floor((e - ICE.burst) / 70), cracks = e < ICE.crack ? 0 : e < ICE.crack + 210 ? 1 : 2, shake = cracks === 2 && n < 0 ? q % 2 * 2 - 1 : 0;
     if (n < 0) { if (iceHim?.at !== o.at) { frame({ pose: 'float', act: 'tumble', n: 0, k: 1, now: 0 }); const h = document.createElement('canvas'); h.width = SW; h.height = SH; h.getContext('2d').drawImage(sc, 0, 0); iceHim = { at: o.at, h }; fKey = ''; }
-      ix.imageSmoothingEnabled = false; ix.save(); ix.translate(IC / 2 + shake, IC / 2); if (o.flip) ix.scale(-1, 1); ix.rotate(o.ang); ix.drawImage(iceHim.h, -24, -20); ix.restore(); ix.globalCompositeOperation = 'source-atop'; ix.fillStyle = 'rgba(120, 205, 255, .24)'; ix.fillRect(0, 0, IC, IC); ix.globalCompositeOperation = 'source-over';
-      for (const p of icePix) { if (e < 140 && rnd(p.a, p.b + 9) > .3 + e / 200) continue; const crack = p.edge && cracks && (cracks === 2 || rnd(p.k, 5) < .45); crack ? put(M + p.a + shake, M + p.b, 255, 255, 255, 235) : put(M + p.a + shake, M + p.b, ...p.c); } }
+      ix.imageSmoothingEnabled = false; ix.save(); ix.translate(IC / 2 + shake, IC / 2); if (o.flip) ix.scale(-1, 1); ix.rotate(o.ang); ix.drawImage(iceHim.h, -24, -20); ix.restore(); ix.globalCompositeOperation = 'source-atop'; ix.fillStyle = 'rgba(40, 140, 255, .26)'; ix.fillRect(0, 0, IC, IC); ix.globalCompositeOperation = 'source-over';
+      for (const p of icePix) { if (e < 140 && rnd(p.a, p.b + 9) > .3 + e / 200) continue; const crack = p.edge && cracks && (cracks === 2 || rnd(p.k, 5) < .45); crack ? put(M + p.a + shake, M + p.b, 226, 246, 255, 245) : put(M + p.a + shake, M + p.b, ...p.c); }
+      for (let i = 0; i < 3; i++) { const t = q + i * 5, j = t / 7 | 0, f = t % 7, X = M + 7 + Math.floor(rnd(j, i + 40) * (IB - 14)), Y = M + 7 + Math.floor(rnd(j, i + 60) * (IB - 14)), r = [0, 1, 2, 1, 0][f]; if (e < ICE.crack && r !== undefined) for (let d = -r; d <= r; d++) { put(X + d, Y, 255, 255, 255, 255); put(X, Y + d, 255, 255, 255, 255); } }   // glints
+      for (let i = 0; i < 16; i++) { const t = (q + rnd(i, 21) * 20) % 20, X = M - 5 + rnd(i, 22) * (IB + 10) + Math.sin(t / 3 + i) * 1.5, Y = M + IB - 5 + t * .9; if (rnd(i, q >> 1) < 1 - t / 22) put(Math.round(X), Math.round(Y), 190, 228, 255, Math.round(215 - t * 9)); } }   // cold coming off it
     else { const far = [0, 5, 10, 15, 19, 22, 24, 25, 26][n] ?? 26;   // out fast, then slower, crumbling away
       for (const p of icePix) { const [u, v] = SHARD[p.k], x0 = u - IB / 2, y0 = v - IB / 2, l = Math.hypot(x0, y0) || 1, s = far * (.55 + .6 * rnd(p.k, 7)); if (n > 2 && rnd(p.a, p.b) < (n - 2) / 6.5) continue;
-        const X = Math.round(M + p.a + x0 / l * s), Y = Math.round(M + p.b + y0 / l * s + n * n * .28); n === 0 ? put(X, Y, 255, 255, 255, 225) : put(X, Y, p.edge ? 255 : p.c[0], p.edge ? 255 : p.c[1], 255, Math.min(255, p.c[3] + 45)); }
-      for (let i = 0; i < 22 && n < 8; i++) { const a = rnd(i, 3) * 6.283, s = 20 + far * (.7 + .8 * rnd(i, 4)); if (rnd(i, n) < .7) put(Math.round(IC / 2 + Math.cos(a) * s), Math.round(IC / 2 + Math.sin(a) * s), i % 3 ? 255 : 0, i % 3 ? 255 : 240, 255, 255); } }
+        const X = Math.round(M + p.a + x0 / l * s), Y = Math.round(M + p.b + y0 / l * s + n * n * .28); n === 0 ? put(X, Y, 214, 242, 255, 240) : put(X, Y, p.edge ? 206 : p.c[0], p.edge ? 238 : p.c[1], 255, Math.min(255, p.c[3] + 60)); }
+      for (let i = 0; i < 22 && n < 8; i++) { const a = rnd(i, 3) * 6.283, s = 20 + far * (.7 + .8 * rnd(i, 4)); if (rnd(i, n) < .7) put(Math.round(IC / 2 + Math.cos(a) * s), Math.round(IC / 2 + Math.sin(a) * s), i % 3 ? 220 : 40, i % 3 ? 244 : 140, 255, 255); } }
     iy.putImageData(im, 0, 0); ix.drawImage(ip, 0, 0); }
   c.drawImage(ik, Math.round(cx - IC / 2 * S), Math.round(cy - IC / 2 * S), IC * S, IC * S);
 }
@@ -444,10 +448,13 @@ addEventListener('mouseup', () => { if (!hand?.far) letGo(); }, true);
 
 // ---- weightless: he glides toward one far-off spot after another, on any part of the screen, never fast and never bouncing, unless you throw him. A click gives him a push
 const fl = { vx: 0, vy: 0, fling: false, wild: false, spin: 0, ang: 0, act: 'drift', until: 0, to: null }, TILT = { drift: 0, wave: 0, swim: 1.05, rest: -1.05, sleep: -1.25 };
-const freeze = () => { const S = cur.S, X0 = cur.X, Y0 = cur.feet, cap = Math.min(1, 1500 / (Math.hypot(fl.vx, fl.vy) || 1)), X = Math.round(Math.max(0, Math.min(W - SW * S, X0 + fl.vx * cap * .11))), Y = Math.round(Math.max(SH * S, Math.min(H * .95, Y0 + fl.vy * cap * .11))), y = Math.round(Y - (FOOT + 1) * S);
-  hand = null; fl.wild = fl.fling = false; fl.ice = { t: performance.now(), at: Date.now(), X0, Y0, X, Y, ang: Math.round(fl.ang / .2618) * .2618 % 6.2832, flip: !!cur.flip, box: [X, y, X + SW * S, y + SH * S] }; };
+// the ice slides on at the speed he had and loses it evenly, like friction does, and comes back off the screen's edges
+const SLIP = 2.3, fold = (v, lo, hi) => { const w = Math.max(1, hi - lo), m = ((v - lo) % (2 * w) + 2 * w) % (2 * w); return lo + (m > w ? 2 * w - m : m); };
+const slideAt = (i, e) => { const k = 1 - Math.max(0, 1 - e / ICE.slide) ** SLIP; return [fold(i.X0 + i.DX * k, 0, W - SW * i.S), fold(i.Y0 + i.DY * k, SH * i.S, H * .95)]; };
+const freeze = () => { const S = cur.S, X0 = cur.X, Y0 = cur.feet, far = Math.min(1, 1500 / (Math.hypot(fl.vx, fl.vy) || 1)) * ICE.slide / 1000 / SLIP, go = { S, X0, Y0, DX: fl.vx * far, DY: fl.vy * far }, [X, Y] = slideAt(go, ICE.slide).map(Math.round), y = Math.round(Y - (FOOT + 1) * S);
+  hand = null; fl.wild = fl.fling = false; fl.ice = { t: performance.now(), at: Date.now(), ...go, X, Y, ang: Math.round(fl.ang / .2618) * .2618 % 6.2832, flip: !!cur.flip, box: [X, y, X + SW * S, y + SH * S] }; };
 function space(now, dt, S, stay, push, op) {
-  if (fl.ice) { const i = fl.ice, e = now - i.t, k = e > ICE.slide ? 0 : Math.exp(-e / 95); cur.X = i.X + (i.X0 - i.X) * k; cur.feet = i.Y + (i.Y0 - i.Y) * k; fl.vx = fl.vy = fl.spin = 0; fl.ang = e > ICE.burst ? 0 : i.ang; if (e > ICE.end) { fl.ice = null; fl.act = 'drift'; fl.until = now + 8000; fl.to = null; } return 'drift'; }   // ice on nothing: a short slide
+  if (fl.ice) { const i = fl.ice, e = now - i.t, [X, Y] = e > ICE.slide ? [i.X, i.Y] : slideAt(i, e); cur.X = X; cur.feet = Y; fl.vx = fl.vy = fl.spin = 0; fl.ang = e > ICE.burst ? 0 : i.ang; if (e > ICE.end) { fl.ice = null; fl.act = 'drift'; fl.until = now + 8000; fl.to = null; } return 'drift'; }
   const spot = () => [W * .03 + Math.random() * (W * .94 - SW * S), H * .1 + SH * S + Math.random() * (H * .82 - SH * S)], R = W - SW * S, T = SH * S, B = H * .95;
   if (hand && !loose()) hand = null; if (hand?.far && now - hand.t > 1500) letGo();   // the companion went quiet
   if (hand?.moved) {   // he hangs from your hand and swings behind it

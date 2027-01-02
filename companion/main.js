@@ -521,14 +521,14 @@ let nextId = 1;
 const userRules = () => { try { return JSON.parse(fs.readFileSync(path.join(os.homedir(), '.claude', 'settings.json'), 'utf8')).permissions?.allow || []; } catch { return []; } };
 const ctxNoted = () => { try { return fs.readFileSync(CTX_FILE, 'utf8').includes(' · ' + guard.NOTE); } catch { return false; } };
 function approve(a, res) {
-  const t = +a.tab || tabNow, was = outside(t), run = guard.decide(a.tool_name, a.input, { outside: was, mode: (t === tabNow ? st : tabs.get(t))?.mode, auto: AUTO_ALLOW, rules: userRules(), home: os.homedir() });
+  const t = +a.tab || tabNow, was = outside(t), risky = guard.risky(a.tool_name, a.input), run = guard.decide(a.tool_name, a.input, { outside: was, mode: (t === tabNow ? st : tabs.get(t))?.mode, auto: AUTO_ALLOW, rules: userRules(), home: os.homedir() });
   if (guard.reads(a.tool_name, a.input, ctxNoted)) { hot.add(t); const s = sessOf(t); if (s) mark(s); }   // marked as it's asked for, so a stopped turn counts too
   if (run) return res.end('allow');
-  const web = was && /^(Bash|PowerShell|Write|Edit|MultiEdit|NotebookEdit)$/.test(a.tool_name);   // no "don't ask again" here
-  if (!web && always.has(a.tool_name)) return res.end('allow');
+  const web = !risky && was && /^(Bash|PowerShell|Write|Edit|MultiEdit|NotebookEdit)$/.test(a.tool_name);   // no "don't ask again" here
+  if (!web && !risky && always.has(a.tool_name)) return res.end('allow');
   if (a.tool_name === 'mcp__spotify__SpotifyPlaylist' && ['get', 'get_tracks'].includes(a.input?.action)) return res.end('allow');   // reading playlists
   const id = nextId++; res.toolName = a.tool_name; res.tab = +a.tab || tabNow; pending.set(id, res);
-  als.run(res.tab, () => send('approve', { id, tool: a.tool_name, input: a.input, web }));
+  als.run(res.tab, () => send('approve', { id, tool: a.tool_name, input: a.input, web, risky }));
 }
 function answer(id, how) {
   const res = pending.get(id); if (!res) return;
@@ -1193,7 +1193,7 @@ let wild = false, himBox = null, icing = null;
 const openChat = async () => {
   if (icing) return; if (!wild || !himBox || st.app || st.noAvatar || pin || comp.engaged || comp.copy || withHolo()) return send('open'); wild = false;
   const ice = await new Promise(r => { icing = r; setTimeout(r, 350); for (const c of clients) c.write('event: ice\ndata: 1\n\n'); });   // no answer: it just opens
-  if (ice) await new Promise(r => setTimeout(r, Math.max(0, ice.at + 430 - Date.now()))); icing = null; send('open', ice || undefined);
+  if (ice) await new Promise(r => setTimeout(r, Math.max(0, ice.at + 860 - Date.now()))); icing = null; send('open', ice || undefined);
 };
 let coverBox = null;   // where the wallpaper shows the album cover, or null
 function follow(d) {
@@ -1221,8 +1221,11 @@ const clients = new Set(); let comp = { mood: 'idle', mouth: false };
 const withHolo = () => !!holoWin && !st.vis.solo && !st.noAvatar;
 const stage = () => ({ away: st.noAvatar ? 'off' : withHolo() ? 'holo' : '', stay: !!holoWin && !withHolo(), hold: visMenu || !!fullWin || withHolo() ? true : holoWin ? 'click' : false });
 // the cover on the wallpaper: the one Spotify itself is on, whatever the record is doing. null = Spotify isn't playing on this PC: the wallpaper takes the one Windows shows
-const artUrl = () => lastNp?.local && (lastNp.playing || vin.rest) && lastNp.big || null;
-const push = extra => { vinSync(); vin.art = artUrl(); const m = 'data: ' + JSON.stringify({ ...comp, cover: !!st.cover, vis: visWall(), eq: st.vis.eq && !/^(cover|relief)$/.test(visWall()), dust: st.vis.dust && st.vis.dustN, ...stage(), lyOn: !!st.lyrics, lyStyle: st.lyrics, lyBox: st.vis.lyBox, lyCol: st.vis.lyCol, lyGlow: st.vis.lyGlow, float: !!st.float, tag: !st.noTag, art: vin.art, turn: vin.real, ly: lyAt(), lyTurn: !!vin.blur, lock: !!st.clear, ...extra }) + '\n\n'; for (const c of clients) c.write(m); };
+// the cover of the song you hear. Spotify is ahead of the record, and already in the next song when you turn back over the end of one
+const artUrl = () => { const n = lastNp, h = vinHeard()?.n; return !n?.local ? null : h && h.uri !== n.uri ? h.big || null : (n.playing || vin.rest) && n.big || null; };
+const artCheck = () => { if (artUrl() === vin.art) { clearTimeout(vin.artT); vin.artT = null; } else vin.artT ||= setTimeout(() => { vin.artT = null; if (artUrl() !== vin.art) push(); }, 300); };   // with every word from the record, several times a second. Turned to and fro over the join: it waits until you stay
+const push = extra => { vinSync(); const art = artUrl(); if (art !== vin.art) { vin.art = art; clearTimeout(vin.artN); vin.artN = setTimeout(nowPlaying, 3000); }   // a new cover: asked once more a few seconds later, as Spotify's servers can name the wrong song around a change
+  const m = 'data: ' + JSON.stringify({ ...comp, cover: !!st.cover, vis: visWall(), eq: st.vis.eq && !/^(cover|relief)$/.test(visWall()), dust: st.vis.dust && st.vis.dustN, ...stage(), lyOn: !!st.lyrics, lyStyle: st.lyrics, lyBox: st.vis.lyBox, lyCol: st.vis.lyCol, lyGlow: st.vis.lyGlow, float: !!st.float, tag: !st.noTag, art: vin.art, turn: vin.real, ly: lyAt(), lyTurn: !!vin.blur, lock: !!st.clear, ...extra }) + '\n\n'; for (const c of clients) c.write(m); };
 // ---- the music visualiser (vis.js, built from wallpaper/vis-src). st.vis = { id: the last one picked (null: none yet), on: it is on the wallpaper, lyBox: where the lyrics window is, eq: the wallpaper's EQ bars, dust: the specks flying round Cover Sculpture, dustN: how many (%),
 // shape: the hologram's, solo: he waits on the wallpaper instead of standing by it, cover: the album cover was on until the visualiser took the wallpaper }. Full screen: vis.html. Hologram: holo.html
 const visWall = () => st.vis.on ? st.vis.id : null, visCover = was => { const is = !!visWall(); if (is && !was && st.cover) { st.cover = false; st.vis.cover = true; } else if (was && !is && st.vis.cover) { st.cover = true; st.vis.cover = false; } else return; send('settings', st); };   // a visualiser starts without the cover; it can be switched on again over it
@@ -1586,7 +1589,7 @@ function vinHear([what, a, b, c, d, ...more]) {   // a line from the record
   if (what === 'lv' || what === 'phones') stgHear([what, a, b, c, d, ...more]); else if (what === 'want') vinGo(b === '1');
   else if (what === 'joined') { if (a && vin.goN) { const w = vin.m0, e = vin.nd.end, to = vin.goN.n.uri; vin.hm = vin.m0 = vin.nd.land(vin.goN.n, vin.goN.pos, +a); if (w.n.uri === vin.m0.n.uri) { vin.m0.prev = w.prev; vin.m0.none = w.none; } else if (to === e.next?.uri) vin.m0.prev = e.n; else if (to === w.prev?.uri) vin.m0.next = w.n; if (to === e.n.uri) { vin.m0.next = e.next; vin.m0.last = e.last; } vin.goN = null; vin.nd.report(+a, +a, Date.now(), 0); vinSpan(); } vin.joined?.(); }
   else if (what === 'land') vinLand();
-  else if (what === 'lag') { vin.lag = Math.max(0, +a); vin.lagAt = Date.now(); vin.nd.report(+b, +c, vin.lagAt, +d); if (vin.held) { vinShow(); vinSpan(); const p = vinAt(), e = vin.nd.end; if (p.before > .3 && !vin.m0.prev && !vin.m0.none) vinGo(true); else if (p.after > .3 && !e.next && !e.last) vinGo(false); } if (vin.drain) vinMixSay(); vinRest(); vinTurn(); }
+  else if (what === 'lag') { vin.lag = Math.max(0, +a); vin.lagAt = Date.now(); vin.nd.report(+b, +c, vin.lagAt, +d); if (vin.held) { vinShow(); vinSpan(); const p = vinAt(), e = vin.nd.end; if (p.before > .3 && !vin.m0.prev && !vin.m0.none) vinGo(true); else if (p.after > .3 && !e.next && !e.last) vinGo(false); } if (vin.drain) vinMixSay(); vinRest(); vinTurn(); artCheck(); }
 }
 const loudness = v => (Math.max(1, v) / 100) ** 3;   // about how Spotify's own knob goes
 function vinVol(v) { const n = lastNp; if (!vin.run || vin.mix || vin.mixing || !n?.local || !(n.vol >= 5)) return false; vin.vol = v; vin.volOf = n.vol; vinSay('vol ' + (v ? loudness(v) / loudness(n.vol) : 0).toFixed(5)); clearTimeout(vin.volT); vin.volT = setTimeout(() => { if (vin.vol !== null) { st.vinVol = v; save(); } }, 800); return true; }
@@ -1682,9 +1685,10 @@ function vinSong(title) {
   const was = n?.uri; (async () => { for (const ms of [250, 500, 900, 1500]) { await new Promise(z => setTimeout(z, ms)); const s = await nowPlaying(); if (s && s.uri !== was) return; } })();   // Spotify's servers can still name the old song for a moment
 }
 // what the Spotify panel shows is what you hear: the record is vin.lag behind, so for that long after a change it is still the song before
+const vinHeard = () => { const n = lastNp, x = vin.run && n?.local ? vin.nd?.now(Date.now(), vin.held || vin.going || !(n.playing || vin.rest) ? 0 : vinSlip() ? 1 : vinReal()) : null; return x == null ? null : (vin.held || vin.going) && vin.m0 ? vinAt(x) : vin.nd.at(x); };   // the song and place under the needle
 function npHeard() {
   const n = lastNp, on = n?.playing || vin.rest; if (!n) return n; const own = { ...n, rate: vin.run ? vin.rate : 1, vol: vin.vol ?? n.vol, real: vinSlip() ? 1 : vinReal(), spun: vin.run ? vin.mix ? 'mix' : 'on' : 'off', mixed: vinMixOn() };
-  const x = vin.run && n.local ? vin.nd?.now(Date.now(), vin.held || vin.going || !on ? 0 : own.real) : null, h = x == null ? null : (vin.held || vin.going) && vin.m0 ? vinAt(x) : vin.nd.at(x); if (!h) return own;
+  const h = vinHeard(); if (!h) return own;
   if (h.n.uri === n.uri) return { ...own, playing: !!on, pos: h.pos }; clearTimeout(vin.turn); if (on && !vin.held && !vin.going) vin.turn = setTimeout(() => { vinRate(1); nowPlaying(); }, (h.n.dur - h.pos) / own.real); return { ...own, ...h.n, vol: own.vol, playing: !!on, pos: h.pos };
 }
 // A playlist with Spotify's Mix on blends its songs itself: then Spotify is heard directly, and the record only while it is held. Whether Mix is on only shows on the playlist's page, so that is looked up
@@ -2180,7 +2184,7 @@ ipcMain.handle('call', async (e, name, a) => {
   if (name === 'spin') return vinHand(a);
   if (name === 'bar') return vinBar(a);
   if (name === 'vin-rate') return vinRate(a);
-  if (name === 'vis-art') return (Date.now() - npAsk < 4000 ? Promise.resolve(lastNp) : nowPlaying()).then(n => n?.big || null, () => null);   // the playing cover, for the scenes made around it
+  if (name === 'vis-art') return (Date.now() - npAsk < 4000 ? Promise.resolve(lastNp) : nowPlaying()).then(n => vinHeard()?.n.big || n?.big || null, () => null);   // the playing cover, for the scenes made around it
   if (name === 'vis-menu') { visMenu = a === true; push(); return; }
   if (name === 'vis-close') { const w = [fullWin, holoWin].find(w => w && !w.isDestroyed() && w.webContents === e.sender); w?.destroy(); return true; }
   if (name === 'holo-off') return holoSet(false, true);

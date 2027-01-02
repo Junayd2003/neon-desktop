@@ -367,7 +367,7 @@ async function runBash(cmd) {
 // ---------------- modes, model, thinking ----------------
 const MODES = ['default', 'acceptEdits', 'plan', 'bypassPermissions'];
 const modesNow = () => (cfg.provider || 'claude') === 'claude' ? MODES : MODES.slice(0, 3);   // bypass: Claude Code (Anthropic) only, for now
-function setMode(m) { cfg.mode = m; cc.act('mode', m); if (m === 'bypassPermissions') toast(CP() ? 'ICE down · no permission checks' : 'bypass on · no permission prompts'); }
+function setMode(m) { cfg.mode = m; cc.act('mode', m); if (m === 'bypassPermissions') toast(CP() ? 'ICE down · only destructive commands still ask' : 'bypass on · only destructive commands still ask'); }
 function cycleModel() { if ((cfg.provider || 'claude') !== 'claude') return toast('alt+p: Claude models only'); const ms = ['haiku', 'sonnet', 'opus'], n = ms[(ms.indexOf(cfg.model || 'haiku') + 1) % 3]; cc.act('model', n); toast('model · ' + n); }
 function toggleThink() { const n = cfg.think === 'on' ? 'off' : 'on'; cfg.think = n; cc.act('think', n); toast('thinking ' + n + (CP() ? (n === 'on' ? ' · deep run' : ' · fast and dirty') : '')); }
 
@@ -487,7 +487,7 @@ let trigT = 0;
 function askOpts(a) {
   if (a.tool === 'ExitPlanMode') return [['allow', 'Yes, approve the plan'], ['deny', 'No, keep planning']];
   const who = a.tool === 'Bash' || a.tool === 'PowerShell' ? a.tool + ' commands' : a.tool.replace(/^mcp__(claude_ai_)?/, '').replace(/__/g, ' · ');
-  if (a.web) return [['allow', 'Yes'], ['deny', 'No, and tell Claude what to do differently']];   // guard.js
+  if (a.web || a.risky) return [['allow', 'Yes'], ['deny', 'No, and tell Claude what to do differently']];   // guard.js
   return [['allow', 'Yes'], ['always', `Yes, and don't ask again for ${who} this session`], ['deny', 'No, and tell Claude what to do differently']];
 }
 function askCard(a, sel) {
@@ -503,7 +503,7 @@ function askCard(a, sel) {
     const d = i.command || i.url || i.query || i.file_path || i.pattern || JSON.stringify(i, null, 1);
     pv = `<div class="pv">${esc(String(d).slice(0, 1200))}</div>` + (i.description ? `<div class="pv" style="color:#7fbfd0">${esc(i.description)}</div>` : '');
   }
-  return `<div class="t">${cp ? '//ICE CHECK · ' : ''}${esc(title)}</div>${pv}${a.web ? '<div class="pv">This chat has read a web page or an email, so commands and file changes ask first.</div>' : ''}<div class="q">${cp ? 'Wanna run it, choom?' : 'Do you want to proceed?'}</div>` +
+  return `<div class="t">${cp ? '//ICE CHECK · ' : ''}${esc(title)}</div>${pv}${a.web ? '<div class="pv">This chat has read a web page or an email, so commands and file changes ask first.</div>' : a.risky ? '<div class="pv">This can delete, overwrite or stop something, so it always asks first.</div>' : ''}<div class="q">${cp ? 'Wanna run it, choom?' : 'Do you want to proceed?'}</div>` +
     askOpts(a).map(([how, l], k) => `<div class="o ${k === sel ? 'on' : ''}" data-how="${how}">${k + 1}. ${esc(l)}</div>`).join('');
 }
 function askKey(e) {                                      // -> true when the card used the key

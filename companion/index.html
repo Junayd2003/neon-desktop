@@ -61,7 +61,7 @@
   #pop { position: absolute; right: 52px; top: 6px; cursor: pointer; color: #00F0FF; opacity: .35; font-size: 13px; padding: 0 3px; }
   #pop:hover { opacity: 1; text-shadow: 0 0 6px #00F0FF; }
   #stage, #win, #grip, #griptl { display: none; }
-  body.app #bubble { display: flex; inset: 0; width: auto; max-height: none; box-sizing: border-box; padding-top: 34px; }
+  body.app #bubble { display: flex; inset: 0; width: auto; min-height: 0 !important; max-height: none !important; box-sizing: border-box; padding-top: 34px; }   /* !important: the small chat writes its height limits on the element, and they cut the big window short */
   body.app #bubble::after { display: none; }
   /* big window: denser glass so text reads over a busy wallpaper (a see-through window can't blur the desktop behind it) */
   body.app #bubble { background: linear-gradient(rgba(6, 18, 46, .93), rgba(4, 12, 32, .96)); }
